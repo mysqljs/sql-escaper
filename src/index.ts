@@ -98,6 +98,14 @@ const charCode = {
 
 const NOT_SEARCHED = -2;
 
+const COMMENT_VERSION_DIGITS = 5;
+
+const executableCommentLocation = {
+  outside: 0,
+  inside: 1,
+  noneAhead: 2,
+} as const;
+
 const hasOwnProperty = Object.prototype.hasOwnProperty;
 
 MAY_OPEN_QUOTE_OR_COMMENT[charCode.singleQuote] = 1;
@@ -191,6 +199,100 @@ const followsOddBackslashRun = (sql: string, position: number): boolean => {
   return ((position - runStart) & 1) === 1;
 };
 
+const isExecutableCommentMarker = (code: number): boolean =>
+  code === charCode.exclamation || code === charCode.plus;
+
+const opensExecutableComment = (sql: string, position: number): boolean =>
+  sql.charCodeAt(position) === charCode.slash &&
+  sql.charCodeAt(position + 1) === charCode.asterisk &&
+  isExecutableCommentMarker(sql.charCodeAt(position + 2));
+
+const indexOfExecutableCommentOpener = (sql: string, start: number): number => {
+  for (
+    let commentStart = sql.indexOf('/*', start);
+    commentStart !== -1;
+    commentStart = sql.indexOf('/*', commentStart + 2)
+  )
+    if (isExecutableCommentMarker(sql.charCodeAt(commentStart + 2)))
+      return commentStart;
+
+  return -1;
+};
+
+const formsCommentDelimiter = (left: number, right: number): boolean =>
+  (left === charCode.asterisk && right === charCode.slash) ||
+  (left === charCode.slash && right === charCode.asterisk);
+
+const writesCommentDelimiter = (
+  text: string,
+  before: number,
+  after: number
+): boolean => {
+  const length = text.length;
+  let previous = before;
+
+  for (let index = 0; index < length; index++) {
+    const code = text.charCodeAt(index);
+
+    if (formsCommentDelimiter(previous, code)) return true;
+
+    previous = code;
+  }
+
+  return formsCommentDelimiter(previous, after);
+};
+
+const rejectCommentDelimiter = (
+  sql: string,
+  placeholderPosition: number,
+  placeholderEnd: number,
+  text: string
+): void => {
+  if (
+    writesCommentDelimiter(
+      text,
+      sql.charCodeAt(placeholderPosition - 1),
+      sql.charCodeAt(placeholderEnd)
+    )
+  )
+    throw new TypeError(
+      `argument sql has a placeholder at position ${placeholderPosition} inside an executable comment or optimizer hint, and its value forms */ or /*, which a server that skips the comment reads as comment syntax: move the placeholder out of the comment`
+    );
+};
+
+const isVersionedComment = (sql: string, opener: number): boolean => {
+  if (sql.charCodeAt(opener + 2) !== charCode.exclamation) return false;
+
+  const versionStart = opener + 3;
+  const versionEnd = versionStart + COMMENT_VERSION_DIGITS;
+
+  for (let index = versionStart; index < versionEnd; index++)
+    if (!isDigit(sql.charCodeAt(index))) return false;
+
+  return true;
+};
+
+const rejectHiddenCommentDelimiter = (
+  sql: string,
+  contextStart: number,
+  contextEnd: number,
+  skipperNests: boolean
+): void => {
+  const last = contextEnd - 1;
+
+  for (let index = contextStart + 1; index < last; index++) {
+    const code = sql.charCodeAt(index);
+
+    if (
+      formsCommentDelimiter(code, sql.charCodeAt(index + 1)) &&
+      (skipperNests || code === charCode.asterisk)
+    )
+      throw new TypeError(
+        `argument sql has ${sql.slice(index, index + 2)} at position ${index} in a string, identifier, or line comment inside an executable comment or optimizer hint, which a server that skips the comment reads as comment syntax: remove it from the comment`
+      );
+  }
+};
+
 const rejectAmbiguousQuote = (position: number): never => {
   throw new TypeError(
     `argument sql has a quote after an odd number of backslashes at position ${position}, which the SQL modes read differently: pass the string that holds it as a value instead`
@@ -268,10 +370,7 @@ const skipSqlContext = (
   }
 
   if (currentChar === charCode.slash && nextChar === charCode.asterisk) {
-    const markerChar = sql.charCodeAt(position + 2);
-
-    if (markerChar === charCode.exclamation || markerChar === charCode.plus)
-      return -1;
+    if (isExecutableCommentMarker(sql.charCodeAt(position + 2))) return -1;
 
     const commentEnd = sql.indexOf('*/', position + 2);
 
@@ -605,6 +704,88 @@ const createSetAssignmentTest = (sql: string, modeFlags: number) => {
       setIndex <= placeholderPosition &&
       isInSetAssignmentList(sql, setIndex, placeholderPosition, modeFlags)
     );
+  };
+};
+
+const createExecutableCommentLocator = (
+  sql: string,
+  modeFlags: number,
+  firstOpener: number
+) => {
+  const versionedByDepth: boolean[] = [];
+
+  let position = 0;
+  let depth = 0;
+  let skippableDepth = 0;
+  let hintDepth = 0;
+  let nextOpener = firstOpener;
+
+  const enterComment = (opener: number): void => {
+    const isHint = sql.charCodeAt(opener + 2) === charCode.plus;
+    const isVersioned = !isHint && isVersionedComment(sql, opener);
+
+    depth++;
+    versionedByDepth[depth] = isVersioned;
+
+    if (hintDepth === 0 && isHint) hintDepth = depth;
+    if (skippableDepth === 0 && (isHint || isVersioned)) skippableDepth = depth;
+  };
+
+  const leaveComment = (): void => {
+    if (hintDepth === depth) hintDepth = 0;
+    if (skippableDepth === depth) skippableDepth = 0;
+
+    depth--;
+  };
+
+  return (placeholderPosition: number): number => {
+    if (depth === 0) {
+      if (nextOpener !== -1 && nextOpener < position)
+        nextOpener = indexOfExecutableCommentOpener(sql, position);
+
+      if (nextOpener === -1) return executableCommentLocation.noneAhead;
+
+      if (nextOpener > placeholderPosition) {
+        position = placeholderPosition;
+
+        return executableCommentLocation.outside;
+      }
+    }
+
+    for (; position < placeholderPosition; position++) {
+      const code = sql.charCodeAt(position);
+
+      if (code === charCode.asterisk) {
+        if (depth > 0 && sql.charCodeAt(position + 1) === charCode.slash)
+          leaveComment();
+
+        continue;
+      }
+
+      if (code < 128 && MAY_OPEN_QUOTE_OR_COMMENT[code]) {
+        const contextEnd = skipSqlContext(sql, position, modeFlags);
+
+        if (contextEnd === -1) {
+          if (opensExecutableComment(sql, position)) enterComment(position);
+
+          continue;
+        }
+
+        if (skippableDepth !== 0 && code !== charCode.slash)
+          rejectHiddenCommentDelimiter(
+            sql,
+            position,
+            contextEnd,
+            hintDepth === 0 && versionedByDepth[depth] === true
+          );
+
+        position = contextEnd - 1;
+      }
+    }
+
+    return depth > 0
+      ? executableCommentLocation.inside
+      : executableCommentLocation.outside;
   };
 };
 
@@ -1105,7 +1286,16 @@ export const format = (
   if (length === 0) return sql;
 
   const modeFlags = toModeFlags(sqlMode);
+  const firstExecutableCommentOpener = indexOfExecutableCommentOpener(sql, 0);
 
+  let locateExecutableComment =
+    firstExecutableCommentOpener === -1
+      ? undefined
+      : createExecutableCommentLocator(
+          sql,
+          modeFlags,
+          firstExecutableCommentOpener
+        );
   let isSetAssignment: ReturnType<typeof createSetAssignmentTest> | undefined;
   let result = '';
   let chunkIndex = 0;
@@ -1167,6 +1357,20 @@ export const format = (
       escapedValue = isSetAssignment(chunkIndex, placeholderPosition)
         ? writeNonEmptyAssignments(currentValue, timezone, modeFlags)
         : escapeValue(currentValue, true, timezone, false, modeFlags);
+    }
+
+    if (locateExecutableComment !== undefined) {
+      const location = locateExecutableComment(placeholderPosition);
+
+      if (location === executableCommentLocation.inside)
+        rejectCommentDelimiter(
+          sql,
+          placeholderPosition,
+          placeholderEnd,
+          escapedValue
+        );
+      else if (location === executableCommentLocation.noneAhead)
+        locateExecutableComment = undefined;
     }
 
     result += sql.slice(chunkIndex, placeholderPosition);
