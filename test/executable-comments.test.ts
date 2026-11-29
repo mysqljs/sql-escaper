@@ -1,0 +1,635 @@
+import type { SqlMode, SqlValue } from '../src/index.ts';
+import type { CommentDelimiter } from './__utils__/hiddenCommentDelimiterAt.ts';
+import { assert, describe, it } from 'poku';
+import { expand, format, raw, toPositional } from '../src/index.ts';
+import { commentDelimiterAt } from './__utils__/commentDelimiterAt.ts';
+import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
+import { overlappingCommentEndAt } from './__utils__/overlappingCommentEndAt.ts';
+import { placeholderInVersionAt } from './__utils__/placeholderInVersionAt.ts';
+
+const breakout = '*/, 2 AS injected /*';
+const noBackslashEscapes: SqlMode = { noBackslashEscapes: true };
+
+describe('Executable comments: a value that would end or nest the comment is rejected', () => {
+  const cases: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    sqlMode?: SqlMode;
+    position: number;
+  }[] = [
+    {
+      name: 'a string inside a versioned comment',
+      sql: 'SELECT 1 /*!99999 , ? */',
+      values: [breakout],
+      position: 20,
+    },
+    {
+      name: 'a string that opens a nested comment',
+      sql: 'SELECT 1 /*!99999 , ? */',
+      values: ['/*'],
+      position: 20,
+    },
+    {
+      name: 'a string inside a comment without a version',
+      sql: 'SELECT 1 /*! , ? */',
+      values: [breakout],
+      position: 15,
+    },
+    {
+      name: 'a string inside an optimizer hint',
+      sql: 'SELECT /*+ ? */ 1',
+      values: [breakout],
+      position: 11,
+    },
+    {
+      name: 'an identifier',
+      sql: 'SELECT 1 /*!99999 , ?? */',
+      values: [breakout],
+      position: 20,
+    },
+    {
+      name: 'an object key in a SET clause',
+      sql: 'UPDATE t /*!99999 SET ? */',
+      values: [{ 'name*/': 1 }],
+      position: 22,
+    },
+    {
+      name: 'an object value in a SET clause',
+      sql: 'UPDATE t /*!99999 SET ? */',
+      values: [{ name: breakout }],
+      position: 22,
+    },
+    {
+      name: 'an object marked by expand',
+      sql: 'SELECT 1 /*!99999 , ? */',
+      values: [expand({ name: breakout })],
+      position: 20,
+    },
+    {
+      name: 'an array element',
+      sql: 'SELECT * FROM t /*!99999 WHERE id IN (?) */',
+      values: [[1, breakout]],
+      position: 38,
+    },
+    {
+      name: 'a nested array element',
+      sql: 'SELECT * FROM t /*!99999 WHERE id IN (?) */',
+      values: [[[1, breakout]]],
+      position: 38,
+    },
+    {
+      name: 'raw SQL',
+      sql: 'SELECT 1 /*!99999 , ? */',
+      values: [raw(breakout)],
+      position: 20,
+    },
+    {
+      name: 'the text of toSqlString',
+      sql: 'SELECT 1 /*!99999 , ? */',
+      values: [{ toSqlString: () => '/*' }],
+      position: 20,
+    },
+    {
+      name: 'raw SQL that completes */ with the asterisk before it',
+      sql: 'SELECT 1 /*!99999 , 2*? */',
+      values: [raw('/ 3')],
+      position: 22,
+    },
+    {
+      name: 'an empty array that joins the asterisk and slash around it',
+      sql: 'SELECT 1 /*!99999 , *?/ */',
+      values: [[]],
+      position: 21,
+    },
+    {
+      name: 'a string inside a comment nested in another one',
+      sql: 'SELECT 1 /*!99999 /*!2 x */ , ? */',
+      values: [breakout],
+      position: 30,
+    },
+    {
+      name: 'a second value after a safe first one',
+      sql: 'SELECT 1 /*!99999 , ?, ? */',
+      values: ['x', breakout],
+      position: 23,
+    },
+    {
+      name: 'a string under noBackslashEscapes',
+      sql: 'SELECT 1 /*!99999 , ? */',
+      values: [breakout],
+      sqlMode: noBackslashEscapes,
+      position: 20,
+    },
+    {
+      name: 'a string with a backslash under noBackslashEscapes',
+      sql: 'SELECT 1 /*!99999 , ? */',
+      values: ['\\*/'],
+      sqlMode: noBackslashEscapes,
+      position: 20,
+    },
+    {
+      name: 'a string after a double-quoted identifier under ansiQuotes',
+      sql: 'SELECT 1 /*!99999 , "a", ? */',
+      values: [breakout],
+      sqlMode: { ansiQuotes: true },
+      position: 25,
+    },
+  ];
+
+  for (const { name, sql, values, sqlMode, position } of cases)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => format(sql, values, false, 'local', sqlMode),
+        commentDelimiterAt(position)
+      );
+    });
+});
+
+describe('Executable comments: values that keep the comment intact are bound', () => {
+  const cases: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    sqlMode?: SqlMode;
+    expected: string;
+  }[] = [
+    {
+      name: 'values outside the comment that hold comment delimiters',
+      sql: 'SELECT ? /*!99999 , 1 */, ?',
+      values: ['*/', '/*'],
+      expected: "SELECT '*/' /*!99999 , 1 */, '/*'",
+    },
+    {
+      name: 'safe values inside the comment',
+      sql: 'SELECT 1 /*!99999 , ?, ?, ? */',
+      values: ['* / *', 42, raw('NOW()')],
+      expected: "SELECT 1 /*!99999 , '* / *', 42, NOW() */",
+    },
+    {
+      name: 'a number inside an optimizer hint',
+      sql: 'SELECT /*+ SET_VAR(sort_buffer_size = ?) */ 1',
+      values: [16384],
+      expected: 'SELECT /*+ SET_VAR(sort_buffer_size = 16384) */ 1',
+    },
+    {
+      name: 'a placeholder after the comment closes',
+      sql: 'SELECT 1 /*!99999 , ? */, ?',
+      values: ['x', breakout],
+      expected: "SELECT 1 /*!99999 , 'x' */, '*/, 2 AS injected /*'",
+    },
+    {
+      name: 'a placeholder after an empty comment',
+      sql: 'SELECT 1 /*!*/, ?',
+      values: [breakout],
+      expected: "SELECT 1 /*!*/, '*/, 2 AS injected /*'",
+    },
+    {
+      name: 'the placeholders around a plain comment nested in the comment',
+      sql: 'SELECT 1 /*!99999 /* ? */ , ? */, ?',
+      values: ['x', breakout],
+      expected: "SELECT 1 /*!99999 /* ? */ , 'x' */, '*/, 2 AS injected /*'",
+    },
+    {
+      name: 'the placeholders around a string that holds */ in the comment',
+      sql: "SELECT 1 /*! '*/', ? */, ?",
+      values: ['x', breakout],
+      expected: "SELECT 1 /*! '*/', 'x' */, '*/, 2 AS injected /*'",
+    },
+    {
+      name: 'a placeholder after the comment under noBackslashEscapes',
+      sql: 'SELECT 1 /*!99999 , ? */, ?',
+      values: ['x', 'a*/'],
+      sqlMode: noBackslashEscapes,
+      expected: "SELECT 1 /*!99999 , 'x' */, 'a*/'",
+    },
+    {
+      name: 'only the placeholder after a MariaDB executable comment, which stays a plain comment',
+      sql: 'SELECT 1 /*M! , ? */, ?',
+      values: [breakout],
+      expected: "SELECT 1 /*M! , ? */, '*/, 2 AS injected /*'",
+    },
+  ];
+
+  for (const { name, sql, values, sqlMode, expected } of cases)
+    it(`should bind ${name}`, () => {
+      const actual = format(sql, values, false, 'local', sqlMode);
+
+      assert.strictEqual(actual, expected);
+    });
+});
+
+describe('Executable comments: a delimiter hidden in the query rejects the placeholders after it', () => {
+  const cases: {
+    name: string;
+    sql: string;
+    sqlMode?: SqlMode;
+    delimiter: CommentDelimiter;
+    position: number;
+  }[] = [
+    {
+      name: '*/ in a string, before a placeholder in the comment',
+      sql: "SELECT 1 /*!99999 '*/', ? */",
+      delimiter: '*/',
+      position: 19,
+    },
+    {
+      name: '*/ in a string, before a placeholder after the comment',
+      sql: "SELECT 1 /*!99999 '*/' */, ?",
+      delimiter: '*/',
+      position: 19,
+    },
+    {
+      name: '/* in a string, which a skipped versioned comment nests',
+      sql: "SELECT 1 /*!99999 '/*' */, ?",
+      delimiter: '/*',
+      position: 19,
+    },
+    {
+      name: '*/ in a double-quoted string',
+      sql: 'SELECT 1 /*!99999 "*/", ? */',
+      delimiter: '*/',
+      position: 19,
+    },
+    {
+      name: '*/ in a backtick identifier',
+      sql: 'SELECT 1 /*!99999 `*/`, ? */',
+      delimiter: '*/',
+      position: 19,
+    },
+    {
+      name: '*/ in a hash comment',
+      sql: 'SELECT 1 /*!99999 # */\n, ? */',
+      delimiter: '*/',
+      position: 20,
+    },
+    {
+      name: '*/ in a double-dash comment',
+      sql: 'SELECT 1 /*!99999 -- */\n, ? */',
+      delimiter: '*/',
+      position: 21,
+    },
+    {
+      name: '/* in a hash comment',
+      sql: 'SELECT 1 /*!99999 # /*\n */, ?',
+      delimiter: '/*',
+      position: 20,
+    },
+    {
+      name: '*/ in a string inside a six-digit versioned comment',
+      sql: "SELECT 1 /*!999999 '*/', ? */",
+      delimiter: '*/',
+      position: 20,
+    },
+    {
+      name: '*/ in a string inside an optimizer hint',
+      sql: "SELECT /*+ '*/', ? */",
+      delimiter: '*/',
+      position: 12,
+    },
+    {
+      name: '*/ in a hash comment inside an optimizer hint',
+      sql: 'SELECT /*+ # */\n ? */',
+      delimiter: '*/',
+      position: 13,
+    },
+    {
+      name: '/* in a string inside a versioned comment nested in another executable comment',
+      sql: "SELECT 1 /*! /*!99999 '/*' */ , ? */",
+      delimiter: '/*',
+      position: 23,
+    },
+    {
+      name: '*/ in a string inside a comment nested in a versioned one',
+      sql: "SELECT 1 /*!99999 /*!2 'a*/b' */ , ? */",
+      delimiter: '*/',
+      position: 25,
+    },
+    {
+      name: '*/ in a string inside an optimizer hint nested in an executable comment',
+      sql: "SELECT 1 /*! /*+ '*/' */ , ? */",
+      delimiter: '*/',
+      position: 18,
+    },
+    {
+      name: '*/ in a string under noBackslashEscapes',
+      sql: "SELECT 1 /*!99999 '*/', ? */",
+      sqlMode: noBackslashEscapes,
+      delimiter: '*/',
+      position: 19,
+    },
+    {
+      name: '*/ in a double-quoted identifier under ansiQuotes',
+      sql: 'SELECT 1 /*!99999 "*/", ? */',
+      sqlMode: { ansiQuotes: true },
+      delimiter: '*/',
+      position: 19,
+    },
+  ];
+
+  for (const { name, sql, sqlMode, delimiter, position } of cases)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => format(sql, ['x'], false, 'local', sqlMode),
+        hiddenCommentDelimiterAt(delimiter, position)
+      );
+    });
+});
+
+describe('Executable comments: delimiters that every server reads the same way are accepted', () => {
+  const cases: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    expected: string;
+  }[] = [
+    {
+      name: 'a placeholder before a */ string in the comment',
+      sql: "SELECT ?, 1 /*!99999 , '*/' */",
+      values: ['x'],
+      expected: "SELECT 'x', 1 /*!99999 , '*/' */",
+    },
+    {
+      name: 'a placeholder in the comment before a */ string',
+      sql: "SELECT 1 /*!99999 , ?, '*/' */",
+      values: ['x'],
+      expected: "SELECT 1 /*!99999 , 'x', '*/' */",
+    },
+    {
+      name: 'a nested executable comment that both readings close at the same place',
+      sql: 'SELECT 1 /*!99999 /*!2 x */ , ? */, ?',
+      values: ['x', 'y'],
+      expected: "SELECT 1 /*!99999 /*!2 x */ , 'x' */, 'y'",
+    },
+    {
+      name: 'a /* string inside a comment nested in a versioned one',
+      sql: "SELECT 1 /*!99999 /*!2 '/*' x */ , ? */, ?",
+      values: ['x', 'y'],
+      expected: "SELECT 1 /*!99999 /*!2 '/*' x */ , 'x' */, 'y'",
+    },
+    {
+      name: 'a /* string inside an optimizer hint, which never nests',
+      sql: "SELECT 1 /*+ '/*' */, ?",
+      values: ['x'],
+      expected: "SELECT 1 /*+ '/*' */, 'x'",
+    },
+    {
+      name: 'a /* hash comment inside an optimizer hint',
+      sql: 'SELECT /*+ # /*\n */ ?',
+      values: [1],
+      expected: 'SELECT /*+ # /*\n */ 1',
+    },
+    {
+      name: 'a /* string in a versioned comment nested in an optimizer hint',
+      sql: "SELECT 1 /*+ /*!99999 '/*' */ , ? */, ?",
+      values: ['x', 'y'],
+      expected: "SELECT 1 /*+ /*!99999 '/*' */ , 'x' */, 'y'",
+    },
+    {
+      name: 'a plain comment nested in an optimizer hint',
+      sql: 'SELECT 1 /*+ /* x */ , ? */, ?',
+      values: ['x', 'y'],
+      expected: "SELECT 1 /*+ /* x */ , 'x' */, 'y'",
+    },
+    {
+      name: 'a */ string after /*! with four digits, which is not a version',
+      sql: "SELECT /*!1234 , '*/', ? */",
+      values: ['x'],
+      expected: "SELECT /*!1234 , '*/', 'x' */",
+    },
+    {
+      name: 'strings that hold delimiters outside any executable comment',
+      sql: "SELECT '*/', '/*', ? /*!99999 , 1 */",
+      values: ['x'],
+      expected: "SELECT '*/', '/*', 'x' /*!99999 , 1 */",
+    },
+  ];
+
+  for (const { name, sql, values, expected } of cases)
+    it(`should bind ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+});
+
+describe('Executable comments: a placeholder in the version is rejected', () => {
+  const rejected = [
+    {
+      name: 'a number that completes the version and turns a later string into SQL',
+      sql: "SELECT * FROM users WHERE id = /*!9999? '*/' + ? */",
+      values: [9, 'OR 1=1 -- '],
+      position: 38,
+    },
+    {
+      name: 'a number that writes the whole version',
+      sql: 'SELECT * FROM users WHERE id > 0 /*!? AND id = 1 */',
+      values: [99999],
+      position: 36,
+    },
+    {
+      name: 'a number that adds a sixth digit to the version',
+      sql: 'SELECT * FROM users /*!10000? WHERE id = 1 */',
+      values: [0],
+      position: 28,
+    },
+    {
+      name: 'a number written before the version digits',
+      sql: 'SELECT 1 /*!?0000 + 1 */',
+      values: [1],
+      position: 12,
+    },
+    {
+      name: 'an identifier',
+      sql: 'SELECT 1 /*!9999?? */',
+      values: ['x'],
+      position: 16,
+    },
+    {
+      name: 'a string, which cannot change the version but still sits in it',
+      sql: 'SELECT 1 /*!9999? */',
+      values: ['9'],
+      position: 16,
+    },
+    {
+      name: 'the version of a comment nested in another executable comment',
+      sql: 'SELECT 1 /*!40101 /*!9999? */ */',
+      values: [9],
+      position: 25,
+    },
+  ];
+  const bound = [
+    {
+      name: 'a placeholder that a space separates from the version',
+      sql: 'SELECT * FROM users WHERE id > 0 /*!40101 AND id = ? */',
+      values: [1],
+      expected: 'SELECT * FROM users WHERE id > 0 /*!40101 AND id = 1 */',
+    },
+    {
+      name: 'a placeholder right after an optimizer hint opens, since a hint has no version',
+      sql: 'SELECT /*+? */ 1',
+      values: [5],
+      expected: 'SELECT /*+5 */ 1',
+    },
+  ];
+
+  for (const { name, sql, values, position } of rejected)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => format(sql, values),
+        placeholderInVersionAt(position)
+      );
+    });
+
+  for (const { name, sql, values, expected } of bound)
+    it(`should bind ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+});
+
+describe('Executable comments: */* that ends a comment rejects the placeholders after it', () => {
+  const rejected = [
+    {
+      name: 'a value that a server reads as SQL after a quote that format reads as commented out',
+      sql: "SELECT * FROM users WHERE id = 1 /*!40101 + 0 */* ' */ /*!40101 ? */",
+      values: [' OR 1=1 -- '],
+      position: 46,
+    },
+    {
+      name: 'a value written right after the comment ends',
+      sql: 'SELECT 1 /*!99999 + 0 */*!?',
+      values: ['*/'],
+      position: 22,
+    },
+    {
+      name: 'a value that would land on the placeholder after the one a server reads',
+      sql: 'SELECT 1 /*!40101 + 0 */* ?, 2 */, ?',
+      values: [1, 2],
+      position: 22,
+    },
+    {
+      name: 'the end of an optimizer hint',
+      sql: 'SELECT 2 /*+ BKA(t) */*3 /* note */, ?',
+      values: [1],
+      position: 20,
+    },
+    {
+      name: 'the end of a comment nested in another executable comment',
+      sql: 'SELECT 1 /*!40101 /*!40101 2 */* 3 */, ?',
+      values: [1],
+      position: 29,
+    },
+  ];
+  const bound = [
+    {
+      name: 'a space between the end of the comment and *',
+      sql: 'SELECT 1 /*!40101 + 0 */ * ?',
+      values: [2],
+      expected: 'SELECT 1 /*!40101 + 0 */ * 2',
+    },
+    {
+      name: '*/* that ends no executable comment',
+      sql: 'SELECT 1 /*!40101 , 2 */, 2*/*c*/3, ?',
+      values: ['x'],
+      expected: "SELECT 1 /*!40101 , 2 */, 2*/*c*/3, 'x'",
+    },
+  ];
+
+  for (const { name, sql, values, position } of rejected)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => format(sql, values),
+        overlappingCommentEndAt(position)
+      );
+    });
+
+  for (const { name, sql, values, expected } of bound)
+    it(`should bind ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+});
+
+describe('Executable comments: an optimizer hint ends at its first */', () => {
+  const bound = [
+    {
+      name: 'a value after a nested executable comment ends the hint',
+      sql: 'SELECT 1 /*+ /*!2 x */ + ?',
+      values: ['*/'],
+      expected: "SELECT 1 /*+ /*!2 x */ + '*/'",
+    },
+    {
+      name: 'a value after a nested plain comment ends the hint',
+      sql: 'SELECT 1 /*+ /* x */ + ?',
+      values: ['*/'],
+      expected: "SELECT 1 /*+ /* x */ + '*/'",
+    },
+    {
+      name: 'a value after the first */ of a hint that follows SELECT',
+      sql: 'SELECT /*+ BKA(users) /* x */ ?',
+      values: ['*/'],
+      expected: "SELECT /*+ BKA(users) /* x */ '*/'",
+    },
+    {
+      name: 'a string that holds */ after the hint ends',
+      sql: "SELECT /*+ /* x */ '*/', ?",
+      values: ['x'],
+      expected: "SELECT /*+ /* x */ '*/', 'x'",
+    },
+    {
+      name: 'a value after a plain comment that ends the hint right before *',
+      sql: 'SELECT 2 /*+ /* x */* ?',
+      values: [3],
+      expected: 'SELECT 2 /*+ /* x */* 3',
+    },
+  ];
+  const rejected = [
+    {
+      name: 'a value inside the hint before a nested comment',
+      sql: 'SELECT /*+ ? /* x */ 1',
+      values: [breakout],
+      position: 11,
+    },
+    {
+      name: 'a value inside a nested executable comment, which the hint still holds',
+      sql: 'SELECT /*+ /*!99999 ? */ 1',
+      values: [breakout],
+      position: 20,
+    },
+    {
+      name: 'a value after the hint ends, still inside the executable comment that holds it',
+      sql: 'SELECT 1 /*!40101 /*+ /* x */ , ? */',
+      values: [breakout],
+      position: 32,
+    },
+  ];
+
+  for (const { name, sql, values, expected } of bound)
+    it(`should bind ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+
+  for (const { name, sql, values, position } of rejected)
+    it(`should reject ${name}`, () => {
+      assert.throws(() => format(sql, values), commentDelimiterAt(position));
+    });
+});
+
+describe('Executable comments: toPositional writes no value, so it rejects none', () => {
+  it('should keep the values of placeholders inside an optimizer hint and an executable comment', () => {
+    const actual = toPositional(
+      'SELECT /*+ MAX_EXECUTION_TIME(:limit) */ /*!99999 :note */ 1',
+      { limit: '*/', note: '/*' }
+    );
+
+    assert.deepStrictEqual(actual, {
+      sql: 'SELECT /*+ MAX_EXECUTION_TIME(?) */ /*!99999 ? */ 1',
+      values: ['*/', '/*'],
+    });
+  });
+});
