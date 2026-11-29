@@ -260,16 +260,12 @@ const rejectCommentDelimiter = (
     );
 };
 
-const isVersionedComment = (sql: string, opener: number): boolean => {
-  if (sql.charCodeAt(opener + 2) !== charCode.exclamation) return false;
+const skipDigits = (sql: string, start: number): number => {
+  let end = start;
 
-  const versionStart = opener + 3;
-  const versionEnd = versionStart + COMMENT_VERSION_DIGITS;
+  while (isDigit(sql.charCodeAt(end))) end++;
 
-  for (let index = versionStart; index < versionEnd; index++)
-    if (!isDigit(sql.charCodeAt(index))) return false;
-
-  return true;
+  return end;
 };
 
 const rejectHiddenCommentDelimiter = (
@@ -291,6 +287,19 @@ const rejectHiddenCommentDelimiter = (
         `argument sql has ${sql.slice(index, index + 2)} at position ${index} in a string, identifier, or line comment inside an executable comment or optimizer hint, which a server that skips the comment reads as comment syntax: remove it from the comment`
       );
   }
+};
+
+const rejectPlaceholderInVersion = (position: number): never => {
+  throw new TypeError(
+    `argument sql has a placeholder at position ${position} in the version of an executable comment, where its value would decide which servers run the comment: move the placeholder out of the version`
+  );
+};
+
+const rejectOverlappingCommentEnd = (sql: string, commentEnd: number): void => {
+  if (sql.charCodeAt(commentEnd + 2) === charCode.asterisk)
+    throw new TypeError(
+      `argument sql has */* at position ${commentEnd}, where a server ends an executable comment or optimizer hint but format reads the start of another comment: put a space between */ and *`
+    );
 };
 
 const rejectAmbiguousQuote = (position: number): never => {
@@ -718,16 +727,20 @@ const createExecutableCommentLocator = (
   let depth = 0;
   let skippableDepth = 0;
   let hintDepth = 0;
+  let versionEnd = -1;
   let nextOpener = firstOpener;
 
   const enterComment = (opener: number): void => {
     const isHint = sql.charCodeAt(opener + 2) === charCode.plus;
-    const isVersioned = !isHint && isVersionedComment(sql, opener);
+    const versionStart = opener + 3;
+    const digitsEnd = isHint ? versionStart : skipDigits(sql, versionStart);
+    const isVersioned = digitsEnd - versionStart >= COMMENT_VERSION_DIGITS;
 
     depth++;
     versionedByDepth[depth] = isVersioned;
+    versionEnd = isHint ? -1 : digitsEnd;
 
-    if (hintDepth === 0 && isHint) hintDepth = depth;
+    if (isHint) hintDepth = depth;
     if (skippableDepth === 0 && (isHint || isVersioned)) skippableDepth = depth;
   };
 
@@ -756,8 +769,10 @@ const createExecutableCommentLocator = (
       const code = sql.charCodeAt(position);
 
       if (code === charCode.asterisk) {
-        if (depth > 0 && sql.charCodeAt(position + 1) === charCode.slash)
+        if (depth > 0 && sql.charCodeAt(position + 1) === charCode.slash) {
+          rejectOverlappingCommentEnd(sql, position);
           leaveComment();
+        }
 
         continue;
       }
@@ -766,12 +781,17 @@ const createExecutableCommentLocator = (
         const contextEnd = skipSqlContext(sql, position, modeFlags);
 
         if (contextEnd === -1) {
-          if (opensExecutableComment(sql, position)) enterComment(position);
+          if (hintDepth === 0 && opensExecutableComment(sql, position))
+            enterComment(position);
 
           continue;
         }
 
-        if (skippableDepth !== 0 && code !== charCode.slash)
+        const isBlockComment = code === charCode.slash;
+
+        if (isBlockComment && hintDepth !== 0) leaveComment();
+
+        if (!isBlockComment && skippableDepth !== 0)
           rejectHiddenCommentDelimiter(
             sql,
             position,
@@ -782,6 +802,9 @@ const createExecutableCommentLocator = (
         position = contextEnd - 1;
       }
     }
+
+    if (placeholderPosition === versionEnd)
+      rejectPlaceholderInVersion(placeholderPosition);
 
     return depth > 0
       ? executableCommentLocation.inside
