@@ -84,6 +84,7 @@ const charCode = {
   asterisk: 42,
   exclamation: 33,
   plus: 43,
+  uppercaseM: 77,
   questionMark: 63,
   colon: 58,
   comma: 44,
@@ -203,13 +204,24 @@ const followsOddBackslashRun = (sql: string, position: number): boolean => {
   return ((position - runStart) & 1) === 1;
 };
 
-const isExecutableCommentMarker = (code: number): boolean =>
-  code === charCode.exclamation || code === charCode.plus;
+const hasExecutableCommentMarker = (
+  sql: string,
+  commentStart: number
+): boolean => {
+  const marker = sql.charCodeAt(commentStart + 2);
+
+  return (
+    marker === charCode.exclamation ||
+    marker === charCode.plus ||
+    (marker === charCode.uppercaseM &&
+      sql.charCodeAt(commentStart + 3) === charCode.exclamation)
+  );
+};
 
 const opensExecutableComment = (sql: string, position: number): boolean =>
   sql.charCodeAt(position) === charCode.slash &&
   sql.charCodeAt(position + 1) === charCode.asterisk &&
-  isExecutableCommentMarker(sql.charCodeAt(position + 2));
+  hasExecutableCommentMarker(sql, position);
 
 const indexOfExecutableCommentOpener = (sql: string, start: number): number => {
   for (
@@ -217,8 +229,7 @@ const indexOfExecutableCommentOpener = (sql: string, start: number): number => {
     commentStart !== -1;
     commentStart = sql.indexOf('/*', commentStart + 2)
   )
-    if (isExecutableCommentMarker(sql.charCodeAt(commentStart + 2)))
-      return commentStart;
+    if (hasExecutableCommentMarker(sql, commentStart)) return commentStart;
 
   return -1;
 };
@@ -306,12 +317,12 @@ const skipDigits = (sql: string, start: number): number => {
   return end;
 };
 
-const rejectHiddenCommentDelimiter = (
+const indexOfHiddenCommentDelimiter = (
   sql: string,
   contextStart: number,
   contextEnd: number,
   skipperNests: boolean
-): void => {
+): number => {
   const last = contextEnd - 1;
 
   for (let index = contextStart + 1; index < last; index++) {
@@ -321,10 +332,29 @@ const rejectHiddenCommentDelimiter = (
       formsCommentDelimiter(code, sql.charCodeAt(index + 1)) &&
       (skipperNests || code === charCode.asterisk)
     )
-      throw new TypeError(
-        `argument sql has ${sql.slice(index, index + 2)} at position ${index} in a string, identifier, or line comment inside an executable comment or optimizer hint, which a server that skips the comment reads as comment syntax: remove it from the comment`
-      );
+      return index;
   }
+
+  return -1;
+};
+
+const rejectHiddenCommentDelimiter = (
+  sql: string,
+  contextStart: number,
+  contextEnd: number,
+  skipperNests: boolean
+): void => {
+  const index = indexOfHiddenCommentDelimiter(
+    sql,
+    contextStart,
+    contextEnd,
+    skipperNests
+  );
+
+  if (index !== -1)
+    throw new TypeError(
+      `argument sql has ${sql.slice(index, index + 2)} at position ${index} in a string, identifier, or line comment inside an executable comment or optimizer hint, which a server that skips the comment reads as comment syntax: remove it from the comment`
+    );
 };
 
 const rejectPlaceholderInVersion = (position: number): never => {
@@ -415,11 +445,57 @@ const skipSqlContext = (
   }
 
   if (currentChar === charCode.slash && nextChar === charCode.asterisk) {
-    if (isExecutableCommentMarker(sql.charCodeAt(position + 2))) return -1;
+    if (hasExecutableCommentMarker(sql, position))
+      return sql.charCodeAt(position + 2) === charCode.uppercaseM
+        ? plainMariaDbCommentEnd(sql, position, modeFlags)
+        : -1;
 
     const commentEnd = sql.indexOf('*/', position + 2);
 
     return commentEnd === -1 ? sql.length : commentEnd + 2;
+  }
+
+  return -1;
+};
+
+// Every server ends a /*M! at its first */ when no string, identifier, or line comment holds that */ and no comment opens before it, and MariaDB nests on any /* in a versioned one it skips
+const plainMariaDbCommentEnd = (
+  sql: string,
+  opener: number,
+  modeFlags: number
+): number => {
+  const contentStart = opener + 4;
+  const isVersioned =
+    skipDigits(sql, contentStart) - contentStart >= COMMENT_VERSION_DIGITS;
+  const length = sql.length;
+
+  for (let position = contentStart; position < length; position++) {
+    const code = sql.charCodeAt(position);
+    const nextCode = sql.charCodeAt(position + 1);
+
+    if (code === charCode.asterisk && nextCode === charCode.slash)
+      return sql.charCodeAt(position + 2) === charCode.asterisk
+        ? position + 2
+        : -1;
+
+    if (code >= 128 || !MAY_OPEN_QUOTE_OR_COMMENT[code]) continue;
+    if (opensBlockComment(code, nextCode)) return -1;
+
+    const contextEnd = skipSqlContext(
+      sql,
+      position,
+      modeFlags | scanFlag.reportAmbiguousQuote
+    );
+
+    if (contextEnd < -1) return -1;
+    if (contextEnd === -1) continue;
+    if (
+      indexOfHiddenCommentDelimiter(sql, position, contextEnd, isVersioned) !==
+      -1
+    )
+      return -1;
+
+    position = contextEnd - 1;
   }
 
   return -1;
@@ -763,30 +839,45 @@ const createExecutableCommentLocator = (
   let depth = 0;
   let skippableDepth = 0;
   let hintDepth = 0;
+  let mariaDbDepth = 0;
+  let nestsWithMariaDbComment = false;
   let versionEnd = -1;
   let commentEnd = -1;
   let nextOpener = firstOpener;
 
   const enterComment = (opener: number): void => {
-    const isHint = sql.charCodeAt(opener + 2) === charCode.plus;
-    const versionStart = opener + 3;
+    const marker = sql.charCodeAt(opener + 2);
+    const isHint = marker === charCode.plus;
+    const isMariaDb = marker === charCode.uppercaseM;
+    const versionStart = isMariaDb ? opener + 4 : opener + 3;
     const digitsEnd = isHint ? versionStart : skipDigits(sql, versionStart);
     const isVersioned = digitsEnd - versionStart >= COMMENT_VERSION_DIGITS;
+
+    if (mariaDbDepth !== 0 || (isMariaDb && depth > 0))
+      nestsWithMariaDbComment = true;
 
     depth++;
     versionedByDepth[depth] = isVersioned;
     versionEnd = isHint ? -1 : digitsEnd;
 
     if (isHint) hintDepth = depth;
-    if (skippableDepth === 0 && (isHint || isVersioned)) skippableDepth = depth;
+    if (isMariaDb && mariaDbDepth === 0) mariaDbDepth = depth;
+    if (skippableDepth === 0 && (isHint || isVersioned || isMariaDb))
+      skippableDepth = depth;
   };
 
   const leaveComment = (end: number): void => {
     if (hintDepth === depth) hintDepth = 0;
     if (skippableDepth === depth) skippableDepth = 0;
+    if (mariaDbDepth === depth) mariaDbDepth = 0;
 
     depth--;
-    commentEnd = end;
+
+    if (depth > 0) return;
+
+    // MySQL ends /*M! at its first */, and MariaDB ends a comment it runs at the first */ of a /*M! nested in it
+    commentEnd = nestsWithMariaDbComment ? -1 : end;
+    nestsWithMariaDbComment = false;
   };
 
   return (placeholderPosition: number): number => {
@@ -827,6 +918,12 @@ const createExecutableCommentLocator = (
 
         const isBlockComment = code === charCode.slash;
 
+        if (
+          isBlockComment &&
+          depth > 0 &&
+          (mariaDbDepth !== 0 || hasExecutableCommentMarker(sql, position))
+        )
+          nestsWithMariaDbComment = true;
         if (isBlockComment && hintDepth !== 0) leaveComment(contextEnd);
 
         if (!isBlockComment && skippableDepth !== 0)
@@ -834,7 +931,10 @@ const createExecutableCommentLocator = (
             sql,
             position,
             contextEnd,
-            hintDepth === 0 && versionedByDepth[depth] === true
+            hintDepth === 0 &&
+              (versionedByDepth[depth] === true ||
+                (nestsWithMariaDbComment &&
+                  versionedByDepth[skippableDepth] === true))
           );
 
         position = contextEnd - 1;

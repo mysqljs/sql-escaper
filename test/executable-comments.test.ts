@@ -1,4 +1,4 @@
-import type { SqlMode, SqlValue } from '../src/index.ts';
+import type { PositionalQuery, SqlMode, SqlValue } from '../src/index.ts';
 import type { CommentDelimiter } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { assert, describe, it } from 'poku';
 import { expand, format, raw, toPositional } from '../src/index.ts';
@@ -204,10 +204,10 @@ describe('Executable comments: values that keep the comment intact are bound', (
       expected: "SELECT 1 /*!99999 , 'x' */, 'a*/'",
     },
     {
-      name: 'only the placeholder after a MariaDB executable comment, which stays a plain comment',
+      name: 'a placeholder after a MariaDB executable comment closes',
       sql: 'SELECT 1 /*M! , ? */, ?',
-      values: [breakout],
-      expected: "SELECT 1 /*M! , ? */, '*/, 2 AS injected /*'",
+      values: ['x', breakout],
+      expected: "SELECT 1 /*M! , 'x' */, '*/, 2 AS injected /*'",
     },
   ];
 
@@ -632,4 +632,459 @@ describe('Executable comments: toPositional writes no value, so it rejects none'
       values: ['*/', '/*'],
     });
   });
+});
+
+describe('MariaDB executable comments: the placeholders inside are replaced', () => {
+  const cases: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    sqlMode?: SqlMode;
+    expected: string;
+  }[] = [
+    {
+      name: 'a value inside a comment without a version, before one after it',
+      sql: 'SELECT /*M! ? */ ?',
+      values: ['a', 'b'],
+      expected: "SELECT /*M! 'a' */ 'b'",
+    },
+    {
+      name: 'a value inside a comment with a six-digit version',
+      sql: 'SELECT 1 /*M!100500 , ? */',
+      values: ['x'],
+      expected: "SELECT 1 /*M!100500 , 'x' */",
+    },
+    {
+      name: 'a value inside a comment with a five-digit version',
+      sql: 'SELECT 1 /*M!50700 , ? */',
+      values: ['x'],
+      expected: "SELECT 1 /*M!50700 , 'x' */",
+    },
+    {
+      name: 'a value after digits too few for a version, which MariaDB runs as SQL',
+      sql: 'SELECT 1 /*M!12 + ? */',
+      values: [3],
+      expected: 'SELECT 1 /*M!12 + 3 */',
+    },
+    {
+      name: 'an identifier',
+      sql: 'SELECT 1 /*M! , ?? */',
+      values: ['name'],
+      expected: 'SELECT 1 /*M! , `name` */',
+    },
+    {
+      name: 'a value inside a MariaDB comment nested in an executable comment',
+      sql: 'SELECT 1 /*!40101 /*M! , ? */ */',
+      values: ['x'],
+      expected: "SELECT 1 /*!40101 /*M! , 'x' */ */",
+    },
+    {
+      name: 'a value after a double-quoted identifier under ansiQuotes',
+      sql: 'SELECT 1 /*M! , "a", ? */',
+      values: ['x'],
+      sqlMode: { ansiQuotes: true },
+      expected: 'SELECT 1 /*M! , "a", \'x\' */',
+    },
+    {
+      name: 'a value with a backslash under noBackslashEscapes',
+      sql: 'SELECT 1 /*M! , ? */',
+      values: ['a\\b'],
+      sqlMode: noBackslashEscapes,
+      expected: "SELECT 1 /*M! , REPLACE('a\\%b', '\\%', LEFT('\\%', 1)) */",
+    },
+  ];
+
+  for (const { name, sql, values, sqlMode, expected } of cases)
+    it(`should bind ${name}`, () => {
+      const actual = format(sql, values, false, 'local', sqlMode);
+
+      assert.strictEqual(actual, expected);
+    });
+});
+
+describe('MariaDB executable comments: MySQL-only code must count the placeholder inside', () => {
+  it('should give the only value to the placeholder inside the comment and leave the one after it as written', () => {
+    const actual = format('SELECT /*M! ? */ ?', ['a']);
+
+    assert.strictEqual(actual, "SELECT /*M! 'a' */ ?");
+  });
+});
+
+describe('MariaDB executable comments: a value that would end or nest the comment is rejected', () => {
+  const cases: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    sqlMode?: SqlMode;
+    position: number;
+  }[] = [
+    {
+      name: 'a string inside a comment without a version, which MySQL always skips',
+      sql: 'SELECT 1 /*M! , ? */',
+      values: [breakout],
+      position: 16,
+    },
+    {
+      name: 'a string inside a comment with a version',
+      sql: 'SELECT 1 /*M!999999 , ? */',
+      values: [breakout],
+      position: 22,
+    },
+    {
+      name: 'a string that opens a nested comment',
+      sql: 'SELECT 1 /*M!999999 , ? */',
+      values: ['/*'],
+      position: 22,
+    },
+    {
+      name: 'an identifier',
+      sql: 'SELECT 1 /*M! , ?? */',
+      values: [breakout],
+      position: 16,
+    },
+    {
+      name: 'raw SQL',
+      sql: 'SELECT 1 /*M! , ? */',
+      values: [raw(breakout)],
+      position: 16,
+    },
+    {
+      name: 'a string inside a MariaDB comment nested in an executable comment',
+      sql: 'SELECT 1 /*!40101 /*M! , ? */ */',
+      values: [breakout],
+      position: 25,
+    },
+    {
+      name: 'a string inside a MariaDB comment nested in an optimizer hint, which the hint still holds',
+      sql: 'SELECT /*+ /*M! ? */ 1',
+      values: [breakout],
+      position: 16,
+    },
+    {
+      name: 'a string under noBackslashEscapes',
+      sql: 'SELECT 1 /*M! , ? */',
+      values: ['a*/'],
+      sqlMode: noBackslashEscapes,
+      position: 16,
+    },
+    {
+      name: 'a string after a double-quoted identifier under ansiQuotes',
+      sql: 'SELECT 1 /*M! , "a", ? */',
+      values: [breakout],
+      sqlMode: { ansiQuotes: true },
+      position: 21,
+    },
+  ];
+
+  for (const { name, sql, values, sqlMode, position } of cases)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => format(sql, values, false, 'local', sqlMode),
+        commentDelimiterAt(position)
+      );
+    });
+});
+
+describe('MariaDB executable comments: a delimiter hidden in the query rejects the placeholders after it', () => {
+  const cases: {
+    name: string;
+    sql: string;
+    sqlMode?: SqlMode;
+    delimiter: CommentDelimiter;
+    position: number;
+  }[] = [
+    {
+      name: '*/ in a string, which MySQL reads as the end of the comment',
+      sql: "SELECT 1 /*M! '*/', ? */",
+      delimiter: '*/',
+      position: 15,
+    },
+    {
+      name: '*/ in a string, before a placeholder after the comment',
+      sql: "SELECT 1 /*M! '*/' */, ?",
+      delimiter: '*/',
+      position: 15,
+    },
+    {
+      name: '*/ in a string inside a versioned comment',
+      sql: "SELECT 1 /*M!999999 '*/', ? */",
+      delimiter: '*/',
+      position: 21,
+    },
+    {
+      name: '/* in a string inside a versioned comment, which MariaDB nests when it skips the comment',
+      sql: "SELECT 1 /*M!999999 '/*' */, ?",
+      delimiter: '/*',
+      position: 21,
+    },
+    {
+      name: '*/ in a backtick identifier',
+      sql: 'SELECT 1 /*M! `*/`, ? */',
+      delimiter: '*/',
+      position: 15,
+    },
+    {
+      name: '*/ in a hash comment',
+      sql: 'SELECT 1 /*M! # */\n, ? */',
+      delimiter: '*/',
+      position: 16,
+    },
+    {
+      name: '/* in a double-dash comment inside a versioned comment',
+      sql: 'SELECT 1 /*M!100000 -- /*\n */, ?',
+      delimiter: '/*',
+      position: 23,
+    },
+    {
+      name: '*/ in a string under noBackslashEscapes',
+      sql: "SELECT 1 /*M! '*/', ? */",
+      sqlMode: noBackslashEscapes,
+      delimiter: '*/',
+      position: 15,
+    },
+    {
+      name: '*/ in a double-quoted identifier under ansiQuotes',
+      sql: 'SELECT 1 /*M! "*/", ? */',
+      sqlMode: { ansiQuotes: true },
+      delimiter: '*/',
+      position: 15,
+    },
+  ];
+
+  for (const { name, sql, sqlMode, delimiter, position } of cases)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => format(sql, ['x'], false, 'local', sqlMode),
+        hiddenCommentDelimiterAt(delimiter, position)
+      );
+    });
+});
+
+describe('MariaDB executable comments: delimiters that every server reads the same way are accepted', () => {
+  const cases: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    expected: string;
+  }[] = [
+    {
+      name: 'a /* string inside a comment without a version, which MySQL never nests and MariaDB always runs',
+      sql: "SELECT 1 /*M! , '/*', ? */",
+      values: ['x'],
+      expected: "SELECT 1 /*M! , '/*', 'x' */",
+    },
+    {
+      name: 'a placeholder before a */ string in the comment',
+      sql: "SELECT ?, 1 /*M! , '*/' */",
+      values: ['x'],
+      expected: "SELECT 'x', 1 /*M! , '*/' */",
+    },
+    {
+      name: 'a value after a MariaDB comment nested in an optimizer hint, whose first */ ends the hint',
+      sql: 'SELECT 1 /*+ /*M! x */ + ?',
+      values: ['*/'],
+      expected: "SELECT 1 /*+ /*M! x */ + '*/'",
+    },
+  ];
+
+  for (const { name, sql, values, expected } of cases)
+    it(`should bind ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+});
+
+describe('MariaDB executable comments: a placeholder in the version is rejected', () => {
+  const rejected = [
+    {
+      name: 'a number that writes the whole version',
+      sql: 'SELECT * FROM users WHERE id > 0 /*M!? AND id = 1 */',
+      values: [110000],
+      position: 37,
+    },
+    {
+      name: 'a number that completes a five-digit version',
+      sql: 'SELECT 1 /*M!1000? + 1 */',
+      values: [0],
+      position: 17,
+    },
+    {
+      name: 'a number that adds a sixth digit to the version',
+      sql: 'SELECT * FROM users /*M!10000? WHERE id = 1 */',
+      values: [0],
+      position: 29,
+    },
+    {
+      name: 'a number written before the version digits',
+      sql: 'SELECT 1 /*M!?0000 + 1 */',
+      values: [1],
+      position: 13,
+    },
+  ];
+
+  for (const { name, sql, values, position } of rejected)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => format(sql, values),
+        placeholderInVersionAt(position)
+      );
+    });
+
+  it('should bind a placeholder that a space separates from the version', () => {
+    const actual = format(
+      'SELECT * FROM users WHERE id > 0 /*M!100000 AND id = ? */',
+      [1]
+    );
+
+    assert.strictEqual(
+      actual,
+      'SELECT * FROM users WHERE id > 0 /*M!100000 AND id = 1 */'
+    );
+  });
+});
+
+describe('MariaDB executable comments: a comment that */* ends stays the plain comment MySQL reads', () => {
+  const bound = [
+    {
+      name: 'the placeholders after a comment that every server ends right before *',
+      sql: 'SELECT /*M! STRAIGHT_JOIN */* FROM t WHERE id = ?, ?',
+      values: [7, 8],
+      expected: 'SELECT /*M! STRAIGHT_JOIN */* FROM t WHERE id = 7, 8',
+    },
+    {
+      name: 'only the placeholder after a comment that every server ends right before *',
+      sql: 'SELECT /*M! ? */* FROM t WHERE id = ?',
+      values: [7],
+      expected: 'SELECT /*M! ? */* FROM t WHERE id = 7',
+    },
+    {
+      name: 'the placeholders after a comment that */* ends and that holds /* in a string',
+      sql: "SELECT /*M! '/*' */* FROM t WHERE id = ?",
+      values: [7],
+      expected: "SELECT /*M! '/*' */* FROM t WHERE id = 7",
+    },
+    {
+      name: 'a value when a space separates the end of the comment and *',
+      sql: 'SELECT 1 /*M! + 0 */ * ?',
+      values: [2],
+      expected: 'SELECT 1 /*M! + 0 */ * 2',
+    },
+  ];
+
+  for (const { name, sql, values, expected } of bound)
+    it(`should bind ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+
+  it('should convert only the name after a comment that every server ends right before *', () => {
+    const actual = toPositional('SELECT /*M! :a */* FROM t WHERE id = :id', {
+      a: 'A',
+      id: 7,
+    });
+
+    assert.deepStrictEqual(actual, {
+      sql: 'SELECT /*M! :a */* FROM t WHERE id = ?',
+      values: [7],
+    });
+  });
+
+  it('should reject a value after */* that ends a comment nested in a MariaDB one, which format still reads as SQL', () => {
+    assert.throws(
+      () => format('SELECT 1 /*M! /*! 2 */* ?, 3 */, ?', [1, 2]),
+      overlappingCommentEndAt(20)
+    );
+  });
+});
+
+describe('MariaDB executable comments: a comment that is not one keeps its placeholders as written', () => {
+  const cases = [
+    {
+      name: 'a plain comment that starts with a space before M!',
+      sql: 'SELECT 1 /* M! ? */, ?',
+      expected: "SELECT 1 /* M! ? */, 'x'",
+    },
+    {
+      name: 'a plain comment that holds M! after another character',
+      sql: 'SELECT 1 /*xM! ? */, ?',
+      expected: "SELECT 1 /*xM! ? */, 'x'",
+    },
+    {
+      name: 'a lowercase m, which MariaDB reads as a plain comment',
+      sql: 'SELECT 1 /*m! ? */, ?',
+      expected: "SELECT 1 /*m! ? */, 'x'",
+    },
+    {
+      name: 'a space between M and !, which MariaDB reads as a plain comment',
+      sql: 'SELECT 1 /*M ! ? */, ?',
+      expected: "SELECT 1 /*M ! ? */, 'x'",
+    },
+    {
+      name: 'a string that holds /*M!',
+      sql: "SELECT '/*M! ? */', ?",
+      expected: "SELECT '/*M! ? */', 'x'",
+    },
+  ];
+
+  for (const { name, sql, expected } of cases)
+    it(`should bind only the placeholder outside ${name}`, () => {
+      const actual = format(sql, ['x']);
+
+      assert.strictEqual(actual, expected);
+    });
+
+  it('should convert only the name outside a lowercase /*m! comment', () => {
+    const actual = toPositional('SELECT 1 /*m! :a */, :b', { a: 'A', b: 'B' });
+
+    assert.deepStrictEqual(actual, {
+      sql: 'SELECT 1 /*m! :a */, ?',
+      values: ['B'],
+    });
+  });
+});
+
+describe('MariaDB executable comments: toPositional converts the placeholders inside', () => {
+  const cases: {
+    name: string;
+    sql: string;
+    values: object;
+    expected: PositionalQuery;
+  }[] = [
+    {
+      name: 'a name inside a comment without a version, before one after it',
+      sql: 'SELECT /*M! :a AS a, */ :b AS b',
+      values: { a: 'A', b: 'B' },
+      expected: { sql: 'SELECT /*M! ? AS a, */ ? AS b', values: ['A', 'B'] },
+    },
+    {
+      name: 'a name inside a comment with a version',
+      sql: 'SELECT /*M!100500 :a AS a, */ :b AS b',
+      values: { a: 'A', b: 'B' },
+      expected: {
+        sql: 'SELECT /*M!100500 ? AS a, */ ? AS b',
+        values: ['A', 'B'],
+      },
+    },
+    {
+      name: 'an identifier name',
+      sql: 'SELECT /*M! ::column, */ 1',
+      values: { column: 'email' },
+      expected: { sql: 'SELECT /*M! ??, */ 1', values: ['email'] },
+    },
+    {
+      name: 'a value that holds */, since toPositional writes no value',
+      sql: 'SELECT 1 /*M! , :note */',
+      values: { note: '*/' },
+      expected: { sql: 'SELECT 1 /*M! , ? */', values: ['*/'] },
+    },
+  ];
+
+  for (const { name, sql, values, expected } of cases)
+    it(`should convert ${name}`, () => {
+      const actual = toPositional(sql, values);
+
+      assert.deepStrictEqual(actual, expected);
+    });
 });
