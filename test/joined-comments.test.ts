@@ -153,6 +153,30 @@ describe('Joined comments: a value that forms /* or -- with the characters aroun
       position: 19,
     },
     {
+      name: 'an empty array between two dashes inside a MariaDB executable comment',
+      sql: 'SELECT 1 /*M! -?- 1 */, 2',
+      values: [[]],
+      position: 15,
+    },
+    {
+      name: 'raw text that starts with * after a MariaDB executable comment that holds a plain comment, since MySQL ends it at the first */',
+      sql: 'SELECT /*M! /* c */ DISTINCT */? FROM t',
+      values: [raw('*')],
+      position: 31,
+    },
+    {
+      name: 'raw text that starts with * after an executable comment that holds a MariaDB one, since MariaDB ends it at the first */',
+      sql: 'SELECT /*!40101 /*M! a */ DISTINCT */? FROM t',
+      values: [raw('*')],
+      position: 37,
+    },
+    {
+      name: 'raw text that starts with * after an executable comment that holds a MariaDB one */* ends, since MariaDB ends it at that */',
+      sql: 'SELECT /*!40101 /*M! a */* DISTINCT */? FROM t',
+      values: [raw('*')],
+      position: 38,
+    },
+    {
       name: 'an empty array between / and * under noBackslashEscapes',
       sql: 'SELECT a/?*2',
       values: [[]],
@@ -293,6 +317,18 @@ describe('Joined comments: values that keep the characters around them apart are
       values: [raw('*')],
       expected: 'SELECT /*!99999 DISTINCT */* FROM t',
     },
+    {
+      name: 'raw text that starts with * right after a MariaDB executable comment',
+      sql: 'SELECT /*M! DISTINCT */? FROM t',
+      values: [raw('*')],
+      expected: 'SELECT /*M! DISTINCT */* FROM t',
+    },
+    {
+      name: 'raw text that starts with * right after a versioned MariaDB executable comment',
+      sql: 'SELECT /*M!999999 DISTINCT */? FROM t',
+      values: [raw('*')],
+      expected: 'SELECT /*M!999999 DISTINCT */* FROM t',
+    },
   ];
 
   for (const { name, sql, values, expected } of cases)
@@ -304,12 +340,23 @@ describe('Joined comments: values that keep the characters around them apart are
 });
 
 describe('Joined comments: inside an executable comment, /* keeps the executable comment error', () => {
-  it('should reject an empty array between / and * with the executable comment error', () => {
-    assert.throws(
-      () => format('SELECT 1 /*!99999 a/?*2 */', [[]]),
-      commentDelimiterAt(20)
-    );
-  });
+  const cases = [
+    {
+      name: 'a versioned executable comment',
+      sql: 'SELECT 1 /*!99999 a/?*2 */',
+      position: 20,
+    },
+    {
+      name: 'a MariaDB executable comment',
+      sql: 'SELECT 1 /*M! a/?*2 */',
+      position: 16,
+    },
+  ];
+
+  for (const { name, sql, position } of cases)
+    it(`should reject an empty array between / and * inside ${name} with the executable comment error`, () => {
+      assert.throws(() => format(sql, [[]]), commentDelimiterAt(position));
+    });
 });
 
 describe('Joined comments: toPositional writes no value, so it rejects none', () => {
