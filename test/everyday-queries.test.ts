@@ -207,24 +207,24 @@ describe('Everyday queries: ON DUPLICATE KEY UPDATE expands an object, raw value
     });
 
   it('should expand one object after SET and another after ON DUPLICATE KEY UPDATE', () => {
-    const dataInsert = {
-      aula: 'Math101',
-      fecha: '2024-01-15',
-      texto: 'Lesson content',
-      tipo: 'lecture',
-      imagen: 'image.png',
+    const lesson = {
+      room: 'Math101',
+      date: '2024-01-15',
+      text: 'Lesson content',
+      type: 'lecture',
+      image: 'image.png',
       file: 'notes.pdf',
     };
-    const { aula, fecha, tipo, ...dataUpdate } = dataInsert;
+    const { room, date, type, ...changes } = lesson;
     const sql = format(
       'INSERT INTO column SET ? ON DUPLICATE KEY UPDATE ?',
-      [dataInsert, dataUpdate],
+      [lesson, changes],
       false
     );
 
     assert.strictEqual(
       sql,
-      "INSERT INTO column SET `aula` = 'Math101', `fecha` = '2024-01-15', `texto` = 'Lesson content', `tipo` = 'lecture', `imagen` = 'image.png', `file` = 'notes.pdf' ON DUPLICATE KEY UPDATE `texto` = 'Lesson content', `imagen` = 'image.png', `file` = 'notes.pdf'"
+      "INSERT INTO column SET `room` = 'Math101', `date` = '2024-01-15', `text` = 'Lesson content', `type` = 'lecture', `image` = 'image.png', `file` = 'notes.pdf' ON DUPLICATE KEY UPDATE `text` = 'Lesson content', `image` = 'image.png', `file` = 'notes.pdf'"
     );
   });
 });
