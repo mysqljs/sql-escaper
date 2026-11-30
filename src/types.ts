@@ -10,7 +10,7 @@ export type Expand = {
   readonly value: Record<string, SqlValue> | Map<string, SqlValue>;
 };
 
-/** Avoids the global `Temporal` namespace so consumers don't need TS's ESNext.Temporal lib. */
+/** Matches any `Temporal` value without requiring TypeScript's `ESNext.Temporal` lib. */
 export type TemporalValue = {
   readonly [Symbol.toStringTag]: `Temporal.${string}`;
   readonly epochMilliseconds?: number;
