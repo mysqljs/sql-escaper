@@ -38,7 +38,7 @@ The modules are stacked in layers. A module imports only from its own layer or a
 5. The operations the package offers: formatting, positional conversion, expansion, and raw values.
 6. The package entry, which re-exports by name everything the package makes public.
 
-A new module goes in the lowest layer that sits at or above everything it imports.
+A new module joins the layer whose description fits what it does.
 
 ### Intentional choices
 
