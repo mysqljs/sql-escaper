@@ -18,7 +18,7 @@
 - Support for both **CJS** and **ESM** exports.
 - Up to [**~44% faster**](#performance) than **sqlstring**.
 - Tells a real `SET` or `ON DUPLICATE KEY UPDATE` clause apart from the same words in a value, a column name, or another statement.
-- Support for the [`NO_BACKSLASH_ESCAPES`](#sql-mode) SQL mode _(**sqlstring** only escapes correctly with it disabled)_.
+- Support for the [`NO_BACKSLASH_ESCAPES`](#sql-mode) SQL mode.
 - Support from **Node.js 12** onward _(**sqlstring** supports **Node.js 0.6**)_.
 
 > [!TIP]
@@ -650,15 +650,52 @@ Each benchmark formats `10,000` queries using `format` with `100` values, compar
 
 ## Caution
 
-> Based on the original [**sqlstring** documentation](https://github.com/mysqljs/sqlstring#readme).
+### Client-side escaping
 
-- The escaping methods in this library only work when the [`NO_BACKSLASH_ESCAPES`](https://dev.mysql.com/doc/refman/5.7/en/sql-mode.html#sqlmode_no_backslash_escapes) SQL mode is disabled (which is the default state for **MySQL** servers), unless `noBackslashEscapes` is set in the [SQL mode](#sql-mode) argument.
-- This library performs **client-side escaping** to generate SQL strings. The syntax for `format` may look similar to a prepared statement, but it is not one. The escaped SQL is safe only on a connection whose character set cannot turn another character into a quote, a backslash, or a backtick, such as `utf8mb4`.
-- When using `format` or `toPositional`, placeholders inside strings (`'...'` and `"..."`), backtick identifiers, and comments (`#`, `/* */`, and `--` followed by whitespace) are left as they are. Executable comments (`/*! */` and `/*M! */`) and optimizer hints (`/*+ */`) are read as SQL, so their placeholders are replaced, even in a `/*M! */`, which **MySQL** always skips. A `/*M! */` that every server ends right before `*`, as in `/*M! STRAIGHT_JOIN */*`, stays the plain comment **MySQL** reads. A server may still skip any of them as a plain comment, so `format` throws a `TypeError` when `*/` or `/*` could end it somewhere else: in a value written inside it, `raw` included, or in a string, identifier, or line comment inside it that a placeholder follows. When a value is left over, a placeholder that `format` leaves as it is counts too if a server that skips the comment reads it as SQL. Servers do not nest these comments alike: an executable comment that runs inside another adds no level, so the first `*/` ends both, a skipped versioned comment holds exactly one nested comment of any kind, and an optimizer hint, like a `/*M! */` on **MySQL**, holds none. `format` throws for every placeholder after a `*/` that servers read as the end of different comments. It also throws for a placeholder after a `*/*` that ends a comment, or after a `/*/` that ends one which does not nest, since a server ends the comment there but `format` reads the start of another, and for a placeholder in the version of an executable comment, since its value would decide which servers run the comment. `toPositional` converts the placeholders that a server reads as SQL after such a `*/*` or `/*/`.
-- `format` throws a `TypeError` when a value forms `/*` or a `--` comment with the characters around its placeholder, since that would start a comment the query does not have. An empty value, such as an empty array, an empty `Set`, or `raw('')`, lets the characters on each side of its placeholder meet, as in `a/?*2`. The first and last characters of `raw` and `toSqlString` text count too, but a comment entirely inside that text is written as it is. A `/` that closes a comment opened in the query or in that same text starts none, as in `/* c */*`, but only where every server ends a comment.
-- When structured user input is provided as the value to escape, validate the shape of the input, as the resulting escaped string may contain more than a single value.
-- `NaN` and `Infinity` are left as-is. **MySQL** does not support these values, so trying to insert them triggers an error.
-- The string provided to `raw()` will **skip all escaping**, so be careful when passing in unvalidated input.
+This library performs **client-side escaping** to generate SQL strings. The syntax for `format` may look similar to a prepared statement, but it is not one. The escaped SQL is safe only on a connection where:
+
+- The character set cannot turn another character into a quote, a backslash, or a backtick, as with `utf8mb4`.
+- The [`NO_BACKSLASH_ESCAPES`](https://dev.mysql.com/doc/refman/5.7/en/sql-mode.html#sqlmode_no_backslash_escapes) SQL mode is disabled (the default for **MySQL** servers), unless `noBackslashEscapes` is set in the [SQL mode](#sql-mode) argument.
+
+### Structured user input
+
+Validate the shape of structured user input before escaping it, since the escaped result may hold more than a single value.
+
+### Raw SQL
+
+`raw` **skips all escaping**, so give it only SQL your code wrote, never user input.
+
+### `NaN` and `Infinity`
+
+`NaN` and `Infinity` are left as they are. **MySQL** does not support these values, so trying to insert them triggers an error.
+
+### Placeholders in strings and comments
+
+`format` and `toPositional` leave placeholders as they are inside strings (`'...'` and `"..."`), backtick identifiers, and comments (`#`, `/* */`, and `--` followed by whitespace).
+
+#### Executable comments
+
+Executable comments (`/*! */` and `/*M! */`) and optimizer hints (`/*+ */`) are read as SQL, so their placeholders are replaced, even in a `/*M! */`, which **MySQL** always skips. A `/*M! */` that every server ends right before `*`, as in `/*M! STRAIGHT_JOIN */*`, stays the plain comment **MySQL** reads.
+
+A server may still skip any of these as a plain comment, so `format` throws a `TypeError` when `*/` or `/*` could end the comment somewhere else: in a value written inside it, `raw` included, or in a string, identifier, or line comment inside it that a placeholder follows. When a value is left over, a placeholder that `format` leaves as it is counts too if a server that skips the comment reads it as SQL.
+
+`format` also throws for a placeholder in the version of an executable comment, since its value would decide which servers run the comment.
+
+#### Where a comment ends
+
+Servers do not nest these comments alike:
+
+- An executable comment that runs inside another adds no level, so the first `*/` ends both.
+- A skipped versioned comment holds exactly one nested comment of any kind.
+- An optimizer hint, like a `/*M! */` on **MySQL**, holds none.
+
+`format` throws for every placeholder after a `*/` that servers read as the end of different comments. It also throws for a placeholder after a `*/*` that ends a comment, or after a `/*/` that ends one which does not nest, since a server ends the comment there but `format` reads the start of another. `toPositional` converts the placeholders that a server reads as SQL after such a `*/*` or `/*/`.
+
+#### Values that start a comment
+
+`format` throws a `TypeError` when a value forms `/*` or a `--` comment with the characters around its placeholder, since that would start a comment the query does not have. An empty value, such as an empty array, an empty `Set`, or `raw('')`, lets the characters on each side of its placeholder meet, as in `a/?*2`.
+
+The first and last characters of `raw` and `toSqlString` text count too, but a comment entirely inside that text is written as it is. A `/` that closes a comment opened in the query or in that same text starts none, as in `/* c */*`, but only where every server ends a comment.
 
 ---
 
