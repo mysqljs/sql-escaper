@@ -1,7 +1,6 @@
 import type { SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { format as _format } from '../src/index.ts';
-import { localDate } from './__utils__/localDate.ts';
 
 const format = (sql: string, values?: SqlValue) => _format(sql, values, true);
 
@@ -82,17 +81,17 @@ describe('SET with object parameter', () => {
 
 describe('SELECT and INSERT with Date parameter', () => {
   it('should format Date as a valid datetime string, not as [object Object]', () => {
-    const date = new Date('2026-01-01T10:30:00.000Z');
+    const date = new Date(2026, 0, 1, 7, 30);
     const query = format('SELECT * FROM events WHERE created_at = ?', [date]);
 
     assert.strictEqual(
       query,
-      `SELECT * FROM events WHERE created_at = '${localDate(date)}'`
+      "SELECT * FROM events WHERE created_at = '2026-01-01 07:30:00.000'"
     );
   });
 
   it('should format Date in INSERT statements', () => {
-    const date = new Date('2026-01-01T00:00:00.000Z');
+    const date = new Date(2025, 11, 31, 21, 0);
     const query = format(
       'INSERT INTO logs (message, created_at) VALUES (?, ?)',
       ['test', date]
@@ -100,7 +99,7 @@ describe('SELECT and INSERT with Date parameter', () => {
 
     assert.strictEqual(
       query,
-      `INSERT INTO logs (message, created_at) VALUES ('test', '${localDate(date)}')`
+      "INSERT INTO logs (message, created_at) VALUES ('test', '2025-12-31 21:00:00.000')"
     );
   });
 });
