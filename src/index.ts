@@ -8,6 +8,7 @@ import type {
   Expand,
   PositionalQuery,
   Raw,
+  SetListReader,
   SqlMode,
   SqlValue,
   TemporalValue,
@@ -55,6 +56,7 @@ const regex = {
   dot: /\./g,
   timezone: /([+\-\s])(\d\d):?(\d\d)?/,
   escapeChars: /[\0\b\t\n\r\x1a"'\\]/g,
+  setOrKeyUpdate: /\b(?:set|key\s+update)\b/i,
 } as const;
 
 const sqlModeFlag = {
@@ -99,6 +101,8 @@ const charCode = {
 } as const;
 
 const NOT_SEARCHED = -2;
+
+const LEFT_SET_LIST = -1;
 
 const COMMENT_VERSION_DIGITS = 5;
 
@@ -820,18 +824,36 @@ const rejectMissingValues = (
   );
 };
 
+const createSetListReader = (setEnd: number): SetListReader => ({
+  setEnd,
+  position: setEnd,
+  depth: 0,
+  sawContent: false,
+  lastWasComma: false,
+});
+
+const leaveSetList = (list: SetListReader): false => {
+  list.position = LEFT_SET_LIST;
+
+  return false;
+};
+
+/** Resumes where the previous call on the same list stopped: each call must pass a later placeholder. */
 const isInSetAssignmentList = (
   sql: string,
-  setEnd: number,
+  list: SetListReader,
   placeholderPosition: number,
   modeFlags: number
 ): boolean => {
-  const length = sql.length;
-  let depth = 0;
-  let sawContent = false;
-  let lastWasComma = false;
+  if (list.position === LEFT_SET_LIST) return false;
 
-  for (let position = setEnd; position < placeholderPosition;) {
+  const length = sql.length;
+  let position = list.position;
+  let depth = list.depth;
+  let sawContent = list.sawContent;
+  let lastWasComma = list.lastWasComma;
+
+  while (position < placeholderPosition) {
     const code = sql.charCodeAt(position);
 
     if (code < 128 && MAY_OPEN_QUOTE_OR_COMMENT[code]) {
@@ -861,7 +883,7 @@ const isInSetAssignmentList = (
     }
 
     if (code === charCode.closeParen) {
-      if (--depth < 0) return false;
+      if (--depth < 0) return leaveSetList(list);
 
       sawContent = true;
       lastWasComma = false;
@@ -876,7 +898,8 @@ const isInSetAssignmentList = (
 
         if (bucket)
           for (const terminator of bucket)
-            if (matchesWord(sql, position, terminator, length)) return false;
+            if (matchesWord(sql, position, terminator, length))
+              return leaveSetList(list);
       }
 
       do {
@@ -893,7 +916,7 @@ const isInSetAssignmentList = (
     }
 
     if (depth === 0) {
-      if (code === charCode.semicolon) return false;
+      if (code === charCode.semicolon) return leaveSetList(list);
 
       if (code === charCode.comma) {
         lastWasComma = true;
@@ -908,6 +931,11 @@ const isInSetAssignmentList = (
     lastWasComma = false;
     position++;
   }
+
+  list.position = position;
+  list.depth = depth;
+  list.sawContent = sawContent;
+  list.lastWasComma = lastWasComma;
 
   return depth === 0 && (!sawContent || lastWasComma);
 };
@@ -925,6 +953,7 @@ const findSetKeyword = (
     if (code < 128 && MAY_OPEN_QUOTE_OR_COMMENT[code]) {
       const contextEnd = skipSqlContext(sql, position, modeFlags);
 
+      if (contextEnd < -1) return contextEnd;
       if (contextEnd !== -1) {
         position = contextEnd - 1;
         continue;
@@ -948,39 +977,61 @@ const findSetKeyword = (
   return -1;
 };
 
+const followsLetterOrComma = (
+  sql: string,
+  chunkIndex: number,
+  placeholderPosition: number
+): boolean => {
+  let previous = placeholderPosition - 1;
+
+  while (previous >= chunkIndex && isWhitespace(sql.charCodeAt(previous)))
+    previous--;
+
+  const previousChar =
+    previous >= chunkIndex ? toLower(sql.charCodeAt(previous)) : 0;
+
+  return isAsciiLetter(previousChar) || previousChar === charCode.comma;
+};
+
+/** An ambiguous quote that the search for the next keyword meets after the placeholder throws when the placeholder is in an assignment list, and with `rejectsQuoteAheadOutsideList` wherever it is. */
 const createSetAssignmentTest = (sql: string, modeFlags: number) => {
+  const searchFlags = modeFlags | scanFlag.reportAmbiguousQuote;
   let setIndex = NOT_SEARCHED;
   let nextSetIndex = -1;
+  let list: SetListReader | undefined;
 
-  return (chunkIndex: number, placeholderPosition: number): boolean => {
-    let previous = placeholderPosition - 1;
-
-    while (previous >= chunkIndex && isWhitespace(sql.charCodeAt(previous)))
-      previous--;
-
-    const previousChar =
-      previous >= chunkIndex ? toLower(sql.charCodeAt(previous)) : 0;
-    const followsLetterOrComma =
-      isAsciiLetter(previousChar) || previousChar === charCode.comma;
-
-    if (!followsLetterOrComma) return false;
+  return (
+    chunkIndex: number,
+    placeholderPosition: number,
+    rejectsQuoteAheadOutsideList: boolean
+  ): boolean => {
+    if (!followsLetterOrComma(sql, chunkIndex, placeholderPosition))
+      return false;
 
     if (setIndex === NOT_SEARCHED) {
-      setIndex = findSetKeyword(sql, 0, modeFlags);
+      setIndex = findSetKeyword(sql, 0, searchFlags);
       nextSetIndex =
-        setIndex === -1 ? -1 : findSetKeyword(sql, setIndex, modeFlags);
+        setIndex < 0 ? -1 : findSetKeyword(sql, setIndex, searchFlags);
     }
 
-    while (nextSetIndex !== -1 && nextSetIndex <= placeholderPosition) {
+    while (nextSetIndex >= 0 && nextSetIndex <= placeholderPosition) {
       setIndex = nextSetIndex;
-      nextSetIndex = findSetKeyword(sql, nextSetIndex, modeFlags);
+      nextSetIndex = findSetKeyword(sql, nextSetIndex, searchFlags);
     }
 
-    return (
-      setIndex !== -1 &&
-      setIndex <= placeholderPosition &&
-      isInSetAssignmentList(sql, setIndex, placeholderPosition, modeFlags)
-    );
+    if (rejectsQuoteAheadOutsideList) {
+      if (setIndex < -1) rejectAmbiguousQuote(~setIndex);
+      if (nextSetIndex < -1) rejectAmbiguousQuote(~nextSetIndex);
+    }
+
+    if (setIndex < 0 || setIndex > placeholderPosition) return false;
+    if (list === undefined || list.setEnd !== setIndex)
+      list = createSetListReader(setIndex);
+    if (!isInSetAssignmentList(sql, list, placeholderPosition, modeFlags))
+      return false;
+    if (nextSetIndex < -1) rejectAmbiguousQuote(~nextSetIndex);
+
+    return true;
   };
 };
 
@@ -2150,6 +2201,35 @@ export const arrayToList = (
 ): string => writeList(array, timezone, toModeFlags(sqlMode));
 
 // biome-ignore lint/complexity/useMaxParams: an options object would allocate on every escaped value
+const escapeNonDateObject = (
+  value: Extract<SqlValue, object>,
+  stringifyObjects: boolean | undefined,
+  timezone: Timezone | undefined,
+  topLevel: boolean,
+  modeFlags: number
+): string => {
+  if (isTemporal(value)) return writeTemporal(value, timezone, modeFlags);
+  if (Array.isArray(value)) return writeList(value, timezone, modeFlags);
+  if (value instanceof Set)
+    return writeList(Array.from(value), timezone, modeFlags);
+  if (Buffer.isBuffer(value)) return bufferToString(value);
+  if (value instanceof Uint8Array) return bufferToString(Buffer.from(value));
+  if (hasSqlString(value)) {
+    sqlStringsWritten = (sqlStringsWritten + 1) | 0;
+
+    return String(value.toSqlString(sqlModeByFlags[modeFlags]));
+  }
+  if (topLevel && isMark(value))
+    return writeNonEmptyAssignments(value.value, timezone, modeFlags);
+  if (!(stringifyObjects === undefined || stringifyObjects === null))
+    return escapeText(String(value), modeFlags);
+  if (isRecord(value) || value instanceof Map)
+    return writeNonEmptyAssignments(value, timezone, modeFlags);
+
+  return escapeText(String(value), modeFlags);
+};
+
+// biome-ignore lint/complexity/useMaxParams: an options object would allocate on every escaped value
 const escapeValue = (
   value: SqlValue,
   stringifyObjects: boolean | undefined,
@@ -2167,30 +2247,16 @@ const escapeValue = (
     case 'bigint':
       return value + '';
 
-    case 'object': {
-      if (isDate(value))
-        return writeDate(value, timezone || 'local', modeFlags);
-      if (isTemporal(value)) return writeTemporal(value, timezone, modeFlags);
-      if (Array.isArray(value)) return writeList(value, timezone, modeFlags);
-      if (value instanceof Set)
-        return writeList(Array.from(value), timezone, modeFlags);
-      if (Buffer.isBuffer(value)) return bufferToString(value);
-      if (value instanceof Uint8Array)
-        return bufferToString(Buffer.from(value));
-      if (hasSqlString(value)) {
-        sqlStringsWritten = (sqlStringsWritten + 1) | 0;
-
-        return String(value.toSqlString(sqlModeByFlags[modeFlags]));
-      }
-      if (topLevel && isMark(value))
-        return writeNonEmptyAssignments(value.value, timezone, modeFlags);
-      if (!(stringifyObjects === undefined || stringifyObjects === null))
-        return escapeText(String(value), modeFlags);
-      if (isRecord(value) || value instanceof Map)
-        return writeNonEmptyAssignments(value, timezone, modeFlags);
-
-      return escapeText(String(value), modeFlags);
-    }
+    case 'object':
+      return isDate(value)
+        ? writeDate(value, timezone || 'local', modeFlags)
+        : escapeNonDateObject(
+            value,
+            stringifyObjects,
+            timezone,
+            topLevel,
+            modeFlags
+          );
 
     case 'string':
       return escapeText(value, modeFlags);
@@ -2231,6 +2297,7 @@ export const format = (
       : createCommentReader(sql, modeFlags, firstExecutableCommentOpener);
   let isSetAssignment: ReturnType<typeof createSetAssignmentTest> | undefined;
   let isJoinedComment: ReturnType<typeof createJoinedCommentTest> | undefined;
+  let firstPossibleKeyword = NOT_SEARCHED;
   let result = '';
   let previousText = '';
   let previousPosition = 0;
@@ -2273,19 +2340,37 @@ export const format = (
         true,
         modeFlags
       );
-    else if (!isExpandable(currentValue))
-      escapedValue = escapeValue(
-        currentValue,
-        true,
-        timezone,
-        false,
-        modeFlags
-      );
-    else if (!isMark(currentValue)) {
+    else if (!isExpandable(currentValue)) {
+      if (isDate(currentValue)) {
+        if (followsLetterOrComma(sql, chunkIndex, placeholderPosition)) {
+          if (firstPossibleKeyword === NOT_SEARCHED)
+            firstPossibleKeyword = sql.search(regex.setOrKeyUpdate);
+
+          if (
+            firstPossibleKeyword !== -1 &&
+            firstPossibleKeyword < placeholderPosition
+          ) {
+            if (isSetAssignment === undefined)
+              isSetAssignment = createSetAssignmentTest(sql, modeFlags);
+            if (isSetAssignment(chunkIndex, placeholderPosition, false))
+              rejectNoColumnToSet();
+          }
+        }
+
+        escapedValue = writeDate(currentValue, timezone || 'local', modeFlags);
+      } else
+        escapedValue = escapeNonDateObject(
+          currentValue,
+          true,
+          timezone,
+          false,
+          modeFlags
+        );
+    } else if (!isMark(currentValue)) {
       if (isSetAssignment === undefined)
         isSetAssignment = createSetAssignmentTest(sql, modeFlags);
 
-      escapedValue = isSetAssignment(chunkIndex, placeholderPosition)
+      escapedValue = isSetAssignment(chunkIndex, placeholderPosition, true)
         ? writeNonEmptyAssignments(currentValue, timezone, modeFlags)
         : escapeValue(currentValue, true, timezone, false, modeFlags);
     } else if (isTemporal(currentValue)) {
@@ -2294,7 +2379,7 @@ export const format = (
       if (isSetAssignment === undefined)
         isSetAssignment = createSetAssignmentTest(sql, modeFlags);
 
-      escapedValue = isSetAssignment(chunkIndex, placeholderPosition)
+      escapedValue = isSetAssignment(chunkIndex, placeholderPosition, true)
         ? writeNonEmptyAssignments(mark, timezone, modeFlags, 'value')
         : escapeValue(currentValue, true, timezone, false, modeFlags);
     } else

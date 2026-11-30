@@ -370,6 +370,12 @@ format(
 // => "INSERT INTO users (name, email) VALUES ('foo', 'bar@test.com') ON DUPLICATE KEY UPDATE `name` = 'foo', `email` = 'bar@test.com'"
 ```
 
+Unless `stringifyObjects` is truthy, a `Date` or a `Temporal` value in these contexts has no `key = value` pair to expand, so it throws a `TypeError` instead of producing a query the server rejects:
+
+```js
+format('UPDATE users SET ?', [new Date()]); // throws TypeError
+```
+
 When `stringifyObjects` is truthy, objects are stringified unless marked with [`expand`](#expand):
 
 ```js
