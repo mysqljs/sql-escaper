@@ -71,4 +71,5 @@ export type CommentReader = {
   stacksWithMariaDbComment: boolean;
   stackedVersionEnd: number;
   stackedEnd: number;
+  exposedPlaceholder: number;
 };
