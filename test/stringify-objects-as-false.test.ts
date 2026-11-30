@@ -243,6 +243,18 @@ describe('Object placeholder after SET but outside SET clause', () => {
     );
   });
 
+  it('should not expand either object of a BETWEEN after the SET list ends', () => {
+    const query = format(
+      'UPDATE users SET ? WHERE created_at BETWEEN ? AND ?',
+      [{ name: 'foo' }, { from: 1 }, { to: 2 }]
+    );
+
+    assert.strictEqual(
+      query,
+      "UPDATE users SET `name` = 'foo' WHERE created_at BETWEEN '[object Object]' AND '[object Object]'"
+    );
+  });
+
   it('should not expand object in ORDER BY/LIMIT after SET', () => {
     const query = format(
       'UPDATE users SET ? WHERE active = ? ORDER BY id LIMIT ?',

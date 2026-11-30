@@ -419,6 +419,11 @@ describe('No backslash escapes: a query string that the two modes end at differe
       sql: "SELECT * FROM t WHERE id = ? AND owner = ? AND tag = ? AND path = 'C:\\'",
       position: 70,
     },
+    {
+      name: 'a string that decides where a MariaDB comment ends',
+      sql: "SELECT /*M! 'C:\\' ' */* FROM t WHERE id = ? AND owner = ?",
+      position: 16,
+    },
   ];
   const ambiguousQuery = "SELECT 'C:\\' AS path, ? AS label";
   const valuesToWrite: { name: string; given: SqlValue | SqlValue[] }[] = [
