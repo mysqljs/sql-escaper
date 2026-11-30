@@ -6,7 +6,6 @@
 import type {
   CommentReader,
   Expand,
-  PositionalProgress,
   PositionalQuery,
   Raw,
   SqlMode,
@@ -110,7 +109,7 @@ const executableCommentLocation = {
   afterEnd: 3,
 } as const;
 
-/** How one server reads the text at a point: each reading is one bit, so a set of readings fits in a number. */
+/** How one server reads the text at a point. */
 const readingState = {
   outside: 1,
   strayComment: 2,
@@ -136,6 +135,11 @@ const NON_NESTING_SKIPPING_STATES =
   readingState.commentInRunning |
   readingState.commentInSkippedInRunning |
   readingState.commentInSkipped |
+  readingState.plain;
+
+const COMMENT_IN_SQL_STATES =
+  readingState.strayComment |
+  readingState.commentInRunning |
   readingState.plain;
 
 const SKIPPING_STATES = NESTING_STATES | NON_NESTING_SKIPPING_STATES;
@@ -184,7 +188,7 @@ const buildTransition = (
   return table;
 };
 
-const endsSkippedComment = (state: number): number => {
+const endSkippedComment = (state: number): number => {
   switch (state) {
     case readingState.strayComment:
     case readingState.skipped:
@@ -202,12 +206,12 @@ const endsSkippedComment = (state: number): number => {
   }
 };
 
-const endsComment = (state: number): number =>
+const endComment = (state: number): number =>
   state === readingState.running
     ? readingState.outside
-    : endsSkippedComment(state);
+    : endSkippedComment(state);
 
-const nestsInSkippedComment = (state: number): number => {
+const nestInSkippedComment = (state: number): number => {
   if (state === readingState.skipped) return readingState.commentInSkipped;
   if (state === readingState.skippedInRunning)
     return readingState.commentInSkippedInRunning;
@@ -215,43 +219,41 @@ const nestsInSkippedComment = (state: number): number => {
   return state;
 };
 
-const opensPlainComment = (state: number): number =>
+const openPlainComment = (state: number): number =>
   state === readingState.running
     ? readingState.commentInRunning
-    : nestsInSkippedComment(state);
+    : nestInSkippedComment(state);
 
-const opensRunningComment = (state: number): number =>
+const openRunningComment = (state: number): number =>
   state === readingState.outside
     ? readingState.running
-    : nestsInSkippedComment(state);
+    : nestInSkippedComment(state);
 
-const opensVersionedComment = (state: number): number => {
+const openVersionedComment = (state: number): number => {
   if (state === readingState.outside)
     return readingState.running | readingState.skipped;
   if (state === readingState.running)
     return readingState.running | readingState.skippedInRunning;
 
-  return nestsInSkippedComment(state);
+  return nestInSkippedComment(state);
 };
 
-const opensNonNestingComment = (state: number): number =>
-  state === readingState.outside
-    ? readingState.plain
-    : opensPlainComment(state);
+const openNonNestingComment = (state: number): number =>
+  state === readingState.outside ? readingState.plain : openPlainComment(state);
 
-const SKIPPED_COMMENT_ENDS = buildTransition(endsSkippedComment);
+const SKIPPED_COMMENT_ENDS = buildTransition(endSkippedComment);
 
-const COMMENT_ENDS = buildTransition(endsComment);
+const COMMENT_ENDS = buildTransition(endComment);
 
-const SKIPPED_COMMENT_NESTS = buildTransition(nestsInSkippedComment);
+const SKIPPED_COMMENT_NESTS = buildTransition(nestInSkippedComment);
 
-const PLAIN_COMMENT_OPENS = buildTransition(opensPlainComment);
+const PLAIN_COMMENT_OPENS = buildTransition(openPlainComment);
 
-const RUNNING_COMMENT_OPENS = buildTransition(opensRunningComment);
+const RUNNING_COMMENT_OPENS = buildTransition(openRunningComment);
 
-const VERSIONED_COMMENT_OPENS = buildTransition(opensVersionedComment);
+const VERSIONED_COMMENT_OPENS = buildTransition(openVersionedComment);
 
-const NON_NESTING_COMMENT_OPENS = buildTransition(opensNonNestingComment);
+const NON_NESTING_COMMENT_OPENS = buildTransition(openNonNestingComment);
 
 const isRecord = (value: unknown): value is Record<string, SqlValue> =>
   typeof value === 'object' &&
@@ -1008,11 +1010,7 @@ const openingTransitionOf = (
     : RUNNING_COMMENT_OPENS;
 };
 
-/**
- * Follows every way MySQL and MariaDB may read the executable comments and optimizer hints, whatever their version, and keeps the first point after which those readings, or format, disagree on where a comment ends.
- * A reading lost to a delimiter hidden in a string, identifier, or line comment is dropped: that delimiter is already such a point.
- * It also keeps the estimate that counts every executable opener as a nesting level, as a floor: a placeholder that estimate holds inside a comment gets the checks for one, and a comment end it does not share earns no exemption.
- */
+/** Follows every way MySQL and MariaDB may read the executable comments and optimizer hints, whatever their version, and keeps the first point after which those readings, or format, disagree on where a comment ends. */
 const createCommentReader = (
   sql: string,
   modeFlags: number,
@@ -1129,6 +1127,7 @@ const endCommentsAt = (
 
   reader.mySqlStates = transition[reader.mySqlStates]!;
   reader.mariaDbStates = transition[reader.mariaDbStates]!;
+
   settleEnd(reader, end, statesBefore);
 };
 
@@ -1192,6 +1191,7 @@ const readCommentEnd = (reader: CommentReader, end: number): number => {
     enders,
     opensStray ? openStrayComment(reader, end + 1, true) : readingState.outside
   );
+
   settleEnd(reader, end, states);
 
   return end + 2;
@@ -1239,21 +1239,15 @@ const readBlockComment = (
     return;
   }
 
+  const states = reader.mySqlStates | reader.mariaDbStates;
+
   if (
     sql.charCodeAt(start + 2) === charCode.slash &&
-    ((reader.mySqlStates | reader.mariaDbStates) &
-      NON_NESTING_SKIPPING_STATES) !==
-      0
+    (states & NON_NESTING_SKIPPING_STATES) !== 0
   ) {
     recordConflict(reader, start, commentConflict.overlappingStart);
 
-    if (
-      ((reader.mySqlStates | reader.mariaDbStates) &
-        (readingState.strayComment |
-          readingState.commentInRunning |
-          readingState.plain)) !==
-      0
-    )
+    if ((states & COMMENT_IN_SQL_STATES) !== 0)
       reader.overlappingSlashes.push(start);
 
     reader.mySqlStates &= ~NON_NESTING_SKIPPING_STATES;
@@ -1340,6 +1334,13 @@ const isOutsideEveryComment = (reader: CommentReader): boolean =>
   reader.stackedDepth === 0 &&
   ((reader.mySqlStates | reader.mariaDbStates) & ~readingState.outside) === 0;
 
+const nextOpenerFrom = (reader: CommentReader, position: number): number => {
+  if (reader.nextOpener !== -1 && reader.nextOpener < position)
+    reader.nextOpener = indexOfExecutableCommentOpener(reader.sql, position);
+
+  return reader.nextOpener;
+};
+
 const advanceReader = (
   reader: CommentReader,
   limit: number,
@@ -1351,13 +1352,9 @@ const advanceReader = (
     if (stopsAtConflict && reader.conflictPosition !== -1) break;
 
     if (isOutsideEveryComment(reader)) {
-      if (reader.nextOpener !== -1 && reader.nextOpener < position)
-        reader.nextOpener = indexOfExecutableCommentOpener(
-          reader.sql,
-          position
-        );
+      const nextOpener = nextOpenerFrom(reader, position);
 
-      if (reader.nextOpener === -1 || reader.nextOpener >= limit) {
+      if (nextOpener === -1 || nextOpener >= limit) {
         position = limit;
         break;
       }
@@ -1373,15 +1370,12 @@ const locateInComments = (
   reader: CommentReader,
   placeholderPosition: number
 ): number => {
-  if (reader.conflictPosition === -1 && isOutsideEveryComment(reader)) {
-    if (reader.nextOpener !== -1 && reader.nextOpener < reader.position)
-      reader.nextOpener = indexOfExecutableCommentOpener(
-        reader.sql,
-        reader.position
-      );
-
-    if (reader.nextOpener === -1) return executableCommentLocation.noneAhead;
-  }
+  if (
+    reader.conflictPosition === -1 &&
+    isOutsideEveryComment(reader) &&
+    nextOpenerFrom(reader, reader.position) === -1
+  )
+    return executableCommentLocation.noneAhead;
 
   advanceReader(reader, placeholderPosition, true);
 
@@ -2269,21 +2263,6 @@ export const isExpand = (value: unknown): value is Expand =>
   isMark(value) &&
   isExpandable(value);
 
-const writeRestOfQuery = (
-  sql: string,
-  chunkStart: number,
-  modeFlags: number
-): string => {
-  const length = sql.length;
-
-  if (chunkStart >= length) return '';
-
-  return sql.slice(
-    chunkStart,
-    endsWithBareColon(sql, chunkStart, modeFlags) ? length - 1 : length
-  );
-};
-
 const maskForPositional = (sql: string, modeFlags: number): string =>
   maskOverlappingSlashes(
     sql,
@@ -2291,22 +2270,38 @@ const maskForPositional = (sql: string, modeFlags: number): string =>
     indexOfExecutableCommentOpener(sql, 0)
   );
 
-const continueAcrossOverlaps = (
+/** Turns `:name` into `?` and `::name` into `??`, with the values in placeholder order and nothing escaped. A placeholder inside a string, an identifier, or a comment is left as written. */
+export const toPositional = (
   sql: string,
-  maskedSql: string,
-  modeFlags: number,
-  progress: PositionalProgress
+  values?: object,
+  sqlMode?: SqlMode
 ): PositionalQuery => {
-  const valuesByName = progress.valuesByName;
-  const positionalValues = progress.values;
-  let result = progress.result;
-  let chunkStart = progress.chunkStart;
-  let questionMarks = progress.questionMarks;
-  let placeholderPosition = findNextConvertible(sql, chunkStart, modeFlags);
-  let swallowedPosition = findNextSwallowed(maskedSql, chunkStart, modeFlags);
+  if (typeof sql !== 'string')
+    throw new TypeError('argument sql must be a string');
+
+  if (!mayHoldPlaceholder(sql)) return { sql, values: [] };
+
+  const modeFlags = toModeFlags(sqlMode) | scanFlag.reportAmbiguousQuote;
+  const openersBefore = executableOpenersScanned;
+  let placeholderPosition = findNextConvertible(sql, 0, modeFlags);
+  let readsOverlaps = executableOpenersScanned === openersBefore;
+  let maskedSql = readsOverlaps ? sql : maskForPositional(sql, modeFlags);
+  let swallowedPosition =
+    maskedSql === sql ? -1 : findNextSwallowed(maskedSql, 0, modeFlags);
   let position = nearestPosition(placeholderPosition, swallowedPosition);
 
-  while (position !== -1) {
+  if (position === -1) return { sql, values: [] };
+
+  if (values === undefined || values === null)
+    return rejectMissingValues(position, values);
+
+  const valuesByName = values as Readonly<Record<string, SqlValue>>;
+  const positionalValues: SqlValue[] = [];
+  let result = '';
+  let chunkStart = 0;
+  let questionMarks = 0;
+
+  do {
     const isQuestionMark = sql.charCodeAt(position) === charCode.questionMark;
     const placeholderEnd = isQuestionMark
       ? position + 1
@@ -2335,144 +2330,20 @@ const continueAcrossOverlaps = (
         modeFlags
       );
 
-    position = nearestPosition(placeholderPosition, swallowedPosition);
-  }
-
-  return {
-    sql: result + writeRestOfQuery(sql, chunkStart, modeFlags),
-    values: positionalValues,
-  };
-};
-
-const startAcrossOverlaps = (
-  sql: string,
-  values: object | undefined,
-  modeFlags: number
-): PositionalQuery | undefined => {
-  const maskedSql = maskForPositional(sql, modeFlags);
-
-  if (maskedSql === sql) return;
-
-  const first = nearestPosition(
-    findNextConvertible(sql, 0, modeFlags),
-    findNextSwallowed(maskedSql, 0, modeFlags)
-  );
-
-  if (first === -1) return { sql, values: [] };
-
-  if (values === undefined || values === null)
-    return rejectMissingValues(first, values);
-
-  return continueAcrossOverlaps(sql, maskedSql, modeFlags, {
-    valuesByName: values as Readonly<Record<string, SqlValue>>,
-    values: [],
-    result: '',
-    chunkStart: 0,
-    questionMarks: 0,
-  });
-};
-
-/** Turns `:name` into `?` and `::name` into `??`, with the values in placeholder order and nothing escaped. A placeholder inside a string, an identifier, or a comment is left as written. */
-export const toPositional = (
-  sql: string,
-  values?: object,
-  sqlMode?: SqlMode
-): PositionalQuery => {
-  if (typeof sql !== 'string')
-    throw new TypeError('argument sql must be a string');
-
-  if (!mayHoldPlaceholder(sql)) return { sql, values: [] };
-
-  const modeFlags = toModeFlags(sqlMode) | scanFlag.reportAmbiguousQuote;
-  const openersBefore = executableOpenersScanned;
-  let placeholderPosition = findNextNamedOrPositional(sql, 0, modeFlags);
-
-  if (placeholderPosition < 0) {
-    if (placeholderPosition !== -1)
-      rejectPlaceholderAfterAmbiguousQuote(
-        sql,
-        ~placeholderPosition,
-        0,
-        modeFlags
-      );
-
-    return (
-      (executableOpenersScanned !== openersBefore &&
-        startAcrossOverlaps(sql, values, modeFlags)) || { sql, values: [] }
-    );
-  }
-
-  if (values === undefined || values === null)
-    return (
-      (executableOpenersScanned !== openersBefore &&
-        startAcrossOverlaps(sql, values, modeFlags)) ||
-      rejectMissingValues(placeholderPosition, values)
-    );
-
-  const valuesByName = values as Readonly<Record<string, SqlValue>>;
-  const positionalValues: SqlValue[] = [];
-  let result = '';
-  let chunkStart = 0;
-  let questionMarks = 0;
-  let readsOverlaps = true;
-
-  if (executableOpenersScanned !== openersBefore) {
-    const acrossOverlaps = startAcrossOverlaps(sql, values, modeFlags);
-
-    if (acrossOverlaps !== undefined) return acrossOverlaps;
-
-    readsOverlaps = false;
-  }
-
-  do {
-    const isQuestionMark =
-      sql.charCodeAt(placeholderPosition) === charCode.questionMark;
-    const placeholderEnd = isQuestionMark
-      ? placeholderPosition + 1
-      : readNameEnd(sql, placeholderPosition + 1);
-    const followsColon =
-      placeholderPosition > chunkStart &&
-      sql.charCodeAt(placeholderPosition - 1) === charCode.colon;
-
-    positionalValues.push(
-      isQuestionMark
-        ? valuesByName[questionMarks++]
-        : valuesByName[sql.slice(placeholderPosition + 1, placeholderEnd)]
-    );
-
-    result += followsColon
-      ? sql.slice(chunkStart, placeholderPosition - 1) + '??'
-      : sql.slice(chunkStart, placeholderPosition) + '?';
-    chunkStart = placeholderEnd;
-    placeholderPosition = findNextNamedOrPositional(
-      sql,
-      placeholderEnd,
-      modeFlags
-    );
-
     if (readsOverlaps && executableOpenersScanned !== openersBefore) {
-      const maskedSql = maskForPositional(sql, modeFlags);
+      readsOverlaps = false;
+      maskedSql = maskForPositional(sql, modeFlags);
 
       if (maskedSql !== sql)
-        return continueAcrossOverlaps(sql, maskedSql, modeFlags, {
-          valuesByName,
-          values: positionalValues,
-          result,
-          chunkStart,
-          questionMarks,
-        });
-
-      readsOverlaps = false;
+        swallowedPosition = findNextSwallowed(
+          maskedSql,
+          placeholderEnd,
+          modeFlags
+        );
     }
-  } while (placeholderPosition >= 0);
 
-  if (placeholderPosition !== -1)
-    rejectPlaceholderAfterAmbiguousQuote(
-      sql,
-      ~placeholderPosition,
-      chunkStart,
-      modeFlags
-    );
+    position = nearestPosition(placeholderPosition, swallowedPosition);
+  } while (position !== -1);
 
   const length = sql.length;
 

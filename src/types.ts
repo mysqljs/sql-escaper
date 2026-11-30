@@ -72,12 +72,3 @@ export type CommentReader = {
   stackedVersionEnd: number;
   stackedEnd: number;
 };
-
-/** What `toPositional` has written so far, handed on when the rest of the query needs both readings of a comment end. */
-export type PositionalProgress = {
-  readonly valuesByName: Readonly<Record<string, SqlValue>>;
-  readonly values: SqlValue[];
-  readonly result: string;
-  readonly chunkStart: number;
-  readonly questionMarks: number;
-};
