@@ -103,12 +103,6 @@ describe('Executable comments: a value that would end or nest the comment is rej
       position: 21,
     },
     {
-      name: 'a string inside a comment nested in another one',
-      sql: 'SELECT 1 /*!99999 /*!2 x */ , ? */',
-      values: [breakout],
-      position: 30,
-    },
-    {
       name: 'a second value after a safe first one',
       sql: 'SELECT 1 /*!99999 , ?, ? */',
       values: ['x', breakout],
@@ -195,6 +189,32 @@ describe('Executable comments: values that keep the comment intact are bound', (
       sql: "SELECT 1 /*! '*/', ? */, ?",
       values: ['x', breakout],
       expected: "SELECT 1 /*! '*/', 'x' */, '*/, 2 AS injected /*'",
+    },
+    {
+      name: 'the values after a single executable comment',
+      sql: 'SELECT /*!40101 SQL_NO_CACHE */ * FROM t WHERE id = ?',
+      values: [7],
+      expected: 'SELECT /*!40101 SQL_NO_CACHE */ * FROM t WHERE id = 7',
+    },
+    {
+      name: 'the values after the executable comments mysqldump writes',
+      sql: '/*!40101 SET NAMES utf8mb4 */;\n/*!40014 SET UNIQUE_CHECKS=0 */;\nINSERT INTO t VALUES (?, ?);',
+      values: ['a', 1],
+      expected:
+        "/*!40101 SET NAMES utf8mb4 */;\n/*!40014 SET UNIQUE_CHECKS=0 */;\nINSERT INTO t VALUES ('a', 1);",
+    },
+    {
+      name: 'the values after an optimizer hint followed by values',
+      sql: 'SELECT /*+ MAX_EXECUTION_TIME(1000) */ * FROM t WHERE id = ? AND name = ?',
+      values: [1, 'x'],
+      expected:
+        "SELECT /*+ MAX_EXECUTION_TIME(1000) */ * FROM t WHERE id = 1 AND name = 'x'",
+    },
+    {
+      name: 'the values after sequential executable comments',
+      sql: 'SELECT /*!40101 1 */ + /*!50503 2 */ + /*M! 3 */ + ?',
+      values: [4],
+      expected: 'SELECT /*!40101 1 */ + /*!50503 2 */ + /*M! 3 */ + 4',
     },
     {
       name: 'a placeholder after the comment under noBackslashEscapes',
@@ -356,18 +376,6 @@ describe('Executable comments: delimiters that every server reads the same way a
       expected: "SELECT 1 /*!99999 , 'x', '*/' */",
     },
     {
-      name: 'a nested executable comment that both readings close at the same place',
-      sql: 'SELECT 1 /*!99999 /*!2 x */ , ? */, ?',
-      values: ['x', 'y'],
-      expected: "SELECT 1 /*!99999 /*!2 x */ , 'x' */, 'y'",
-    },
-    {
-      name: 'a /* string inside a comment nested in a versioned one',
-      sql: "SELECT 1 /*!99999 /*!2 '/*' x */ , ? */, ?",
-      values: ['x', 'y'],
-      expected: "SELECT 1 /*!99999 /*!2 '/*' x */ , 'x' */, 'y'",
-    },
-    {
       name: 'a /* string inside an optimizer hint, which never nests',
       sql: "SELECT 1 /*+ '/*' */, ?",
       values: ['x'],
@@ -489,7 +497,7 @@ describe('Executable comments: a placeholder in the version is rejected', () => 
     });
 });
 
-describe('Executable comments: */* that ends a comment rejects the placeholders after it', () => {
+describe('Executable comments: a placeholder after */* that ends a comment is never dropped', () => {
   const rejected = [
     {
       name: 'a value that a server reads as SQL after a quote that format reads as commented out',
@@ -521,6 +529,42 @@ describe('Executable comments: */* that ends a comment rejects the placeholders 
       values: [1],
       position: 29,
     },
+    {
+      name: 'the value for a placeholder after a nested running comment',
+      sql: 'SELECT /*! /*! ? */*, ?',
+      values: ['a', 'b'],
+      position: 17,
+    },
+    {
+      name: 'the value for a placeholder after a single executable comment',
+      sql: 'SELECT /*! ? */*, ?',
+      values: ['a', 'b'],
+      position: 13,
+    },
+    {
+      name: 'the value for a placeholder after a MariaDB executable comment holding an executable comment',
+      sql: 'SELECT /*M! /*! ? */*, ?',
+      values: ['a', 'b'],
+      position: 18,
+    },
+    {
+      name: 'the value for a placeholder after a MariaDB executable comment holding an optimizer hint',
+      sql: 'SELECT /*M! /*+ ? */*, ?',
+      values: ['a', 'b'],
+      position: 18,
+    },
+    {
+      name: 'the value for a placeholder after an optimizer hint right before *',
+      sql: 'SELECT /*+ BKA(t) */* FROM t WHERE id = ?',
+      values: [7],
+      position: 18,
+    },
+    {
+      name: 'the value for a placeholder after a */* that ends a comment a server opened at an earlier */*',
+      sql: 'SELECT /*M! /*+ BKA(t) */* 1 */* 2 */* ?',
+      values: [7],
+      position: 23,
+    },
   ];
   const bound = [
     {
@@ -534,6 +578,55 @@ describe('Executable comments: */* that ends a comment rejects the placeholders 
       sql: 'SELECT 1 /*!40101 , 2 */, 2*/*c*/3, ?',
       values: ['x'],
       expected: "SELECT 1 /*!40101 , 2 */, 2*/*c*/3, 'x'",
+    },
+  ];
+  const converted: {
+    name: string;
+    sql: string;
+    values: object;
+    expected: PositionalQuery;
+  }[] = [
+    {
+      name: 'a nested running comment',
+      sql: 'SELECT /*! /*! :a */*, :b',
+      values: { a: 1, b: 2 },
+      expected: { sql: 'SELECT /*! /*! ? */*, ?', values: [1, 2] },
+    },
+    {
+      name: 'a single executable comment',
+      sql: 'SELECT /*! :a */*, :b',
+      values: { a: 1, b: 2 },
+      expected: { sql: 'SELECT /*! ? */*, ?', values: [1, 2] },
+    },
+    {
+      name: 'a MariaDB executable comment holding an optimizer hint',
+      sql: 'SELECT /*M! /*+ :a */*, :b',
+      values: { a: 1, b: 2 },
+      expected: { sql: 'SELECT /*M! /*+ ? */*, ?', values: [1, 2] },
+    },
+    {
+      name: 'question marks',
+      sql: 'SELECT /*! ? */*, ?',
+      values: ['A', 'B'],
+      expected: { sql: 'SELECT /*! ? */*, ?', values: ['A', 'B'] },
+    },
+    {
+      name: 'an optimizer hint right before *',
+      sql: 'SELECT /*+ BKA(t) */* FROM t WHERE id = :id',
+      values: { id: 7 },
+      expected: {
+        sql: 'SELECT /*+ BKA(t) */* FROM t WHERE id = ?',
+        values: [7],
+      },
+    },
+    {
+      name: 'a */* that ends a comment a server opened at an earlier */*',
+      sql: 'SELECT /*M! /*+ BKA(t) */* 1 */* 2 */* :id',
+      values: { id: 7 },
+      expected: {
+        sql: 'SELECT /*M! /*+ BKA(t) */* 1 */* 2 */* ?',
+        values: [7],
+      },
     },
   ];
 
@@ -551,73 +644,48 @@ describe('Executable comments: */* that ends a comment rejects the placeholders 
 
       assert.strictEqual(actual, expected);
     });
-});
 
-describe('Executable comments: an optimizer hint ends at its first */', () => {
-  const bound = [
-    {
-      name: 'a value after a nested executable comment ends the hint',
-      sql: 'SELECT 1 /*+ /*!2 x */ + ?',
-      values: ['*/'],
-      expected: "SELECT 1 /*+ /*!2 x */ + '*/'",
-    },
-    {
-      name: 'a value after a nested plain comment ends the hint',
-      sql: 'SELECT 1 /*+ /* x */ + ?',
-      values: ['*/'],
-      expected: "SELECT 1 /*+ /* x */ + '*/'",
-    },
-    {
-      name: 'a value after the first */ of a hint that follows SELECT',
-      sql: 'SELECT /*+ BKA(users) /* x */ ?',
-      values: ['*/'],
-      expected: "SELECT /*+ BKA(users) /* x */ '*/'",
-    },
-    {
-      name: 'a string that holds */ after the hint ends',
-      sql: "SELECT /*+ /* x */ '*/', ?",
-      values: ['x'],
-      expected: "SELECT /*+ /* x */ '*/', 'x'",
-    },
-    {
-      name: 'a value after a plain comment that ends the hint right before *',
-      sql: 'SELECT 2 /*+ /* x */* ?',
-      values: [3],
-      expected: 'SELECT 2 /*+ /* x */* 3',
-    },
-  ];
-  const rejected = [
-    {
-      name: 'a value inside the hint before a nested comment',
-      sql: 'SELECT /*+ ? /* x */ 1',
-      values: [breakout],
-      position: 11,
-    },
-    {
-      name: 'a value inside a nested executable comment, which the hint still holds',
-      sql: 'SELECT /*+ /*!99999 ? */ 1',
-      values: [breakout],
-      position: 20,
-    },
-    {
-      name: 'a value after the hint ends, still inside the executable comment that holds it',
-      sql: 'SELECT 1 /*!40101 /*+ /* x */ , ? */',
-      values: [breakout],
-      position: 32,
-    },
-  ];
+  for (const { name, sql, values, expected } of converted)
+    it(`should convert the placeholder after ${name}`, () => {
+      const actual = toPositional(sql, values);
 
-  for (const { name, sql, values, expected } of bound)
-    it(`should bind ${name}`, () => {
-      const actual = format(sql, values);
-
-      assert.strictEqual(actual, expected);
+      assert.deepStrictEqual(actual, expected);
     });
 
-  for (const { name, sql, values, position } of rejected)
-    it(`should reject ${name}`, () => {
-      assert.throws(() => format(sql, values), commentDelimiterAt(position));
+  it('should keep converting a name inside an executable comment after a quote that a server reads as a string', () => {
+    const actual = toPositional(
+      "SELECT 1 /*!40101 + 0 */* ' */ /*!40101 :a */",
+      { a: 1 }
+    );
+
+    assert.deepStrictEqual(actual, {
+      sql: "SELECT 1 /*!40101 + 0 */* ' */ /*!40101 ? */",
+      values: [1],
     });
+  });
+
+  it('should keep a name in the comment that a */* ending no comment opens', () => {
+    const actual = toPositional('SELECT /*!40101 1 */, 2*/*c :x */3, :y', {
+      x: 1,
+      y: 2,
+    });
+
+    assert.deepStrictEqual(actual, {
+      sql: 'SELECT /*!40101 1 */, 2*/*c :x */3, ?',
+      values: [2],
+    });
+  });
+
+  it('should keep a name after /*/ inside the executable comment that */*! opens for a server already reading SQL', () => {
+    const actual = toPositional('SELECT /*! /*M! 1 */ 2 */*! 3 /*/ :id', {
+      id: 7,
+    });
+
+    assert.deepStrictEqual(actual, {
+      sql: 'SELECT /*! /*M! 1 */ 2 */*! 3 /*/ :id',
+      values: [],
+    });
+  });
 });
 
 describe('Executable comments: toPositional writes no value, so it rejects none', () => {

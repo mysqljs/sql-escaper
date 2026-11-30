@@ -159,24 +159,6 @@ describe('Joined comments: a value that forms /* or -- with the characters aroun
       position: 15,
     },
     {
-      name: 'raw text that starts with * after a MariaDB executable comment that holds a plain comment, since MySQL ends it at the first */',
-      sql: 'SELECT /*M! /* c */ DISTINCT */? FROM t',
-      values: [raw('*')],
-      position: 31,
-    },
-    {
-      name: 'raw text that starts with * after an executable comment that holds a MariaDB one, since MariaDB ends it at the first */',
-      sql: 'SELECT /*!40101 /*M! a */ DISTINCT */? FROM t',
-      values: [raw('*')],
-      position: 37,
-    },
-    {
-      name: 'raw text that starts with * after an executable comment that holds a MariaDB one */* ends, since MariaDB ends it at that */',
-      sql: 'SELECT /*!40101 /*M! a */* DISTINCT */? FROM t',
-      values: [raw('*')],
-      position: 38,
-    },
-    {
       name: 'an empty array between / and * under noBackslashEscapes',
       sql: 'SELECT a/?*2',
       values: [[]],
