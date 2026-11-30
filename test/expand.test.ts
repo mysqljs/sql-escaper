@@ -1,5 +1,6 @@
 import type { Expand } from '../src/index.ts';
 import { Buffer } from 'node:buffer';
+import { Temporal as TemporalPolyfill } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
 import { escape, expand, format, isExpand, raw } from '../src/index.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
@@ -470,6 +471,12 @@ describe('expand: only what a SET clause expands can be marked', () => {
     name: 'TypeError',
     message: 'argument value must be an object or a Map',
   };
+  const temporalImplementations = [
+    { source: 'the polyfill', Temporal: TemporalPolyfill },
+    ...(globalThis.Temporal === undefined
+      ? []
+      : [{ source: 'the runtime', Temporal: globalThis.Temporal }]),
+  ];
   const accepted = [
     { name: 'a plain object', value: { id: 1 } },
     { name: 'a Map', value: new Map([['id', 1]]) },
@@ -492,6 +499,44 @@ describe('expand: only what a SET clause expands can be marked', () => {
       name: 'an object owning the mark',
       value: { [MARK]: true, value: 'id = 1' },
     },
+    ...temporalImplementations.flatMap(
+      ({ source, Temporal: implementation }) => [
+        {
+          name: `a Temporal.Instant from ${source}`,
+          value: implementation.Instant.from('2026-11-29T10:20:30.004Z'),
+        },
+        {
+          name: `a Temporal.ZonedDateTime from ${source}`,
+          value: implementation.Instant.from(
+            '2026-11-29T10:20:30.004Z'
+          ).toZonedDateTimeISO('+02:00'),
+        },
+        {
+          name: `a Temporal.PlainDateTime from ${source}`,
+          value: implementation.PlainDateTime.from('2026-11-29T10:20:30.004'),
+        },
+        {
+          name: `a Temporal.PlainDate from ${source}`,
+          value: implementation.PlainDate.from('2026-11-29'),
+        },
+        {
+          name: `a Temporal.PlainTime from ${source}`,
+          value: implementation.PlainTime.from('10:20:30'),
+        },
+        {
+          name: `a Temporal.PlainYearMonth from ${source}`,
+          value: implementation.PlainYearMonth.from('2026-11'),
+        },
+        {
+          name: `a Temporal.PlainMonthDay from ${source}`,
+          value: implementation.PlainMonthDay.from('11-29'),
+        },
+        {
+          name: `a Temporal.Duration from ${source}`,
+          value: implementation.Duration.from({ hours: 2, minutes: 30 }),
+        },
+      ]
+    ),
   ];
 
   for (const { name, value } of accepted) {

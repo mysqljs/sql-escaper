@@ -547,6 +547,7 @@ Only accepts an object or a `Map`, with the allowed columns as an array of strin
 ```js
 expand('id = 1'); // throws TypeError
 expand([{ id: 1 }]); // throws TypeError
+expand(Temporal.PlainDate.from('2012-05-07')); // throws TypeError
 expand(raw('NOW()')); // throws TypeError
 expand({ id: 1 }, 'id'); // throws TypeError
 ```

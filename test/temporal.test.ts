@@ -1,13 +1,6 @@
 import { Temporal as TemporalPolyfill } from '@js-temporal/polyfill';
 import { assert, describe, it, test } from 'poku';
-import {
-  escape,
-  expand,
-  EXPAND_SYMBOL,
-  format,
-  isExpand,
-  raw,
-} from '../src/index.ts';
+import { escape, EXPAND_SYMBOL, format, isExpand, raw } from '../src/index.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 
 /**
@@ -353,18 +346,6 @@ describe('Temporal: a Temporal and the marks around it keep their behavior', () 
       );
     });
   }
-
-  it('should still mark a Temporal given to expand, which has no column to set', () => {
-    // @ts-expect-error: the type of expand() leaves out a Temporal, which it still marks
-    const mark = expand(Temporal.PlainDate.from('2026-11-29'));
-
-    assert.strictEqual(isExpand(mark), true);
-    assert.throws(() => format('UPDATE t SET ?', [mark]), noColumnToSet);
-    assert.throws(
-      () => format('SELECT * FROM t WHERE ?', [mark]),
-      noColumnToSet
-    );
-  });
 
   it('should still read a mark whose content is a Temporal as a mark, which has no column to set', () => {
     const mark = {
