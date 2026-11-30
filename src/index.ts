@@ -1929,7 +1929,8 @@ export const escapeId = (
 const writeAssignments = (
   object: Record<string, SqlValue> | Map<string, SqlValue>,
   timezone: Timezone | undefined,
-  modeFlags: number
+  modeFlags: number,
+  omittedKey?: string
 ): string => {
   let sql = '';
 
@@ -1947,7 +1948,7 @@ const writeAssignments = (
   }
 
   for (const key in object) {
-    if (!hasOwnProperty.call(object, key)) continue;
+    if (key === omittedKey || !hasOwnProperty.call(object, key)) continue;
 
     const value = object[key];
 
@@ -1962,17 +1963,21 @@ const writeAssignments = (
   return sql;
 };
 
+const rejectNoColumnToSet = (): never => {
+  throw new TypeError(
+    'an object expanded into key = value pairs has no column to set: give it at least one column or skip the query'
+  );
+};
+
 const writeNonEmptyAssignments = (
   object: Record<string, SqlValue> | Map<string, SqlValue>,
   timezone: Timezone | undefined,
-  modeFlags: number
+  modeFlags: number,
+  omittedKey?: string
 ): string => {
-  const sql = writeAssignments(object, timezone, modeFlags);
+  const sql = writeAssignments(object, timezone, modeFlags, omittedKey);
 
-  if (sql.length === 0)
-    throw new TypeError(
-      'an object expanded into key = value pairs has no column to set: give it at least one column or skip the query'
-    );
+  if (sql.length === 0) rejectNoColumnToSet();
 
   return sql;
 };
@@ -2148,20 +2153,28 @@ export const format = (
         false,
         modeFlags
       );
-    else if (isMark(currentValue))
-      escapedValue = writeNonEmptyAssignments(
-        currentValue.value,
-        timezone,
-        modeFlags
-      );
-    else {
+    else if (!isMark(currentValue)) {
       if (isSetAssignment === undefined)
         isSetAssignment = createSetAssignmentTest(sql, modeFlags);
 
       escapedValue = isSetAssignment(chunkIndex, placeholderPosition)
         ? writeNonEmptyAssignments(currentValue, timezone, modeFlags)
         : escapeValue(currentValue, true, timezone, false, modeFlags);
-    }
+    } else if (isTemporal(currentValue)) {
+      const mark: Expand = currentValue;
+
+      if (isSetAssignment === undefined)
+        isSetAssignment = createSetAssignmentTest(sql, modeFlags);
+
+      escapedValue = isSetAssignment(chunkIndex, placeholderPosition)
+        ? writeNonEmptyAssignments(mark, timezone, modeFlags, 'value')
+        : escapeValue(currentValue, true, timezone, false, modeFlags);
+    } else
+      escapedValue = writeNonEmptyAssignments(
+        currentValue.value,
+        timezone,
+        modeFlags
+      );
 
     if (commentReader !== undefined) {
       const location = locateInComments(commentReader, placeholderPosition);
@@ -2261,7 +2274,8 @@ export const isExpand = (value: unknown): value is Expand =>
   typeof value === 'object' &&
   value !== null &&
   isMark(value) &&
-  isExpandable(value);
+  isExpandable(value) &&
+  !isTemporal(value);
 
 const maskForPositional = (sql: string, modeFlags: number): string =>
   maskOverlappingSlashes(
