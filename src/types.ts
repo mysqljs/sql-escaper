@@ -48,3 +48,36 @@ export type SqlMode = {
   /** The server runs with the `NO_BACKSLASH_ESCAPES` SQL mode: a backslash in a string is an ordinary character, and a quote is escaped by doubling it. */
   noBackslashEscapes?: boolean;
 };
+
+/** How MySQL and MariaDB may read the executable comments and optimizer hints of one query, up to `position`. */
+export type CommentReader = {
+  readonly sql: string;
+  readonly modeFlags: number;
+  readonly overlappingSlashes: number[];
+  readonly stackedVersioned: boolean[];
+  position: number;
+  mySqlStates: number;
+  mariaDbStates: number;
+  conflictPosition: number;
+  conflict: number;
+  versionEnd: number;
+  agreedEnd: number;
+  strayCommentStart: number;
+  nextOpener: number;
+  stackedDepth: number;
+  stackedSkippableDepth: number;
+  stackedHintDepth: number;
+  stackedMariaDbDepth: number;
+  stacksWithMariaDbComment: boolean;
+  stackedVersionEnd: number;
+  stackedEnd: number;
+};
+
+/** What `toPositional` has written so far, handed on when the rest of the query needs both readings of a comment end. */
+export type PositionalProgress = {
+  readonly valuesByName: Readonly<Record<string, SqlValue>>;
+  readonly values: SqlValue[];
+  readonly result: string;
+  readonly chunkStart: number;
+  readonly questionMarks: number;
+};

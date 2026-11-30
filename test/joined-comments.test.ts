@@ -2,6 +2,7 @@ import type { SqlMode, SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { format, raw, toPositional } from '../src/index.ts';
 import { commentDelimiterAt } from './__utils__/commentDelimiterAt.ts';
+import { divergentCommentEndAt } from './__utils__/divergentCommentEndAt.ts';
 import { joinedCommentAt } from './__utils__/joinedCommentAt.ts';
 
 describe('Joined comments: a value that forms /* or -- with the characters around its placeholder is rejected', () => {
@@ -159,24 +160,6 @@ describe('Joined comments: a value that forms /* or -- with the characters aroun
       position: 15,
     },
     {
-      name: 'raw text that starts with * after a MariaDB executable comment that holds a plain comment, since MySQL ends it at the first */',
-      sql: 'SELECT /*M! /* c */ DISTINCT */? FROM t',
-      values: [raw('*')],
-      position: 31,
-    },
-    {
-      name: 'raw text that starts with * after an executable comment that holds a MariaDB one, since MariaDB ends it at the first */',
-      sql: 'SELECT /*!40101 /*M! a */ DISTINCT */? FROM t',
-      values: [raw('*')],
-      position: 37,
-    },
-    {
-      name: 'raw text that starts with * after an executable comment that holds a MariaDB one */* ends, since MariaDB ends it at that */',
-      sql: 'SELECT /*!40101 /*M! a */* DISTINCT */? FROM t',
-      values: [raw('*')],
-      position: 38,
-    },
-    {
       name: 'an empty array between / and * under noBackslashEscapes',
       sql: 'SELECT a/?*2',
       values: [[]],
@@ -216,6 +199,34 @@ describe('Joined comments: a value that forms /* or -- with the characters aroun
       assert.throws(
         () => format(sql, values, stringifyObjects, 'local', sqlMode),
         joinedCommentAt(position)
+      );
+    });
+});
+
+describe('Joined comments: a value after a */ that MySQL and MariaDB read as the end of different comments is rejected', () => {
+  const cases = [
+    {
+      name: 'raw text that starts with * after a MariaDB executable comment that holds a plain comment, since MySQL ends it at the first */',
+      sql: 'SELECT /*M! /* c */ DISTINCT */? FROM t',
+      position: 17,
+    },
+    {
+      name: 'raw text that starts with * after an executable comment that holds a MariaDB one, since MariaDB ends it at the first */',
+      sql: 'SELECT /*!40101 /*M! a */ DISTINCT */? FROM t',
+      position: 23,
+    },
+    {
+      name: 'raw text that starts with * after an executable comment that holds a MariaDB one */* ends, since MariaDB ends it at that */',
+      sql: 'SELECT /*!40101 /*M! a */* DISTINCT */? FROM t',
+      position: 23,
+    },
+  ];
+
+  for (const { name, sql, position } of cases)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => format(sql, [raw('*')]),
+        divergentCommentEndAt(position)
       );
     });
 });

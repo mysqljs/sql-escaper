@@ -3,6 +3,7 @@ import type { CommentDelimiter } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { assert, describe, it } from 'poku';
 import { expand, format, raw, toPositional } from '../src/index.ts';
 import { commentDelimiterAt } from './__utils__/commentDelimiterAt.ts';
+import { divergentCommentEndAt } from './__utils__/divergentCommentEndAt.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { overlappingCommentEndAt } from './__utils__/overlappingCommentEndAt.ts';
 import { placeholderInVersionAt } from './__utils__/placeholderInVersionAt.ts';
@@ -101,12 +102,6 @@ describe('Executable comments: a value that would end or nest the comment is rej
       sql: 'SELECT 1 /*!99999 , *?/ */',
       values: [[]],
       position: 21,
-    },
-    {
-      name: 'a string inside a comment nested in another one',
-      sql: 'SELECT 1 /*!99999 /*!2 x */ , ? */',
-      values: [breakout],
-      position: 30,
     },
     {
       name: 'a second value after a safe first one',
@@ -356,18 +351,6 @@ describe('Executable comments: delimiters that every server reads the same way a
       expected: "SELECT 1 /*!99999 , 'x', '*/' */",
     },
     {
-      name: 'a nested executable comment that both readings close at the same place',
-      sql: 'SELECT 1 /*!99999 /*!2 x */ , ? */, ?',
-      values: ['x', 'y'],
-      expected: "SELECT 1 /*!99999 /*!2 x */ , 'x' */, 'y'",
-    },
-    {
-      name: 'a /* string inside a comment nested in a versioned one',
-      sql: "SELECT 1 /*!99999 /*!2 '/*' x */ , ? */, ?",
-      values: ['x', 'y'],
-      expected: "SELECT 1 /*!99999 /*!2 '/*' x */ , 'x' */, 'y'",
-    },
-    {
       name: 'a /* string inside an optimizer hint, which never nests',
       sql: "SELECT 1 /*+ '/*' */, ?",
       values: ['x'],
@@ -410,6 +393,34 @@ describe('Executable comments: delimiters that every server reads the same way a
       const actual = format(sql, values);
 
       assert.strictEqual(actual, expected);
+    });
+});
+
+describe('Executable comments: a value after a comment nested in a versioned one, whose first */ ends both on a server that runs them, is rejected', () => {
+  const cases = [
+    {
+      name: 'a string inside a comment nested in another one',
+      sql: 'SELECT 1 /*!99999 /*!2 x */ , ? */',
+      values: [breakout],
+      position: 25,
+    },
+    {
+      name: 'a value after a nested executable comment',
+      sql: 'SELECT 1 /*!99999 /*!2 x */ , ? */, ?',
+      values: ['x', 'y'],
+      position: 25,
+    },
+    {
+      name: 'a value after a /* string inside a comment nested in a versioned one',
+      sql: "SELECT 1 /*!99999 /*!2 '/*' x */ , ? */, ?",
+      values: ['x', 'y'],
+      position: 30,
+    },
+  ];
+
+  for (const { name, sql, values, position } of cases)
+    it(`should reject ${name}`, () => {
+      assert.throws(() => format(sql, values), divergentCommentEndAt(position));
     });
 });
 
