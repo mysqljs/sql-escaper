@@ -3,7 +3,7 @@ import {
   charCode,
   isDigit,
   isWhitespace,
-  isWordChar,
+  isWordCharacter,
   matchesWord,
   MAY_OPEN_QUOTE_OR_COMMENT,
   toLower,
@@ -107,7 +107,7 @@ export const isInSetAssignmentList = (
       continue;
     }
 
-    if (isWordChar(code)) {
+    if (isWordCharacter(code)) {
       if (depth === 0 && !isDigit(code)) {
         const bucket = SET_CLAUSE_TERMINATORS_BY_FIRST[toLower(code)];
 
@@ -121,7 +121,7 @@ export const isInSetAssignmentList = (
         position++;
       } while (
         position < placeholderPosition &&
-        isWordChar(sql.charCodeAt(position))
+        isWordCharacter(sql.charCodeAt(position))
       );
 
       sawContent = true;

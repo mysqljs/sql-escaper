@@ -41,7 +41,7 @@ export const isAsciiLetter = (code: number): boolean => {
   return lower >= 97 && lower <= 122;
 };
 
-export const isWordChar = (code: number): boolean =>
+export const isWordCharacter = (code: number): boolean =>
   isAsciiLetter(code) || isDigit(code) || code === 95;
 
 export const isWhitespace = (code: number): boolean =>
@@ -63,9 +63,9 @@ export const matchesWord = (
       return false;
 
   return (
-    (position === 0 || !isWordChar(sql.charCodeAt(position - 1))) &&
+    (position === 0 || !isWordCharacter(sql.charCodeAt(position - 1))) &&
     (position + wordLength >= length ||
-      !isWordChar(sql.charCodeAt(position + wordLength)))
+      !isWordCharacter(sql.charCodeAt(position + wordLength)))
   );
 };
 

@@ -80,20 +80,20 @@ export const skipSqlContext = (
   position: number,
   modeFlags: number
 ): number => {
-  const currentChar = sql.charCodeAt(position);
+  const currentCode = sql.charCodeAt(position);
 
   if (
-    currentChar === charCode.singleQuote ||
-    currentChar === charCode.doubleQuote
+    currentCode === charCode.singleQuote ||
+    currentCode === charCode.doubleQuote
   ) {
     if (
       (modeFlags & sqlModeFlag.ansiQuotes) !== 0 &&
-      currentChar === charCode.doubleQuote
+      currentCode === charCode.doubleQuote
     )
-      return skipQuotedWithoutEscapes(sql, position, currentChar);
+      return skipQuotedWithoutEscapes(sql, position, currentCode);
 
     if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
-      return skipUnambiguousString(sql, position, currentChar, modeFlags);
+      return skipUnambiguousString(sql, position, currentCode, modeFlags);
 
     const length = sql.length;
 
@@ -101,27 +101,27 @@ export const skipSqlContext = (
       const code = sql.charCodeAt(cursor);
 
       if (code === charCode.backslash) cursor++;
-      else if (code === currentChar) return cursor + 1;
+      else if (code === currentCode) return cursor + 1;
     }
 
     return length;
   }
 
-  if (currentChar === charCode.backtick)
-    return skipQuotedWithoutEscapes(sql, position, currentChar);
+  if (currentCode === charCode.backtick)
+    return skipQuotedWithoutEscapes(sql, position, currentCode);
 
-  if (currentChar === charCode.hash) return skipLineComment(sql, position + 1);
+  if (currentCode === charCode.hash) return skipLineComment(sql, position + 1);
 
-  const nextChar = sql.charCodeAt(position + 1);
+  const nextCode = sql.charCodeAt(position + 1);
 
-  if (currentChar === charCode.dash && nextChar === charCode.dash) {
+  if (currentCode === charCode.dash && nextCode === charCode.dash) {
     if (opensDashComment(sql.charCodeAt(position + 2)))
       return skipLineComment(sql, position + 2);
 
     return -1;
   }
 
-  if (currentChar === charCode.slash && nextChar === charCode.asterisk) {
+  if (currentCode === charCode.slash && nextCode === charCode.asterisk) {
     if (hasExecutableCommentMarker(sql, position)) {
       const commentEnd =
         sql.charCodeAt(position + 2) === charCode.uppercaseM
