@@ -9,7 +9,7 @@
 
 ## Development
 
-When you write or change code in `./src`, apply the approaches below, grouped by engineering area, so new code matches how the rest of it is already built.
+When you write or change code in `./src`, apply the approaches below so new code matches how the rest of it is already built.
 
 Don't cause a regression: every input, security vectors included, must come out byte-identical, and the full suite must stay green. These approaches change how the code runs, never what it produces.
 
