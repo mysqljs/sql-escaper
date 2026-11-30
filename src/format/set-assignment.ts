@@ -1,0 +1,73 @@
+import type { SetListReader } from '../types.js';
+import { scanFlag } from '../mode-flags.js';
+import {
+  charCode,
+  isAsciiLetter,
+  isWhitespace,
+  toLower,
+} from '../scanning/characters.js';
+import { rejectAmbiguousQuote } from '../scanning/sql-context.js';
+import { NOT_SEARCHED } from '../sentinels.js';
+import {
+  createSetListReader,
+  findSetKeyword,
+  isInSetAssignmentList,
+} from './set-assignment-list.js';
+
+export const followsLetterOrComma = (
+  sql: string,
+  chunkIndex: number,
+  placeholderPosition: number
+): boolean => {
+  let previous = placeholderPosition - 1;
+
+  while (previous >= chunkIndex && isWhitespace(sql.charCodeAt(previous)))
+    previous--;
+
+  const previousChar =
+    previous >= chunkIndex ? toLower(sql.charCodeAt(previous)) : 0;
+
+  return isAsciiLetter(previousChar) || previousChar === charCode.comma;
+};
+
+/** An ambiguous quote that the search for the next keyword meets after the placeholder throws when the placeholder is in an assignment list, and with `rejectsQuoteAheadOutsideList` wherever it is. */
+export const createSetAssignmentTest = (sql: string, modeFlags: number) => {
+  const searchFlags = modeFlags | scanFlag.reportAmbiguousQuote;
+  let setIndex = NOT_SEARCHED;
+  let nextSetIndex = -1;
+  let list: SetListReader | undefined;
+
+  return (
+    chunkIndex: number,
+    placeholderPosition: number,
+    rejectsQuoteAheadOutsideList: boolean
+  ): boolean => {
+    if (!followsLetterOrComma(sql, chunkIndex, placeholderPosition))
+      return false;
+
+    if (setIndex === NOT_SEARCHED) {
+      setIndex = findSetKeyword(sql, 0, searchFlags);
+      nextSetIndex =
+        setIndex < 0 ? -1 : findSetKeyword(sql, setIndex, searchFlags);
+    }
+
+    while (nextSetIndex >= 0 && nextSetIndex <= placeholderPosition) {
+      setIndex = nextSetIndex;
+      nextSetIndex = findSetKeyword(sql, nextSetIndex, searchFlags);
+    }
+
+    if (rejectsQuoteAheadOutsideList) {
+      if (setIndex < -1) rejectAmbiguousQuote(~setIndex);
+      if (nextSetIndex < -1) rejectAmbiguousQuote(~nextSetIndex);
+    }
+
+    if (setIndex < 0 || setIndex > placeholderPosition) return false;
+    if (list === undefined || list.setEnd !== setIndex)
+      list = createSetListReader(setIndex);
+    if (!isInSetAssignmentList(sql, list, placeholderPosition, modeFlags))
+      return false;
+    if (nextSetIndex < -1) rejectAmbiguousQuote(~nextSetIndex);
+
+    return true;
+  };
+};

@@ -1,0 +1,187 @@
+import type { SqlMode, SqlValue, Timezone } from '../types.js';
+import { Buffer } from 'buffer';
+import { sqlModeByFlags, toModeFlags } from '../mode-flags.js';
+import {
+  hasOwnProperty,
+  hasSqlString,
+  isDate,
+  isMark,
+  isRecord,
+  isTemporal,
+} from '../value-kinds.js';
+import { writeDate } from './date.js';
+import { escapeId } from './identifier.js';
+import { escapeString, escapeText } from './string.js';
+import { writeTemporal } from './temporal.js';
+
+/** Counts the texts returned by `toSqlString`: any other value writes text that is empty or cannot form a comment with the characters around it. */
+export let sqlStringsWritten = 0;
+
+const writeAssignments = (
+  object: Record<string, SqlValue> | Map<string, SqlValue>,
+  timezone: Timezone | undefined,
+  modeFlags: number,
+  omittedKey?: string
+): string => {
+  let sql = '';
+
+  if (object instanceof Map) {
+    for (const [key, value] of object) {
+      if (typeof value === 'function') continue;
+
+      if (sql.length > 0) sql += ', ';
+      sql += escapeId(String(key));
+      sql += ' = ';
+      sql += escapeValue(value, true, timezone, false, modeFlags);
+    }
+
+    return sql;
+  }
+
+  for (const key in object) {
+    if (key === omittedKey || !hasOwnProperty.call(object, key)) continue;
+
+    const value = object[key];
+
+    if (typeof value === 'function') continue;
+
+    if (sql.length > 0) sql += ', ';
+    sql += escapeId(key);
+    sql += ' = ';
+    sql += escapeValue(value, true, timezone, false, modeFlags);
+  }
+
+  return sql;
+};
+
+export const rejectNoColumnToSet = (): never => {
+  throw new TypeError(
+    'an object expanded into key = value pairs has no column to set: give it at least one column or skip the query'
+  );
+};
+
+export const writeNonEmptyAssignments = (
+  object: Record<string, SqlValue> | Map<string, SqlValue>,
+  timezone: Timezone | undefined,
+  modeFlags: number,
+  omittedKey?: string
+): string => {
+  const sql = writeAssignments(object, timezone, modeFlags, omittedKey);
+
+  if (sql.length === 0) rejectNoColumnToSet();
+
+  return sql;
+};
+
+/** Turns every own key of the object into a column. For an object the code did not build, limit the columns with `escape(expand(object, columns))` instead. */
+export const objectToValues = (
+  object: Record<string, SqlValue> | Map<string, SqlValue>,
+  timezone?: Timezone,
+  sqlMode?: SqlMode
+): string => writeAssignments(object, timezone, toModeFlags(sqlMode));
+
+export const bufferToString = (buffer: Buffer): string =>
+  `X${escapeString(buffer.toString('hex'))}`;
+
+const writeList = (
+  array: SqlValue[],
+  timezone: Timezone | undefined,
+  modeFlags: number
+): string => {
+  const length = array.length;
+  let sql = '';
+
+  for (let index = 0; index < length; index++) {
+    if (index > 0) sql += ', ';
+
+    const value = array[index];
+
+    if (Array.isArray(value))
+      sql += `(${writeList(value, timezone, modeFlags)})`;
+    else if (value instanceof Set)
+      sql += `(${writeList(Array.from(value), timezone, modeFlags)})`;
+    else sql += escapeValue(value, true, timezone, false, modeFlags);
+  }
+
+  return sql;
+};
+
+export const arrayToList = (
+  array: SqlValue[],
+  timezone?: Timezone,
+  sqlMode?: SqlMode
+): string => writeList(array, timezone, toModeFlags(sqlMode));
+
+// biome-ignore lint/complexity/useMaxParams: an options object would allocate on every escaped value
+export const escapeNonDateObject = (
+  value: Extract<SqlValue, object>,
+  stringifyObjects: boolean | undefined,
+  timezone: Timezone | undefined,
+  topLevel: boolean,
+  modeFlags: number
+): string => {
+  if (isTemporal(value)) return writeTemporal(value, timezone, modeFlags);
+  if (Array.isArray(value)) return writeList(value, timezone, modeFlags);
+  if (value instanceof Set)
+    return writeList(Array.from(value), timezone, modeFlags);
+  if (Buffer.isBuffer(value)) return bufferToString(value);
+  if (value instanceof Uint8Array) return bufferToString(Buffer.from(value));
+  if (hasSqlString(value)) {
+    sqlStringsWritten = (sqlStringsWritten + 1) | 0;
+
+    return String(value.toSqlString(sqlModeByFlags[modeFlags]));
+  }
+  if (topLevel && isMark(value))
+    return writeNonEmptyAssignments(value.value, timezone, modeFlags);
+  if (!(stringifyObjects === undefined || stringifyObjects === null))
+    return escapeText(String(value), modeFlags);
+  if (isRecord(value) || value instanceof Map)
+    return writeNonEmptyAssignments(value, timezone, modeFlags);
+
+  return escapeText(String(value), modeFlags);
+};
+
+// biome-ignore lint/complexity/useMaxParams: an options object would allocate on every escaped value
+export const escapeValue = (
+  value: SqlValue,
+  stringifyObjects: boolean | undefined,
+  timezone: Timezone | undefined,
+  topLevel: boolean,
+  modeFlags: number
+): string => {
+  if (value === undefined || value === null) return 'NULL';
+
+  switch (typeof value) {
+    case 'boolean':
+      return value ? 'true' : 'false';
+
+    case 'number':
+    case 'bigint':
+      return value + '';
+
+    case 'object':
+      return isDate(value)
+        ? writeDate(value, timezone || 'local', modeFlags)
+        : escapeNonDateObject(
+            value,
+            stringifyObjects,
+            timezone,
+            topLevel,
+            modeFlags
+          );
+
+    case 'string':
+      return escapeText(value, modeFlags);
+
+    default:
+      return escapeText(String(value), modeFlags);
+  }
+};
+
+export const escape = (
+  value: SqlValue,
+  stringifyObjects?: boolean,
+  timezone?: Timezone,
+  sqlMode?: SqlMode
+): string =>
+  escapeValue(value, stringifyObjects, timezone, true, toModeFlags(sqlMode));

@@ -1,0 +1,114 @@
+import type { PositionalQuery, SqlMode, SqlValue } from './types.js';
+import { maskForPositional } from './executable-comments/placeholder-exposure.js';
+import { scanFlag, toModeFlags } from './mode-flags.js';
+import {
+  endsWithBareColon,
+  findNextConvertible,
+  mayHoldPlaceholder,
+  readNameEnd,
+} from './placeholders/named.js';
+import { findNextSwallowed } from './placeholders/swallowed.js';
+import { charCode } from './scanning/characters.js';
+import { executableOpenersScanned } from './scanning/sql-context.js';
+
+const nearestPosition = (left: number, right: number): number => {
+  if (left === -1) return right;
+  if (right === -1 || left <= right) return left;
+
+  return right;
+};
+
+const rejectMissingValues = (
+  placeholderPosition: number,
+  values: null | undefined
+): never => {
+  throw new TypeError(
+    `argument sql has a placeholder at position ${placeholderPosition}, but argument values is ${values}: pass an object that holds the value of each placeholder`
+  );
+};
+
+/** Turns `:name` into `?` and `::name` into `??`, with the values in placeholder order and nothing escaped. A placeholder inside a string, an identifier, or a comment is left as written. */
+export const toPositional = (
+  sql: string,
+  values?: object,
+  sqlMode?: SqlMode
+): PositionalQuery => {
+  if (typeof sql !== 'string')
+    throw new TypeError('argument sql must be a string');
+
+  if (!mayHoldPlaceholder(sql)) return { sql, values: [] };
+
+  const modeFlags = toModeFlags(sqlMode) | scanFlag.reportAmbiguousQuote;
+  const openersBefore = executableOpenersScanned;
+  let placeholderPosition = findNextConvertible(sql, 0, modeFlags);
+  let readsOverlaps = executableOpenersScanned === openersBefore;
+  let maskedSql = readsOverlaps ? sql : maskForPositional(sql, modeFlags);
+  let swallowedPosition =
+    maskedSql === sql ? -1 : findNextSwallowed(maskedSql, 0, modeFlags);
+  let position = nearestPosition(placeholderPosition, swallowedPosition);
+
+  if (position === -1) return { sql, values: [] };
+
+  if (values === undefined || values === null)
+    return rejectMissingValues(position, values);
+
+  const valuesByName = values as Readonly<Record<string, SqlValue>>;
+  const positionalValues: SqlValue[] = [];
+  let result = '';
+  let chunkStart = 0;
+  let questionMarks = 0;
+
+  do {
+    const isQuestionMark = sql.charCodeAt(position) === charCode.questionMark;
+    const placeholderEnd = isQuestionMark
+      ? position + 1
+      : readNameEnd(sql, position + 1);
+    const followsColon =
+      position > chunkStart && sql.charCodeAt(position - 1) === charCode.colon;
+
+    positionalValues.push(
+      isQuestionMark
+        ? valuesByName[questionMarks++]
+        : valuesByName[sql.slice(position + 1, placeholderEnd)]
+    );
+
+    result += followsColon
+      ? sql.slice(chunkStart, position - 1) + '??'
+      : sql.slice(chunkStart, position) + '?';
+    chunkStart = placeholderEnd;
+
+    if (position === placeholderPosition)
+      placeholderPosition = findNextConvertible(sql, placeholderEnd, modeFlags);
+
+    if (position === swallowedPosition)
+      swallowedPosition = findNextSwallowed(
+        maskedSql,
+        placeholderEnd,
+        modeFlags
+      );
+
+    if (readsOverlaps && executableOpenersScanned !== openersBefore) {
+      readsOverlaps = false;
+      maskedSql = maskForPositional(sql, modeFlags);
+
+      if (maskedSql !== sql)
+        swallowedPosition = findNextSwallowed(
+          maskedSql,
+          placeholderEnd,
+          modeFlags
+        );
+    }
+
+    position = nearestPosition(placeholderPosition, swallowedPosition);
+  } while (position !== -1);
+
+  const length = sql.length;
+
+  if (chunkStart < length)
+    result += sql.slice(
+      chunkStart,
+      endsWithBareColon(sql, chunkStart, modeFlags) ? length - 1 : length
+    );
+
+  return { sql: result, values: positionalValues };
+};
