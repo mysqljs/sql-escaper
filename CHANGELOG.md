@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.10.1](https://github.com/mysqljs/sql-escaper/compare/v1.10.0...v1.10.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* read MariaDB executable comments as SQL ([#97](https://github.com/mysqljs/sql-escaper/issues/97)) ([c324a06](https://github.com/mysqljs/sql-escaper/commit/c324a06f4f1b6849118f94012551e12d15154085))
+* **security:** keep values from escaping executable comments ([#94](https://github.com/mysqljs/sql-escaper/issues/94)) ([77ae91c](https://github.com/mysqljs/sql-escaper/commit/77ae91ca2917e4253ebac572549690a86083f654))
+* **security:** keep values from escaping nested executable comments ([#98](https://github.com/mysqljs/sql-escaper/issues/98)) ([517851d](https://github.com/mysqljs/sql-escaper/commit/517851da1daf247940d9e9646d61ec11fc78d135))
+* **security:** reject placeholders that a hidden comment end exposes ([#100](https://github.com/mysqljs/sql-escaper/issues/100)) ([d313f88](https://github.com/mysqljs/sql-escaper/commit/d313f88ecaa171cab7175a62971d304cd6c2f4fc))
+* **security:** stop values from forming comments with the query around them ([#96](https://github.com/mysqljs/sql-escaper/issues/96)) ([0075236](https://github.com/mysqljs/sql-escaper/commit/0075236c2e0c78760a963fc466888ded9fa288fe))
+* stop reading a Temporal value as a mark of `expand` ([#99](https://github.com/mysqljs/sql-escaper/issues/99)) ([820b589](https://github.com/mysqljs/sql-escaper/commit/820b5893fa53cec54b252ddd42f2160b7504fbc2))
+* throw for a Date where format expects an assignment list ([#101](https://github.com/mysqljs/sql-escaper/issues/101)) ([a1e24b8](https://github.com/mysqljs/sql-escaper/commit/a1e24b8fd20ceea7f5a960504dff03484ef43375))
+* throw when `expand` is given a Temporal value ([#102](https://github.com/mysqljs/sql-escaper/issues/102)) ([15bb913](https://github.com/mysqljs/sql-escaper/commit/15bb913a18e97f819c46fe7184718b91bba6571c))
+
 ## [1.10.0](https://github.com/mysqljs/sql-escaper/compare/v1.9.1...v1.10.0) (2026-11-19)
 
 
