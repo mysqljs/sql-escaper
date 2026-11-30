@@ -29,7 +29,7 @@ Don't cause a regression: every input, security vectors included, must come out 
 
 ### Layers
 
-The modules are stacked in layers, and a module imports only from its own layer or a lower one, type-only imports included, so the import graph never forms a cycle. From the bottom up:
+The modules are stacked in layers. A module imports only from its own layer or a lower one, type-only imports included, and the imports within a layer never form a cycle. From the bottom up:
 
 1. The shared types, the sentinels, the expand mark's symbol, and the checks that tell value kinds apart.
 2. Character and syntax scanning (strings, identifiers, and comments), and the SQL mode flags.
