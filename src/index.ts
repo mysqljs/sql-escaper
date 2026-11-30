@@ -2478,7 +2478,7 @@ export const expand = (
   value: Record<string, unknown> | Map<string, SqlValue>,
   columns?: readonly string[]
 ): Expand => {
-  if (!isMarkable(value))
+  if (!isMarkable(value) || isTemporal(value))
     throw new TypeError('argument value must be an object or a Map');
 
   if (columns === undefined) return { [EXPAND_SYMBOL]: true, value };
