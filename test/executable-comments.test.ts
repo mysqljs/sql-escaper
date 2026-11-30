@@ -688,6 +688,180 @@ describe('Executable comments: a placeholder after */* that ends a comment is ne
   });
 });
 
+describe('Executable comments: a placeholder that a server reads as SQL after a hidden */ is never dropped', () => {
+  const rejected: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    sqlMode?: SqlMode;
+    delimiter: CommentDelimiter;
+    position: number;
+  }[] = [
+    {
+      name: 'a value left for a placeholder in a string after the */ it holds',
+      sql: "SELECT 1 /*!99999 '*/, ? -- ' */",
+      values: ['x'],
+      delimiter: '*/',
+      position: 19,
+    },
+    {
+      name: 'a value left for a placeholder in a hash comment after the */ it holds',
+      sql: 'SELECT 1 /*!99999 # */, ?\n */',
+      values: ['x'],
+      delimiter: '*/',
+      position: 20,
+    },
+    {
+      name: 'a value left for a placeholder in a double-dash comment after the */ it holds',
+      sql: 'SELECT 1 /*!99999 -- */, ?\n */',
+      values: ['x'],
+      delimiter: '*/',
+      position: 21,
+    },
+    {
+      name: 'a value left for a placeholder in a backtick identifier after the */ it holds',
+      sql: 'SELECT 1 /*!99999 `*/?` */',
+      values: ['x'],
+      delimiter: '*/',
+      position: 19,
+    },
+    {
+      name: 'a value left for a placeholder in a string inside an optimizer hint',
+      sql: "SELECT /*+ QB_NAME('*/?') */ 1",
+      values: ['x'],
+      delimiter: '*/',
+      position: 20,
+    },
+    {
+      name: 'a value left for an identifier placeholder in a string after the */ it holds',
+      sql: "SELECT 1 /*!99999 '*/, ?? -- ' */",
+      values: ['x'],
+      delimiter: '*/',
+      position: 19,
+    },
+    {
+      name: 'a value left for a placeholder in a string inside a MariaDB executable comment, which MySQL skips',
+      sql: "SELECT 1 /*M! '*/, ? -- ' */",
+      values: ['x'],
+      delimiter: '*/',
+      position: 15,
+    },
+    {
+      name: 'the value left after the placeholder before the comment',
+      sql: "SELECT ? /*!99999 '*/, ? -- ' */",
+      values: ['a', 'b'],
+      delimiter: '*/',
+      position: 19,
+    },
+    {
+      name: 'a value for a placeholder that format reads after the comment, when one in a string precedes it',
+      sql: "SELECT /*!40101 '*/?' */ ?",
+      values: [1],
+      delimiter: '*/',
+      position: 17,
+    },
+    {
+      name: 'a value left for a placeholder after a /* string in the comment, since a server that skips the comment ends it only at a */ in a later string',
+      sql: "SELECT 1 /*!99999 '/*' */ '*/ ?'",
+      values: ['x'],
+      delimiter: '/*',
+      position: 19,
+    },
+    {
+      name: 'a value left for a placeholder in a string after a versioned comment nested in a running one',
+      sql: "SELECT /*! 1 /*!99999 '*/, ? -- ' */ */",
+      values: ['x'],
+      delimiter: '*/',
+      position: 23,
+    },
+    {
+      name: 'a value left for a placeholder after a second hidden */, once the first one ended only the nested level of a skipped comment',
+      sql: "SELECT 1 /*!99999 /*! '*/' '*/?' */ */",
+      values: ['x'],
+      delimiter: '*/',
+      position: 23,
+    },
+    {
+      name: 'a value left for a placeholder in a string under noBackslashEscapes',
+      sql: "SELECT 1 /*!99999 '*/, ? -- ' */",
+      values: ['x'],
+      sqlMode: noBackslashEscapes,
+      delimiter: '*/',
+      position: 19,
+    },
+    {
+      name: 'a value left for a placeholder in a double-quoted identifier under ansiQuotes',
+      sql: 'SELECT 1 /*!99999 "*/, ? -- " */',
+      values: ['x'],
+      sqlMode: { ansiQuotes: true },
+      delimiter: '*/',
+      position: 19,
+    },
+  ];
+  const kept = [
+    {
+      name: 'a placeholder in a string after a hidden */ when no value is left for it',
+      sql: "SELECT ? /*!99999 '*/, ? -- ' */",
+      values: ['a'],
+      expected: "SELECT 'a' /*!99999 '*/, ? -- ' */",
+    },
+    {
+      name: 'a placeholder in a string inside an optimizer hint when no value is left for it',
+      sql: "SELECT ?? FROM t /*+ QB_NAME('*/?') */",
+      values: ['id'],
+      expected: "SELECT `id` FROM t /*+ QB_NAME('*/?') */",
+    },
+    {
+      name: 'a placeholder after a hidden */ that ends only the nested level, since the skipped comment still holds it',
+      sql: "SELECT 1 /*!99999 /*! '*/?' */ */",
+      values: ['x'],
+      expected: "SELECT 1 /*!99999 /*! '*/?' */ */",
+    },
+    {
+      name: 'three question marks after a hidden */, which format never reads as a placeholder',
+      sql: "SELECT 1 /*!99999 '*/???' */",
+      values: ['x'],
+      expected: "SELECT 1 /*!99999 '*/???' */",
+    },
+  ];
+  const keptAsWritten = [
+    {
+      name: 'a string after the */ it holds',
+      sql: "SELECT 1 /*!99999 '*/, :id -- ' */",
+    },
+    {
+      name: 'a hash comment after the */ it holds',
+      sql: 'SELECT 1 /*!99999 # */, :id\n */',
+    },
+    {
+      name: 'a string inside an optimizer hint',
+      sql: "SELECT /*+ QB_NAME('*/:id') */ 1",
+    },
+  ];
+
+  for (const { name, sql, values, sqlMode, delimiter, position } of rejected)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => format(sql, values, false, 'local', sqlMode),
+        hiddenCommentDelimiterAt(delimiter, position)
+      );
+    });
+
+  for (const { name, sql, values, expected } of kept)
+    it(`should keep ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+
+  for (const { name, sql } of keptAsWritten)
+    it(`should keep the name as written in ${name}`, () => {
+      const actual = toPositional(sql, { id: 1 });
+
+      assert.deepStrictEqual(actual, { sql, values: [] });
+    });
+});
+
 describe('Executable comments: toPositional writes no value, so it rejects none', () => {
   it('should keep the values of placeholders inside an optimizer hint and an executable comment', () => {
     const actual = toPositional(

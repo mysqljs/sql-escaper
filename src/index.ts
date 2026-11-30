@@ -364,9 +364,11 @@ const indexOfExecutableCommentOpener = (sql: string, start: number): number => {
 const opensBlockComment = (left: number, right: number): boolean =>
   left === charCode.slash && right === charCode.asterisk;
 
+const closesBlockComment = (left: number, right: number): boolean =>
+  left === charCode.asterisk && right === charCode.slash;
+
 const formsCommentDelimiter = (left: number, right: number): boolean =>
-  (left === charCode.asterisk && right === charCode.slash) ||
-  opensBlockComment(left, right);
+  closesBlockComment(left, right) || opensBlockComment(left, right);
 
 const opensDashComment = (afterDashes: number): boolean =>
   Number.isNaN(afterDashes) || afterDashes <= charCode.space;
@@ -606,7 +608,7 @@ const plainMariaDbCommentEnd = (
     const code = sql.charCodeAt(position);
     const nextCode = sql.charCodeAt(position + 1);
 
-    if (code === charCode.asterisk && nextCode === charCode.slash)
+    if (closesBlockComment(code, nextCode))
       return sql.charCodeAt(position + 2) === charCode.asterisk
         ? position + 2
         : -1;
@@ -1036,6 +1038,7 @@ const createCommentReader = (
   stacksWithMariaDbComment: false,
   stackedVersionEnd: -1,
   stackedEnd: -1,
+  exposedPlaceholder: NOT_SEARCHED,
 });
 
 const recordConflict = (
@@ -1259,10 +1262,97 @@ const readBlockComment = (
 
   if (
     end - 2 > start + 1 &&
-    sql.charCodeAt(end - 2) === charCode.asterisk &&
-    sql.charCodeAt(end - 1) === charCode.slash
+    closesBlockComment(sql.charCodeAt(end - 2), sql.charCodeAt(end - 1))
   )
     endCommentsAt(reader, end - 2, SKIPPED_COMMENT_ENDS);
+};
+
+// A server ends or nests a comment it skips at each */ or /*, even inside quotes or a line comment
+const passHiddenDelimiters = (
+  sql: string,
+  start: number,
+  end: number,
+  state: number
+): number => {
+  const last = end - 1;
+  let current = state;
+
+  for (let index = start + 1; index < last; index++) {
+    const code = sql.charCodeAt(index);
+    const nextCode = sql.charCodeAt(index + 1);
+
+    if ((current & NESTING_STATES) !== 0 && opensBlockComment(code, nextCode)) {
+      current = nestInSkippedComment(current);
+      index++;
+    } else if (closesBlockComment(code, nextCode)) {
+      current = endSkippedComment(current);
+      index++;
+
+      if ((current & TOKENIZING_STATES) !== 0) return ~(index + 1);
+    }
+  }
+
+  return current;
+};
+
+// MySQL reads every /*M! as a plain comment
+const blankMariaDbMarkers = (sql: string): string => {
+  let marker = sql.indexOf('/*M!');
+
+  if (marker === -1) return sql;
+
+  let blanked = '';
+  let chunkStart = 0;
+
+  while (marker !== -1) {
+    blanked += sql.slice(chunkStart, marker) + '/*  ';
+    chunkStart = marker + 4;
+    marker = sql.indexOf('/*M!', chunkStart);
+  }
+
+  return blanked + sql.slice(chunkStart);
+};
+
+const recordExposedPlaceholder = (
+  reader: CommentReader,
+  sqlStart: number,
+  readsMariaDbMarker: boolean
+): void => {
+  if (reader.exposedPlaceholder !== -1) return;
+
+  reader.exposedPlaceholder = findSwallowedPlaceholder(
+    readsMariaDbMarker ? reader.sql : blankMariaDbMarkers(reader.sql),
+    sqlStart,
+    reader.modeFlags
+  );
+};
+
+const passSkippingReadings = (
+  reader: CommentReader,
+  start: number,
+  end: number,
+  readsMariaDbMarker: boolean
+): number => {
+  const states = readsMariaDbMarker ? reader.mariaDbStates : reader.mySqlStates;
+  let passed = states & ~SKIPPING_STATES;
+
+  for (
+    let skipping = states & SKIPPING_STATES;
+    skipping !== 0;
+    skipping &= skipping - 1
+  ) {
+    const state = passHiddenDelimiters(
+      reader.sql,
+      start,
+      end,
+      skipping & -skipping
+    );
+
+    if (state >= 0) passed |= state;
+    else recordExposedPlaceholder(reader, ~state, readsMariaDbMarker);
+  }
+
+  return passed;
 };
 
 const readSkippedText = (
@@ -1289,6 +1379,13 @@ const readSkippedText = (
   recordConflict(reader, delimiter, commentConflict.hiddenDelimiter);
 
   if (!readingSkips) return;
+
+  if (reader.exposedPlaceholder !== NOT_SEARCHED) {
+    reader.mySqlStates = passSkippingReadings(reader, start, end, false);
+    reader.mariaDbStates = passSkippingReadings(reader, start, end, true);
+
+    return;
+  }
 
   if (
     skipperNests &&
@@ -1456,30 +1553,63 @@ const findNextSwallowed = (
   return Math.max(position, -1);
 };
 
+const findSwallowedPlaceholder = (
+  sql: string,
+  start: number,
+  modeFlags: number
+): number => {
+  let position = findNextSwallowed(sql, start, modeFlags);
+
+  while (position !== -1) {
+    let end = position + 1;
+
+    while (sql.charCodeAt(end) === charCode.questionMark) end++;
+
+    if (
+      sql.charCodeAt(position) === charCode.questionMark &&
+      end - position <= 2
+    )
+      return position;
+
+    position = findNextSwallowed(sql, end, modeFlags);
+  }
+
+  return -1;
+};
+
 const rejectSwallowedPlaceholder = (
   maskedSql: string,
   start: number,
   modeFlags: number,
   commentReader: CommentReader
 ): void => {
-  let position = findNextSwallowed(maskedSql, start, modeFlags);
+  const position = findSwallowedPlaceholder(maskedSql, start, modeFlags);
 
-  while (position !== -1) {
-    let end = position + 1;
+  if (position !== -1) locateInComments(commentReader, position);
+};
 
-    while (maskedSql.charCodeAt(end) === charCode.questionMark) end++;
+// Rejects a placeholder that format reads in a string, identifier, or line comment, but that a server reads as SQL after it skipped a comment up to a */ hidden there
+const rejectExposedPlaceholder = (
+  sql: string,
+  modeFlags: number,
+  firstOpener: number,
+  start: number
+): void => {
+  const firstEnd = sql.indexOf('*/', start);
 
-    if (
-      maskedSql.charCodeAt(position) === charCode.questionMark &&
-      end - position <= 2
-    ) {
-      locateInComments(commentReader, position);
+  if (firstEnd === -1 || sql.indexOf('?', firstEnd + 2) === -1) return;
 
-      return;
-    }
+  const reader = createCommentReader(
+    sql,
+    modeFlags | scanFlag.reportAmbiguousQuote,
+    firstOpener
+  );
 
-    position = findNextSwallowed(maskedSql, end, modeFlags);
-  }
+  reader.exposedPlaceholder = -1;
+  advanceReader(reader, sql.length, false);
+
+  if (reader.exposedPlaceholder !== -1)
+    rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
 };
 
 const closesOwnComment = (text: string, modeFlags: number): boolean => {
@@ -1568,8 +1698,7 @@ const createJoinedCommentTest = (
     if (
       joinsComment(secondBefore, before, first, second) &&
       !(
-        before === charCode.slash &&
-        secondBefore === charCode.asterisk &&
+        closesBlockComment(secondBefore, before) &&
         closesCommentBefore(placeholderPosition)
       )
     )
@@ -1583,8 +1712,7 @@ const createJoinedCommentTest = (
     return (
       joinsComment(beforeLast, last, next, afterNext) &&
       !(
-        last === charCode.slash &&
-        beforeLast === charCode.asterisk &&
+        closesBlockComment(beforeLast, last) &&
         closesOwnComment(text, modeFlags)
       )
     );
@@ -2234,6 +2362,13 @@ export const format = (
         modeFlags,
         commentReader
       );
+
+    rejectExposedPlaceholder(
+      sql,
+      modeFlags,
+      firstExecutableCommentOpener,
+      chunkIndex
+    );
   }
 
   if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
