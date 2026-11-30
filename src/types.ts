@@ -49,6 +49,15 @@ export type SqlMode = {
   noBackslashEscapes?: boolean;
 };
 
+/** How far one SET or ON DUPLICATE KEY UPDATE clause has been read, from the end of its keyword up to `position`. */
+export type SetListReader = {
+  readonly setEnd: number;
+  position: number;
+  depth: number;
+  sawContent: boolean;
+  lastWasComma: boolean;
+};
+
 /** How MySQL and MariaDB may read the executable comments and optimizer hints of one query, up to `position`. */
 export type CommentReader = {
   readonly sql: string;

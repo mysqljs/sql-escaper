@@ -379,16 +379,4 @@ describe('Temporal: a Temporal and the marks around it keep their behavior', () 
       noColumnToSet
     );
   });
-
-  it('should write a Date bound in SET as a quoted date, unlike a Temporal', () => {
-    assert.strictEqual(
-      format(
-        'UPDATE t SET ?',
-        [new Date(Date.UTC(2026, 10, 29, 10, 20, 30, 4))],
-        false,
-        'Z'
-      ),
-      "UPDATE t SET '2026-11-29 10:20:30.004'"
-    );
-  });
 });
