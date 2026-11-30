@@ -559,6 +559,12 @@ describe('Executable comments: a placeholder after */* that ends a comment is ne
       values: [7],
       position: 18,
     },
+    {
+      name: 'the value for a placeholder after a */* that ends a comment a server opened at an earlier */*',
+      sql: 'SELECT /*M! /*+ BKA(t) */* 1 */* 2 */* ?',
+      values: [7],
+      position: 23,
+    },
   ];
   const bound = [
     {
@@ -613,6 +619,15 @@ describe('Executable comments: a placeholder after */* that ends a comment is ne
         values: [7],
       },
     },
+    {
+      name: 'a */* that ends a comment a server opened at an earlier */*',
+      sql: 'SELECT /*M! /*+ BKA(t) */* 1 */* 2 */* :id',
+      values: { id: 7 },
+      expected: {
+        sql: 'SELECT /*M! /*+ BKA(t) */* 1 */* 2 */* ?',
+        values: [7],
+      },
+    },
   ];
 
   for (const { name, sql, values, position } of rejected)
@@ -658,6 +673,17 @@ describe('Executable comments: a placeholder after */* that ends a comment is ne
     assert.deepStrictEqual(actual, {
       sql: 'SELECT /*!40101 1 */, 2*/*c :x */3, ?',
       values: [2],
+    });
+  });
+
+  it('should keep a name after /*/ inside the executable comment that */*! opens for a server already reading SQL', () => {
+    const actual = toPositional('SELECT /*! /*M! 1 */ 2 */*! 3 /*/ :id', {
+      id: 7,
+    });
+
+    assert.deepStrictEqual(actual, {
+      sql: 'SELECT /*! /*M! 1 */ 2 */*! 3 /*/ :id',
+      values: [],
     });
   });
 });
