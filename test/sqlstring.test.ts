@@ -7,6 +7,7 @@ import { Buffer } from 'node:buffer';
 import vm from 'node:vm';
 import { assert, test } from 'poku';
 import { escape, escapeId, format, objectToValues, raw } from '../src/index.ts';
+import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 
 test('value is quoted', () => {
   assert.strictEqual(escapeId('id'), '`id`');
@@ -313,12 +314,15 @@ test('buffers object cannot inject SQL', () => {
   assert.strictEqual(string, "X'00\\' OR \\'1\\'=\\'1'");
 });
 
-test('NaN -> NaN', () => {
-  assert.strictEqual(escape(Number.NaN), 'NaN');
+test('NaN throws', () => {
+  assert.throws(() => escape(Number.NaN), nonFiniteNumber('NaN'));
 });
 
-test('Infinity -> Infinity', () => {
-  assert.strictEqual(escape(Number.POSITIVE_INFINITY), 'Infinity');
+test('Infinity throws', () => {
+  assert.throws(
+    () => escape(Number.POSITIVE_INFINITY),
+    nonFiniteNumber('Infinity')
+  );
 });
 
 test('question marks are replaced with escaped array values', () => {

@@ -60,6 +60,12 @@ export const rejectNoColumnToSet = (): never => {
   );
 };
 
+export const rejectNonFiniteNumber = (value: number): never => {
+  throw new TypeError(
+    `a value is the number ${value}, which has no SQL literal: pass a finite number, or null for no value`
+  );
+};
+
 export const writeNonEmptyAssignments = (
   object: Expand['value'],
   timezone: Timezone | undefined,
@@ -156,7 +162,15 @@ export const escapeValue = (
     case 'boolean':
       return value ? 'true' : 'false';
 
-    case 'number':
+    case 'number': {
+      const zeroIfFinite = value - value;
+
+      // biome-ignore lint/suspicious/noSelfCompare: the NaN test with the least bytecode keeps escapeValue small enough for V8 to inline into the loops that call it
+      if (zeroIfFinite !== zeroIfFinite) rejectNonFiniteNumber(value);
+
+      return value + '';
+    }
+
     case 'bigint':
       return value + '';
 

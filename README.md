@@ -667,7 +667,16 @@ Validate the shape of structured user input before escaping it, since the escape
 
 ### `NaN` and `Infinity`
 
-`NaN` and `Infinity` are left as they are. **MySQL** does not support these values, so trying to insert them triggers an error.
+SQL has no literal for `NaN`, `Infinity`, or `-Infinity`. Written as they are, **MySQL** and **MariaDB** read `NaN` and `Infinity` as column names: the query fails, or it uses a column with that name. `escape`, `format`, `arrayToList`, and `objectToValues` throw a `TypeError` for these numbers in any value, including inside arrays, `Set`s, objects and `Map`s expanded into `key = value` pairs, and [`expand`](#expand) marks. Untrusted input produces them easily:
+
+```js
+format('SELECT * FROM t LIMIT ?', [Number('abc')]); // throws TypeError
+format('UPDATE t SET ?', [JSON.parse('{"a": 1e999}')]); // throws TypeError
+```
+
+Pass a finite number instead, or `null` for no value.
+
+As an identifier (`??`, `escapeId`, or a `Map` key), `NaN` is a name like any other and is quoted as `` `NaN` ``.
 
 ### Placeholders in strings and comments
 

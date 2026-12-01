@@ -5,6 +5,7 @@ import {
   escapeNonDateObject,
   escapeValue,
   rejectNoColumnToSet,
+  rejectNonFiniteNumber,
   sqlStringsWritten,
   writeNonEmptyAssignments,
 } from '../escaping/value.js';
@@ -92,10 +93,11 @@ export const format = (
     let escapedValue: string;
 
     if (placeholderLength === 2) escapedValue = escapeId(currentValue);
-    else if (
-      typeof currentValue === 'number' ||
-      typeof currentValue === 'bigint'
-    )
+    else if (typeof currentValue === 'number') {
+      if (!Number.isFinite(currentValue)) rejectNonFiniteNumber(currentValue);
+
+      escapedValue = `${currentValue}`;
+    } else if (typeof currentValue === 'bigint')
       escapedValue = `${currentValue}`;
     else if (
       typeof currentValue !== 'object' ||
