@@ -29,14 +29,7 @@ const findNextQuestionMarkOrColon = (
       const contextEnd = skipSqlContext(sql, position, modeFlags);
 
       if (contextEnd < -1)
-        return code === charCode.slash
-          ? findNextConvertiblePastComment(
-              sql,
-              position,
-              ~contextEnd,
-              modeFlags
-            )
-          : contextEnd;
+        return code === charCode.slash ? ~position : contextEnd;
       if (contextEnd !== -1) position = contextEnd - 1;
     }
   }
@@ -126,10 +119,9 @@ const rejectPlaceholderAfterAmbiguousQuote = (
 };
 
 // A MariaDB comment that only the declared mode ends right before *: its names stay as written, and its ambiguous quote rejects what it rejected when the comment was read as SQL
-const findNextConvertiblePastComment = (
+const skipCommentWithAmbiguousQuote = (
   sql: string,
   opener: number,
-  quotePosition: number,
   modeFlags: number
 ): number => {
   let searchStart = opener;
@@ -142,15 +134,15 @@ const findNextConvertiblePastComment = (
 
   rejectPlaceholderAfterAmbiguousQuote(
     sql,
-    quotePosition,
+    ~placeholder,
     searchStart,
     modeFlags
   );
 
-  return findNextConvertible(
+  return skipSqlContext(
     sql,
-    skipSqlContext(sql, opener, modeFlags | scanFlag.readAmbiguousQuoteInMode),
-    modeFlags
+    opener,
+    modeFlags | scanFlag.readAmbiguousQuoteInMode
   );
 };
 
@@ -171,6 +163,27 @@ export const endsWithBareColon = (
   return marker === last;
 };
 
+const findNextConvertiblePastComments = (
+  sql: string,
+  stop: number,
+  start: number,
+  modeFlags: number
+): number => {
+  let searchStart = start;
+  let position = stop;
+
+  while (position < -1 && sql.charCodeAt(~position) === charCode.slash) {
+    searchStart = skipCommentWithAmbiguousQuote(sql, ~position, modeFlags);
+    position = findNextNamedOrPositional(sql, searchStart, modeFlags);
+  }
+
+  if (position >= -1) return position;
+
+  rejectPlaceholderAfterAmbiguousQuote(sql, ~position, searchStart, modeFlags);
+
+  return -1;
+};
+
 export const findNextConvertible = (
   sql: string,
   start: number,
@@ -180,7 +193,5 @@ export const findNextConvertible = (
 
   if (position >= -1) return position;
 
-  rejectPlaceholderAfterAmbiguousQuote(sql, ~position, start, modeFlags);
-
-  return -1;
+  return findNextConvertiblePastComments(sql, position, start, modeFlags);
 };
