@@ -3,7 +3,7 @@ import {
   charCode,
   isAsciiLetter,
   isDigit,
-  isWordChar,
+  isWordCharacter,
   MAY_OPEN_QUOTE_OR_COMMENT,
 } from '../scanning/characters.js';
 import {
@@ -76,7 +76,7 @@ export const readNameEnd = (sql: string, start: number): number => {
     return end;
   }
 
-  while (isWordChar(sql.charCodeAt(end))) end++;
+  while (isWordCharacter(sql.charCodeAt(end))) end++;
 
   return end;
 };

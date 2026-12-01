@@ -973,6 +973,12 @@ describe('MariaDB executable comments: a value that would end or nest the commen
       position: 22,
     },
     {
+      name: 'a string inside a comment that never closes, which only the value would end',
+      sql: 'SELECT 1 /*M! , ?',
+      values: [breakout],
+      position: 16,
+    },
+    {
       name: 'a string that opens a nested comment',
       sql: 'SELECT 1 /*M!999999 , ? */',
       values: ['/*'],

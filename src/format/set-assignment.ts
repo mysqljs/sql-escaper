@@ -24,10 +24,10 @@ export const followsLetterOrComma = (
   while (previous >= chunkIndex && isWhitespace(sql.charCodeAt(previous)))
     previous--;
 
-  const previousChar =
+  const previousCode =
     previous >= chunkIndex ? toLower(sql.charCodeAt(previous)) : 0;
 
-  return isAsciiLetter(previousChar) || previousChar === charCode.comma;
+  return isAsciiLetter(previousCode) || previousCode === charCode.comma;
 };
 
 /** An ambiguous quote that the search for the next keyword meets after the placeholder throws when the placeholder is in an assignment list, and with `rejectsQuoteAheadOutsideList` wherever it is. */

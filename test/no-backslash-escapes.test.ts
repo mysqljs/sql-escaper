@@ -419,6 +419,11 @@ describe('No backslash escapes: a query string that the two modes end at differe
       sql: "SELECT * FROM t WHERE id = ? AND owner = ? AND tag = ? AND path = 'C:\\'",
       position: 70,
     },
+    {
+      name: 'a string that decides where a MariaDB comment ends',
+      sql: "SELECT /*M! 'C:\\' ' */* FROM t WHERE id = ? AND owner = ?",
+      position: 16,
+    },
   ];
   const ambiguousQuery = "SELECT 'C:\\' AS path, ? AS label";
   const valuesToWrite: { name: string; given: SqlValue | SqlValue[] }[] = [
@@ -515,22 +520,34 @@ describe('No backslash escapes: every kind of value', () => {
 });
 
 describe('No backslash escapes: the option is a boolean of its own', () => {
-  const invalid: unknown[] = [512, 1, 'true', null];
+  const notABoolean = (received: string) => ({
+    name: 'TypeError',
+    message: `sqlMode.noBackslashEscapes must be a boolean, received ${received}`,
+  });
+  const invalid: { flag: unknown; received: string }[] = [
+    { flag: 512, received: 'number' },
+    { flag: 1, received: 'number' },
+    { flag: 'true', received: 'string' },
+    { flag: null, received: 'null' },
+  ];
 
-  for (const flag of invalid)
-    it(`should throw for ${JSON.stringify(flag)}`, () => {
+  for (const { flag, received } of invalid)
+    it(`should reject ${JSON.stringify(flag)}, naming the type it received`, () => {
       const sqlMode: SqlMode = {};
 
       Reflect.set(sqlMode, 'noBackslashEscapes', flag);
 
-      assert.throws(() => escape("it's", false, 'local', sqlMode), TypeError);
+      assert.throws(
+        () => escape("it's", false, 'local', sqlMode),
+        notABoolean(received)
+      );
       assert.throws(
         () => format('SELECT ?', ["it's"], false, 'local', sqlMode),
-        TypeError
+        notABoolean(received)
       );
     });
 
-  for (const flag of invalid)
+  for (const { flag } of invalid)
     it(`should ignore ${JSON.stringify(flag)} given an empty array of values`, () => {
       const sqlMode: SqlMode = {};
 

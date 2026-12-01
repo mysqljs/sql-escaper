@@ -46,6 +46,11 @@ describe('Literals and comments: a placeholder inside them is never bound', () =
       sql: 'SELECT * FROM t WHERE id = ? # owner = ?',
       expected: 'SELECT * FROM t WHERE id = 7 # owner = ?',
     },
+    {
+      name: 'backtick identifier that runs to the end of the query',
+      sql: 'SELECT * FROM t WHERE id = ? AND `owner = ?',
+      expected: 'SELECT * FROM t WHERE id = 7 AND `owner = ?',
+    },
   ];
 
   for (const { name, sql, expected } of contexts)

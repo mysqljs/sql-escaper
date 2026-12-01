@@ -1,7 +1,6 @@
 import type { SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { format as _format } from '../src/index.ts';
-import { localDate } from './__utils__/localDate.ts';
 
 const format = (sql: string, values?: SqlValue) => _format(sql, values, true);
 
@@ -39,161 +38,145 @@ describe('DELETE with object parameter', () => {
 });
 
 describe('SET with object parameter', () => {
-  it('should stringify object instead of expanding for UPDATE SET clause', () => {
-    const query = format('UPDATE users SET ?', [
-      { name: 'foo', email: 'bar@test.com' },
-    ]);
+  const queries = [
+    {
+      name: 'an object in an UPDATE SET clause',
+      sql: 'UPDATE users SET ?',
+      values: [{ name: 'foo', email: 'bar@test.com' }],
+      expected: "UPDATE users SET '[object Object]'",
+    },
+    {
+      name: 'a Map in an UPDATE SET clause',
+      sql: 'UPDATE users SET ?',
+      values: [new Map([['role', 'admin']])],
+      expected: "UPDATE users SET '[object Map]'",
+    },
+    {
+      name: 'an object placed right after SET',
+      sql: 'UPDATE users SET?',
+      values: [{ name: 'foo' }],
+      expected: "UPDATE users SET'[object Object]'",
+    },
+    {
+      name: 'an object in an INSERT SET clause',
+      sql: 'INSERT INTO users SET ?',
+      values: [{ name: 'foo', email: 'bar@test.com' }],
+      expected: "INSERT INTO users SET '[object Object]'",
+    },
+    {
+      name: 'an object in an ON DUPLICATE KEY UPDATE clause',
+      sql: 'INSERT INTO users (name, email) VALUES (?, ?) ON DUPLICATE KEY UPDATE ?',
+      values: ['foo', 'bar@test.com', { name: 'foo', email: 'bar@test.com' }],
+      expected:
+        "INSERT INTO users (name, email) VALUES ('foo', 'bar@test.com') ON DUPLICATE KEY UPDATE '[object Object]'",
+    },
+  ];
 
-    assert.strictEqual(query, "UPDATE users SET '[object Object]'");
-  });
+  for (const { name, sql, values, expected } of queries)
+    it(`should stringify ${name} instead of expanding it`, () => {
+      const actual = format(sql, values);
 
-  it('should stringify a Map instead of expanding for UPDATE SET clause', () => {
-    const query = format('UPDATE users SET ?', [new Map([['role', 'admin']])]);
-
-    assert.strictEqual(query, "UPDATE users SET '[object Map]'");
-  });
-
-  it('should stringify object when SET is immediately followed by placeholder', () => {
-    const query = format('UPDATE users SET?', [{ name: 'foo' }]);
-
-    assert.strictEqual(query, "UPDATE users SET'[object Object]'");
-  });
-
-  it('should stringify object instead of expanding for INSERT SET clause', () => {
-    const query = format('INSERT INTO users SET ?', [
-      { name: 'foo', email: 'bar@test.com' },
-    ]);
-
-    assert.strictEqual(query, "INSERT INTO users SET '[object Object]'");
-  });
-
-  it('should stringify object instead of expanding for ON DUPLICATE KEY UPDATE clause', () => {
-    const query = format(
-      'INSERT INTO users (name, email) VALUES (?, ?) ON DUPLICATE KEY UPDATE ?',
-      ['foo', 'bar@test.com', { name: 'foo', email: 'bar@test.com' }]
-    );
-
-    assert.strictEqual(
-      query,
-      "INSERT INTO users (name, email) VALUES ('foo', 'bar@test.com') ON DUPLICATE KEY UPDATE '[object Object]'"
-    );
-  });
+      assert.strictEqual(actual, expected);
+    });
 });
 
 describe('SELECT and INSERT with Date parameter', () => {
-  it('should format Date as a valid datetime string, not as [object Object]', () => {
-    const date = new Date('2026-01-01T10:30:00.000Z');
-    const query = format('SELECT * FROM events WHERE created_at = ?', [date]);
+  const queries = [
+    {
+      name: 'a SELECT',
+      sql: 'SELECT * FROM events WHERE created_at = ?',
+      values: [new Date(2026, 0, 1, 7, 30)],
+      expected:
+        "SELECT * FROM events WHERE created_at = '2026-01-01 07:30:00.000'",
+    },
+    {
+      name: 'an INSERT',
+      sql: 'INSERT INTO logs (message, created_at) VALUES (?, ?)',
+      values: ['test', new Date(2025, 11, 31, 21, 0)],
+      expected:
+        "INSERT INTO logs (message, created_at) VALUES ('test', '2025-12-31 21:00:00.000')",
+    },
+  ];
 
-    assert.strictEqual(
-      query,
-      `SELECT * FROM events WHERE created_at = '${localDate(date)}'`
-    );
-  });
+  for (const { name, sql, values, expected } of queries)
+    it(`should format a Date in ${name} as a datetime string, not as [object Object]`, () => {
+      const actual = format(sql, values);
 
-  it('should format Date in INSERT statements', () => {
-    const date = new Date('2026-01-01T00:00:00.000Z');
-    const query = format(
-      'INSERT INTO logs (message, created_at) VALUES (?, ?)',
-      ['test', date]
-    );
-
-    assert.strictEqual(
-      query,
-      `INSERT INTO logs (message, created_at) VALUES ('test', '${localDate(date)}')`
-    );
-  });
+      assert.strictEqual(actual, expected);
+    });
 });
 
 describe('Object placeholder after SET but outside SET clause', () => {
-  it('should stringify objects in both SET and WHERE clauses', () => {
-    const query = format('UPDATE users SET ? WHERE id = ?', [
-      { name: 'foo' },
-      { id: 1 },
-    ]);
-
-    assert.strictEqual(
-      query,
-      "UPDATE users SET '[object Object]' WHERE id = '[object Object]'"
-    );
-  });
-
-  it('should stringify objects in WHERE with multiple conditions after SET', () => {
-    const query = format('UPDATE users SET ? WHERE id = ? AND role = ?', [
-      { name: 'bar' },
-      { id: 1 },
-      'admin',
-    ]);
-
-    assert.strictEqual(
-      query,
-      "UPDATE users SET '[object Object]' WHERE id = '[object Object]' AND role = 'admin'"
-    );
-  });
-
-  it('should stringify objects in WHERE after multiline UPDATE SET', () => {
-    const query = format(
-      `UPDATE users
+  const queries = [
+    {
+      name: 'both SET and WHERE clauses',
+      sql: 'UPDATE users SET ? WHERE id = ?',
+      values: [{ name: 'foo' }, { id: 1 }],
+      expected:
+        "UPDATE users SET '[object Object]' WHERE id = '[object Object]'",
+    },
+    {
+      name: 'WHERE with multiple conditions after SET',
+      sql: 'UPDATE users SET ? WHERE id = ? AND role = ?',
+      values: [{ name: 'bar' }, { id: 1 }, 'admin'],
+      expected:
+        "UPDATE users SET '[object Object]' WHERE id = '[object Object]' AND role = 'admin'",
+    },
+    {
+      name: 'WHERE after multiline UPDATE SET',
+      sql: `UPDATE users
        SET ?
        WHERE status = ?`,
-      [{ name: 'foo', email: 'bar@test.com' }, { status: 'active' }]
-    );
-
-    assert.strictEqual(
-      query,
-      `UPDATE users
+      values: [{ name: 'foo', email: 'bar@test.com' }, { status: 'active' }],
+      expected: `UPDATE users
        SET '[object Object]'
-       WHERE status = '[object Object]'`
-    );
-  });
+       WHERE status = '[object Object]'`,
+    },
+    {
+      name: 'a subquery after SET',
+      sql: 'UPDATE users SET ? WHERE id IN (SELECT user_id FROM roles WHERE role = ?)',
+      values: [{ active: true }, { role: 'admin' }],
+      expected:
+        "UPDATE users SET '[object Object]' WHERE id IN (SELECT user_id FROM roles WHERE role = '[object Object]')",
+    },
+    {
+      name: 'WHERE with ORDER BY/LIMIT after SET',
+      sql: 'UPDATE users SET ? WHERE active = ? ORDER BY id LIMIT ?',
+      values: [{ name: 'test' }, { active: true }, 10],
+      expected:
+        "UPDATE users SET '[object Object]' WHERE active = '[object Object]' ORDER BY id LIMIT 10",
+    },
+  ];
 
-  it('should stringify object in subquery after SET', () => {
-    const query = format(
-      'UPDATE users SET ? WHERE id IN (SELECT user_id FROM roles WHERE role = ?)',
-      [{ active: true }, { role: 'admin' }]
-    );
+  for (const { name, sql, values, expected } of queries)
+    it(`should stringify the objects in ${name}`, () => {
+      const actual = format(sql, values);
 
-    assert.strictEqual(
-      query,
-      "UPDATE users SET '[object Object]' WHERE id IN (SELECT user_id FROM roles WHERE role = '[object Object]')"
-    );
-  });
-
-  it('should stringify object in WHERE with ORDER BY/LIMIT after SET', () => {
-    const query = format(
-      'UPDATE users SET ? WHERE active = ? ORDER BY id LIMIT ?',
-      [{ name: 'test' }, { active: true }, 10]
-    );
-
-    assert.strictEqual(
-      query,
-      "UPDATE users SET '[object Object]' WHERE active = '[object Object]' ORDER BY id LIMIT 10"
-    );
-  });
+      assert.strictEqual(actual, expected);
+    });
 });
 
 describe('SET as a column name', () => {
-  it('should stringify object when SET is a column name in WHERE', () => {
-    const query = format('SELECT * FROM t WHERE SET = ? AND id = ?', [
-      'x',
-      { id: 1 },
-    ]);
+  const queries = [
+    {
+      name: 'an object after a string compared with SET',
+      sql: 'SELECT * FROM t WHERE SET = ? AND id = ?',
+      values: ['x', { id: 1 }],
+      expected: "SELECT * FROM t WHERE SET = 'x' AND id = '[object Object]'",
+    },
+    {
+      name: 'every object when one is compared with SET',
+      sql: 'SELECT * FROM t WHERE SET = ? AND data = ?',
+      values: [{ set: 'val' }, { data: 'test' }],
+      expected:
+        "SELECT * FROM t WHERE SET = '[object Object]' AND data = '[object Object]'",
+    },
+  ];
 
-    assert.strictEqual(
-      query,
-      "SELECT * FROM t WHERE SET = 'x' AND id = '[object Object]'"
-    );
-  });
+  for (const { name, sql, values, expected } of queries)
+    it(`should stringify ${name} when SET is a column name in WHERE`, () => {
+      const actual = format(sql, values);
 
-  it('should stringify objects when SET is a column name with multiple objects', () => {
-    const query = format('SELECT * FROM t WHERE SET = ? AND data = ?', [
-      { set: 'val' },
-      { data: 'test' },
-    ]);
-
-    assert.strictEqual(
-      query,
-      "SELECT * FROM t WHERE SET = '[object Object]' AND data = '[object Object]'"
-    );
-  });
+      assert.strictEqual(actual, expected);
+    });
 });

@@ -34,7 +34,7 @@
     "test:node": "poku test -r=\"compact\"",
     "test:bun": "bun --bun poku -r=\"compact\" test",
     "test:coverage": "mcr --import tsx --config mcr.config.ts npm run test:node",
-    "lint": "biome lint --error-on-warnings && prettier --check .",
+    "lint": "biome lint --error-on-warnings && prettier --check . && tsc -p test --noEmit",
     "lint:fix": "biome lint --write && prettier --write .github/workflows/*.yml .",
     "update": "pu && npm i && (npm audit fix || true) && npm run lint:fix"
   },

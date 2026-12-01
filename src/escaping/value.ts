@@ -1,4 +1,4 @@
-import type { SqlMode, SqlValue, Timezone } from '../types.js';
+import type { Expand, SqlMode, SqlValue, Timezone } from '../types.js';
 import { Buffer } from 'buffer';
 import { sqlModeByFlags, toModeFlags } from '../mode-flags.js';
 import {
@@ -18,7 +18,7 @@ import { writeTemporal } from './temporal.js';
 export let sqlStringsWritten = 0;
 
 const writeAssignments = (
-  object: Record<string, SqlValue> | Map<string, SqlValue>,
+  object: Expand['value'],
   timezone: Timezone | undefined,
   modeFlags: number,
   omittedKey?: string
@@ -61,7 +61,7 @@ export const rejectNoColumnToSet = (): never => {
 };
 
 export const writeNonEmptyAssignments = (
-  object: Record<string, SqlValue> | Map<string, SqlValue>,
+  object: Expand['value'],
   timezone: Timezone | undefined,
   modeFlags: number,
   omittedKey?: string

@@ -2,15 +2,15 @@ import { sqlModeFlag } from '../mode-flags.js';
 
 const regex = {
   backslash: /\\/g,
-  escapeChars: /[\0\b\t\n\r\x1a"'\\]/g,
+  charactersToEscape: /[\0\b\t\n\r\x1a"'\\]/g,
 } as const;
 
 export const escapeString = (value: string): string => {
-  const escapeChars = regex.escapeChars;
+  const charactersToEscape = regex.charactersToEscape;
 
-  escapeChars.lastIndex = 0;
+  charactersToEscape.lastIndex = 0;
 
-  const first = escapeChars.exec(value);
+  const first = charactersToEscape.exec(value);
 
   if (first === null) return `'${value}'`;
 

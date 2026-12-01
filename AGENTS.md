@@ -9,7 +9,7 @@
 
 ## Development
 
-When you write or change code in `./src`, apply the approaches below, grouped by engineering area, so new code matches how the rest of it is already built.
+When you write or change code in `./src`, apply the approaches below so new code matches how the rest of it is already built.
 
 Don't cause a regression: every input, security vectors included, must come out byte-identical, and the full suite must stay green. These approaches change how the code runs, never what it produces.
 
@@ -27,9 +27,23 @@ Don't cause a regression: every input, security vectors included, must come out 
 - **Integer sentinels and numeric range tests:** encode absent or not-yet-computed state as reserved integers instead of null or a boxed option, and test character ranges with plain numeric comparisons.
 - **Manual padding over general calls:** pad fixed-width numbers by magnitude with branches and concatenation instead of a general-purpose padding call.
 
+### Layers
+
+The modules are stacked in layers. A module imports only from its own layer or a lower one, type-only imports included, and the imports within a layer never form a cycle. From the bottom up:
+
+1. The shared types, the sentinels, the expand mark's symbol, and the checks that tell value kinds apart.
+2. Character and syntax scanning (strings, identifiers, and comments), and the SQL mode flags.
+3. Placeholder search and value escaping.
+4. The reading of executable comments and optimizer hints.
+5. The operations the package offers: formatting, positional conversion, expansion, and raw values.
+6. The package entry, which re-exports by name everything the package makes public.
+
+A new module joins the layer whose description fits what it does.
+
 ### Intentional choices
 
 - **The SQL mode flags are read differently on purpose:** `ansiQuotes` keeps its original lenient read, where an inherited property counts and any value other than `true` turns it off. `noBackslashEscapes` is read strictly, where only an own property counts and any value other than a boolean or `undefined` throws a `TypeError`, since a misread flag escapes strings for the wrong mode.
+- **Some nesting and duplication on the hottest paths stays on purpose:** the placeholder loop of `format` keeps its nested branches, and the named placeholder scanner keeps its own digit loop instead of sharing the general one. Both were measured against the flatter or shared form, which ran slower on Node, so changing either needs a benchmark that shows no loss.
 
 ### Tests
 
