@@ -18,7 +18,6 @@ export const charCode = {
   openParen: 40,
   closeParen: 41,
   semicolon: 59,
-  newline: 10,
   space: 32,
   tab: 9,
   carriageReturn: 13,
@@ -44,11 +43,10 @@ export const isAsciiLetter = (code: number): boolean => {
 export const isWordCharacter = (code: number): boolean =>
   isAsciiLetter(code) || isDigit(code) || code === 95;
 
+/** The characters the MySQL and MariaDB lexers skip between tokens: space, tab, line feed, vertical tab, form feed, and carriage return. */
 export const isWhitespace = (code: number): boolean =>
   code === charCode.space ||
-  code === charCode.tab ||
-  code === charCode.newline ||
-  code === charCode.carriageReturn;
+  (code >= charCode.tab && code <= charCode.carriageReturn);
 
 export const matchesWord = (
   sql: string,

@@ -4,7 +4,6 @@ import {
   charCode,
   isAsciiLetter,
   isWhitespace,
-  toLower,
 } from '../scanning/characters.js';
 import { rejectAmbiguousQuote } from '../scanning/sql-context.js';
 import { NOT_SEARCHED } from '../sentinels.js';
@@ -24,8 +23,7 @@ export const followsLetterOrComma = (
   while (previous >= chunkIndex && isWhitespace(sql.charCodeAt(previous)))
     previous--;
 
-  const previousCode =
-    previous >= chunkIndex ? toLower(sql.charCodeAt(previous)) : 0;
+  const previousCode = previous >= chunkIndex ? sql.charCodeAt(previous) : 0;
 
   return isAsciiLetter(previousCode) || previousCode === charCode.comma;
 };
