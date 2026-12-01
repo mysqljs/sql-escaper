@@ -4,7 +4,7 @@
 
 ### I. Every value is escaped before it becomes SQL
 
-Never place a caller-supplied value into SQL without escaping it first. Every kind of value the library accepts MUST have its own escaping rule before it is allowed through, and a value the library does not recognize MUST be escaped as a quoted string, never emitted as it is.
+Never place a caller-supplied value into SQL without escaping it first. Every kind of value the library accepts MUST have its own escaping rule before it is allowed through. A value the library does not recognize MUST be escaped as a quoted string or rejected with a `TypeError`, never emitted as it is. When the library can tell that the SQL it would write breaks the query or corrupts data, such as `NaN` read as a column name, it MUST throw a `TypeError` instead, so the error shows up in the client before the query reaches the server.
 
 - Why: this library is the boundary between untrusted data and the database. A single value that slips through unescaped lets an attacker break out of it and rewrite the query, which is the SQL injection the project exists to stop.
 
@@ -50,4 +50,4 @@ A control is held even when a reason to skip it feels reasonable:
 - This charter guides every security decision in each Lagune phase, and every change to it is reviewed and approved by the maintainer.
 - It holds only what a deterministic check cannot capture, so it never repeats a control that linters or automated tools already enforce.
 
-Version: 3.0.0 | Ratified: 2026-07-07
+Version: 3.1.0 | Ratified: 2026-07-07
