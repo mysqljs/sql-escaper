@@ -16,7 +16,7 @@
 - **TypeScript** by default.
 - Support for `Uint8Array`, `BigInt`, and `Temporal`.
 - Support for both **CJS** and **ESM** exports.
-- Up to [**~44% faster**](#performance) than **sqlstring**.
+- Up to [**~35% faster**](#performance) than **sqlstring**.
 - Tells a real `SET` or `ON DUPLICATE KEY UPDATE` clause apart from the same words in a value, a column name, or another statement.
 - Support for the [`NO_BACKSLASH_ESCAPES`](#sql-mode) SQL mode.
 - Support from **Node.js 12** onward _(**sqlstring** supports **Node.js 0.6**)_.
@@ -630,15 +630,15 @@ Each benchmark formats `10,000` queries using `format` with `100` values, compar
 
 |   # | Benchmark                                | sqlstring | SQL Escaper |       Difference |
 | --: | ---------------------------------------- | --------: | ----------: | ---------------: |
-|   1 | Select 100 values                        |  173.0 ms |    122.0 ms | **1.42x faster** |
-|   2 | Insert 100 values                        |  173.4 ms |    126.5 ms | **1.37x faster** |
-|   3 | Insert 100 strings requiring escape      |  331.5 ms |    185.1 ms | **1.79x faster** |
-|   4 | Insert 100 dates                         |  376.5 ms |    264.0 ms | **1.43x faster** |
-|   5 | SET with 100 values                      |  178.7 ms |    140.8 ms | **1.27x faster** |
-|   6 | SET with 100 objects                     |  238.4 ms |    158.7 ms | **1.50x faster** |
-|   7 | ON DUPLICATE KEY UPDATE with 100 values  |  315.4 ms |    235.6 ms | **1.34x faster** |
-|   8 | ON DUPLICATE KEY UPDATE with 100 objects |  369.5 ms |    282.9 ms | **1.31x faster** |
-|   9 | Multi-statement SET with 100 objects     |  244.3 ms |    162.2 ms | **1.51x faster** |
+|   1 | Select 100 values                        |  219.2 ms |    164.5 ms | **1.33x faster** |
+|   2 | Insert 100 values                        |  218.7 ms |    168.9 ms | **1.29x faster** |
+|   3 | Insert 100 strings requiring escape      |  406.4 ms |    262.5 ms | **1.55x faster** |
+|   4 | Insert 100 dates                         |  504.0 ms |    359.5 ms | **1.40x faster** |
+|   5 | SET with 100 values                      |  224.6 ms |    188.8 ms | **1.19x faster** |
+|   6 | SET with 100 objects                     |  302.6 ms |    212.6 ms | **1.42x faster** |
+|   7 | ON DUPLICATE KEY UPDATE with 100 values  |  394.2 ms |    316.4 ms | **1.25x faster** |
+|   8 | ON DUPLICATE KEY UPDATE with 100 objects |  475.1 ms |    373.5 ms | **1.27x faster** |
+|   9 | Multi-statement SET with 100 objects     |  305.7 ms |    211.3 ms | **1.45x faster** |
 
 - See how the benchmarks are run in the [**benchmark**](https://github.com/mysqljs/sql-escaper/tree/main/benchmark) directory.
 
