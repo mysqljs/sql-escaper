@@ -886,6 +886,72 @@ describe('Executable comments: a placeholder that a server reads as SQL after a 
     });
 });
 
+describe('Executable comments: a string that ends in a backslash under noBackslashEscapes hides no placeholder that a server reads', () => {
+  const rejected = [
+    {
+      name: 'a value left for a placeholder that */* exposes after the string',
+      sql: "SELECT ? /*!1 1 */* 'C:\\' ? */ /*!1 2 */",
+      values: [1, 2],
+    },
+    {
+      name: 'a value left for a placeholder that a */* after the string exposes',
+      sql: "SELECT ? /*!1 1 */* 'C:\\' */ /*!1 1 */* ? */",
+      values: [1, 2],
+    },
+    {
+      name: 'a value left for a placeholder that a hidden */ after the string exposes',
+      sql: "SELECT ? /*!1 1 */* 'C:\\' */ /*!99999 '*/ ?' */",
+      values: [1, 2],
+    },
+    {
+      name: 'a value left for a placeholder in a MariaDB comment that the string may keep open',
+      sql: "SELECT ? /*!1 1 */* /*M! ? 'C:\\' */* 1",
+      values: [1, 2],
+    },
+  ];
+  const converted = [
+    {
+      name: 'a name that */* exposes after the string',
+      sql: "SELECT :a /*!1 1 */* 'C:\\' :b */ /*!1 2 */",
+      expected: {
+        sql: "SELECT ? /*!1 1 */* 'C:\\' ? */ /*!1 2 */",
+        values: [1, 2],
+      },
+    },
+    {
+      name: 'a name that a */* after the string exposes',
+      sql: "SELECT :a /*!1 1 */* 'C:\\' */ /*!1 1 */* :b */",
+      expected: {
+        sql: "SELECT ? /*!1 1 */* 'C:\\' */ /*!1 1 */* ? */",
+        values: [1, 2],
+      },
+    },
+    {
+      name: 'a name that a */* after the string exposes when no name comes before the comment',
+      sql: "SELECT 1 /*!1 1 */* 'C:\\' */ /*!1 1 */* :b */",
+      expected: {
+        sql: "SELECT 1 /*!1 1 */* 'C:\\' */ /*!1 1 */* ? */",
+        values: [2],
+      },
+    },
+  ];
+
+  for (const { name, sql, values } of rejected)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => format(sql, values, false, 'local', noBackslashEscapes),
+        { name: 'TypeError' }
+      );
+    });
+
+  for (const { name, sql, expected } of converted)
+    it(`should convert ${name}`, () => {
+      const actual = toPositional(sql, { a: 1, b: 2 }, noBackslashEscapes);
+
+      assert.deepStrictEqual(actual, expected);
+    });
+});
+
 describe('Executable comments: toPositional writes no value, so it rejects none', () => {
   it('should keep the values of placeholders inside an optimizer hint and an executable comment', () => {
     const actual = toPositional(
