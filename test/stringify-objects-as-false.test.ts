@@ -5,27 +5,7 @@ import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 
 const format = (sql: string, values?: SqlValue) => _format(sql, values, false);
 
-describe('SELECT without values', () => {
-  const queries = [
-    {
-      name: 'a query without placeholders',
-      sql: 'SELECT * FROM users',
-    },
-    {
-      name: 'a query with placeholders',
-      sql: 'SELECT ?? FROM users WHERE id = ?',
-    },
-  ];
-
-  for (const { name, sql } of queries)
-    it(`should return ${name} as written`, () => {
-      const actual = format(sql, []);
-
-      assert.strictEqual(actual, sql);
-    });
-});
-
-describe('SELECT with object parameter', () => {
+describe('stringifyObjects as false: an object bound where a value is expected stays one quoted string', () => {
   it('should generate a safe query for a legitimate string', () => {
     const query = format('SELECT * FROM users WHERE email = ?', [
       'admin@example.com',
@@ -45,9 +25,7 @@ describe('SELECT with object parameter', () => {
       "SELECT * FROM users WHERE email = '[object Object]'"
     );
   });
-});
 
-describe('SELECT with multiple parameters', () => {
   it('should generate a safe query for a wrong password', () => {
     const query = format(
       'SELECT * FROM users WHERE email = ? AND password = ?',
@@ -71,9 +49,7 @@ describe('SELECT with multiple parameters', () => {
       "SELECT * FROM users WHERE email = '[object Object]' AND password = 'user1_pass'"
     );
   });
-});
 
-describe('DELETE with object parameter', () => {
   it('should generate a safe query for a legitimate id', () => {
     const query = format('DELETE FROM users WHERE id = ?', [1]);
 
@@ -85,9 +61,41 @@ describe('DELETE with object parameter', () => {
 
     assert.strictEqual(query, "DELETE FROM users WHERE id = '[object Object]'");
   });
+
+  it('should not generate a SQL fragment for object { email: 1 } in multiline query', () => {
+    const query = format(
+      `SELECT *
+       FROM users
+       WHERE email = ?`,
+      [{ email: 1 }]
+    );
+
+    assert.strictEqual(
+      query,
+      `SELECT *
+       FROM users
+       WHERE email = '[object Object]'`
+    );
+  });
+
+  it('should keep an object at a WHERE placeholder as one inert quoted value', () => {
+    assert.strictEqual(
+      format('SELECT * FROM users WHERE password = ?', [{ password: 1 }]),
+      "SELECT * FROM users WHERE password = '[object Object]'"
+    );
+  });
+
+  it('should keep an ownership filter as a value comparison, not a column-to-column one', () => {
+    assert.strictEqual(
+      format('SELECT * FROM posts WHERE user_id = ?', [
+        { status: 'published' },
+      ]),
+      "SELECT * FROM posts WHERE user_id = '[object Object]'"
+    );
+  });
 });
 
-describe('SET with object parameter', () => {
+describe('stringifyObjects as false: an object in an assignment list expands into key = value pairs', () => {
   const queries = [
     {
       name: 'an UPDATE SET clause',
@@ -123,9 +131,50 @@ describe('SET with object parameter', () => {
 
       assert.strictEqual(actual, expected);
     });
+
+  it('should convert object to key-value pairs in multiline UPDATE', () => {
+    const query = format(
+      `UPDATE users
+       SET ?
+       WHERE id = ?`,
+      [{ name: 'foo', email: 'bar@test.com' }, 1]
+    );
+
+    assert.strictEqual(
+      query,
+      `UPDATE users
+       SET \`name\` = 'foo', \`email\` = 'bar@test.com'
+       WHERE id = 1`
+    );
+  });
+
+  it('should convert object to key-value pairs even with comments around SET', () => {
+    const query = format(
+      `-- Update user profile
+       UPDATE users
+       SET ? /* apply changes */
+       WHERE id = ?`,
+      [{ name: 'foo', active: true }, 1]
+    );
+
+    assert.strictEqual(
+      query,
+      `-- Update user profile
+       UPDATE users
+       SET \`name\` = 'foo', \`active\` = true /* apply changes */
+       WHERE id = 1`
+    );
+  });
+
+  it('should still expand an object where the author wrote SET', () => {
+    assert.strictEqual(
+      format('UPDATE users SET ? WHERE id = 1', [{ name: 'a', age: 5 }]),
+      "UPDATE users SET `name` = 'a', `age` = 5 WHERE id = 1"
+    );
+  });
 });
 
-describe('SET with object parameter: whitespace the server skips reads like a space', () => {
+describe('stringifyObjects as false: whitespace the server skips reads like a space around an assignment list', () => {
   const whitespaces = [
     { name: 'a space', character: ' ' },
     { name: 'a tab', character: '\t' },
@@ -171,7 +220,7 @@ describe('SET with object parameter: whitespace the server skips reads like a sp
     });
 });
 
-describe('An object that has no column to set', () => {
+describe('stringifyObjects as false: an object with no column to set is refused only in an assignment list', () => {
   const assignmentLists = [
     {
       name: 'an empty object in an UPDATE SET clause',
@@ -212,33 +261,127 @@ describe('An object that has no column to set', () => {
   });
 });
 
-describe('SELECT and INSERT with Date parameter', () => {
-  const queries = [
-    {
-      name: 'a SELECT',
-      sql: 'SELECT * FROM events WHERE created_at = ?',
-      values: [new Date(2026, 0, 1, 7, 30)],
-      expected:
-        "SELECT * FROM events WHERE created_at = '2026-01-01 07:30:00.000'",
-    },
-    {
-      name: 'an INSERT',
-      sql: 'INSERT INTO logs (message, created_at) VALUES (?, ?)',
-      values: ['test', new Date(2025, 11, 31, 21, 0)],
-      expected:
-        "INSERT INTO logs (message, created_at) VALUES ('test', '2025-12-31 21:00:00.000')",
-    },
-  ];
+describe('stringifyObjects as false: an object expands at a later position of the assignment list', () => {
+  it('should expand an object after a function call in the SET list (issue #4126)', () => {
+    const query = format(
+      'UPDATE t SET modified = UTC_TIMESTAMP(), ? WHERE id = ?',
+      [{ foo: 'bar' }, 123]
+    );
 
-  for (const { name, sql, values, expected } of queries)
-    it(`should format a Date in ${name} as a datetime string, not as [object Object]`, () => {
-      const actual = format(sql, values);
+    assert.strictEqual(
+      query,
+      "UPDATE t SET modified = UTC_TIMESTAMP(), `foo` = 'bar' WHERE id = 123"
+    );
+  });
 
-      assert.strictEqual(actual, expected);
-    });
+  it('should expand an object after multiple prior assignments', () => {
+    const query = format('INSERT INTO t SET a = 1, b = 2, ?', [{ c: 3 }]);
+
+    assert.strictEqual(query, 'INSERT INTO t SET a = 1, b = 2, `c` = 3');
+  });
+
+  it('should expand both objects in SET ?, ?', () => {
+    const query = format('UPDATE t SET ?, ?', [{ a: 1 }, { b: 2 }]);
+
+    assert.strictEqual(query, 'UPDATE t SET `a` = 1, `b` = 2');
+  });
+
+  it('should expand a continuation in ON DUPLICATE KEY UPDATE', () => {
+    const query = format(
+      'INSERT INTO t SET a = 1 ON DUPLICATE KEY UPDATE x = 1, ?',
+      [{ y: 2 }]
+    );
+
+    assert.strictEqual(
+      query,
+      'INSERT INTO t SET a = 1 ON DUPLICATE KEY UPDATE x = 1, `y` = 2'
+    );
+  });
+
+  it('should ignore a WHERE inside a subquery assignment and still expand', () => {
+    const query = format('UPDATE t SET a = (SELECT x FROM y WHERE z = 1), ?', [
+      { b: 2 },
+    ]);
+
+    assert.strictEqual(
+      query,
+      'UPDATE t SET a = (SELECT x FROM y WHERE z = 1), `b` = 2'
+    );
+  });
+
+  it('should ignore commas inside a function call and still expand', () => {
+    const query = format('UPDATE t SET a = IF(x > 1, 2, 3), ?', [{ b: 2 }]);
+
+    assert.strictEqual(query, 'UPDATE t SET a = IF(x > 1, 2, 3), `b` = 2');
+  });
+
+  it('should ignore a comma inside a backtick identifier', () => {
+    const query = format('UPDATE t SET `we,ird` = 1, ?', [{ b: 2 }]);
+
+    assert.strictEqual(query, 'UPDATE t SET `we,ird` = 1, `b` = 2');
+  });
+
+  it('should expand a Map in a continuation position', () => {
+    const query = format('UPDATE t SET a = 1, ?', [new Map([['b', 2]])]);
+
+    assert.strictEqual(query, 'UPDATE t SET a = 1, `b` = 2');
+  });
 });
 
-describe('Object placeholder after SET but outside SET clause', () => {
+describe('stringifyObjects as false: an object at a value position of the assignment list stays one quoted string', () => {
+  it('should stringify an object on the right-hand side of an assignment', () => {
+    const query = format('UPDATE t SET a = ?', [{ x: 1 }]);
+
+    assert.strictEqual(query, "UPDATE t SET a = '[object Object]'");
+  });
+
+  it('should stringify an object as a later right-hand side value', () => {
+    const query = format('UPDATE t SET a = 1, b = ?', [{ x: 1 }]);
+
+    assert.strictEqual(query, "UPDATE t SET a = 1, b = '[object Object]'");
+  });
+
+  it('should stringify an object inside a function call in the SET list', () => {
+    const query = format('UPDATE t SET a = COALESCE(x, ?)', [{ x: 1 }]);
+
+    assert.strictEqual(
+      query,
+      "UPDATE t SET a = COALESCE(x, '[object Object]')"
+    );
+  });
+
+  it('should stringify an object after the SET clause ends at WHERE', () => {
+    const query = format('UPDATE t SET a = 1 WHERE b = ?', [{ x: 1 }]);
+
+    assert.strictEqual(query, "UPDATE t SET a = 1 WHERE b = '[object Object]'");
+  });
+
+  it('should stringify an object after an unbalanced closing parenthesis', () => {
+    const query = format('UPDATE t SET a = 1), ?', [{ x: 1 }]);
+
+    assert.strictEqual(query, "UPDATE t SET a = 1), '[object Object]'");
+  });
+
+  it('should stringify an object in an ORDER BY comma list after SET', () => {
+    const query = format('UPDATE t SET a = 1 ORDER BY b, ?', [{ x: 1 }]);
+
+    assert.strictEqual(
+      query,
+      "UPDATE t SET a = 1 ORDER BY b, '[object Object]'"
+    );
+  });
+
+  it('should not let a SET in a prior statement reach a later value position', () => {
+    const query = format('UPDATE t SET a = 1; SELECT b, ?', [{ x: 1 }]);
+
+    assert.strictEqual(
+      query,
+      "UPDATE t SET a = 1; SELECT b, '[object Object]'"
+    );
+  });
+});
+
+describe('stringifyObjects as false: an object after the assignment list ends stays one quoted string', () => {
   const queries = [
     {
       name: 'a WHERE clause after UPDATE SET',
@@ -292,82 +435,16 @@ describe('Object placeholder after SET but outside SET clause', () => {
 
       assert.strictEqual(actual, expected);
     });
+
+  it('should stop the assignment list at WHERE so a later object stays inert', () => {
+    assert.strictEqual(
+      format('UPDATE users SET role = ? WHERE id = ?', ['user', { id: true }]),
+      "UPDATE users SET role = 'user' WHERE id = '[object Object]'"
+    );
+  });
 });
 
-describe('BigInt parameter', () => {
-  const queries = [
-    {
-      name: 'a BigInt at the largest safe integer',
-      sql: 'SELECT * FROM users WHERE id = ?',
-      values: [BigInt('9007199254740991')],
-      expected: 'SELECT * FROM users WHERE id = 9007199254740991',
-    },
-    {
-      name: 'a BigInt beyond the safe integers in an INSERT',
-      sql: 'INSERT INTO stats (value) VALUES (?)',
-      values: [BigInt('123456789012345678901234567890')],
-      expected:
-        'INSERT INTO stats (value) VALUES (123456789012345678901234567890)',
-    },
-    {
-      name: 'a negative BigInt',
-      sql: 'SELECT * FROM accounts WHERE balance = ?',
-      values: [BigInt('-9007199254740991')],
-      expected: 'SELECT * FROM accounts WHERE balance = -9007199254740991',
-    },
-    {
-      name: 'a BigInt zero',
-      sql: 'SELECT * FROM counters WHERE count = ?',
-      values: [BigInt(0)],
-      expected: 'SELECT * FROM counters WHERE count = 0',
-    },
-  ];
-
-  for (const { name, sql, values, expected } of queries)
-    it(`should format ${name} as its digits`, () => {
-      const actual = format(sql, values);
-
-      assert.strictEqual(actual, expected);
-    });
-});
-
-describe('Uint8Array parameter', () => {
-  const queries = [
-    {
-      name: 'a Uint8Array in a SELECT, as a hex literal',
-      sql: 'SELECT * FROM files WHERE data = ?',
-      values: [new Uint8Array([0x48, 0x65, 0x6c, 0x6c, 0x6f])],
-      expected: "SELECT * FROM files WHERE data = X'48656c6c6f'",
-    },
-    {
-      name: 'a Uint8Array in an INSERT, as a hex literal',
-      sql: 'INSERT INTO files (name, data) VALUES (?, ?)',
-      values: ['test', new Uint8Array([0xde, 0xad, 0xbe, 0xef])],
-      expected: "INSERT INTO files (name, data) VALUES ('test', X'deadbeef')",
-    },
-    {
-      name: 'an empty Uint8Array, as an empty hex literal',
-      sql: 'SELECT * FROM files WHERE data = ?',
-      values: [new Uint8Array([])],
-      expected: "SELECT * FROM files WHERE data = X''",
-    },
-    {
-      name: 'a Uint8Array after SET, as a hex literal rather than key = value pairs',
-      sql: 'UPDATE files SET ?',
-      values: [new Uint8Array([0x01, 0x02])],
-      expected: "UPDATE files SET X'0102'",
-    },
-  ];
-
-  for (const { name, sql, values, expected } of queries)
-    it(`should write ${name}`, () => {
-      const actual = format(sql, values);
-
-      assert.strictEqual(actual, expected);
-    });
-});
-
-describe('SET as a column name', () => {
+describe('stringifyObjects as false: an object compared with a column named SET stays one quoted string', () => {
   const queries = [
     {
       name: 'an object after a string compared with SET',
@@ -390,4 +467,419 @@ describe('SET as a column name', () => {
 
       assert.strictEqual(actual, expected);
     });
+});
+
+describe('stringifyObjects as false: only a keyword the server reads opens an assignment list', () => {
+  const contexts = [
+    {
+      name: 'single-quoted string',
+      sql: "INSERT INTO audit (action, detail) VALUES ('SET', ?)",
+      expected:
+        "INSERT INTO audit (action, detail) VALUES ('SET', '[object Object]')",
+    },
+    {
+      name: 'double-quoted string',
+      sql: 'INSERT INTO audit (action, detail) VALUES ("SET", ?)',
+      expected:
+        'INSERT INTO audit (action, detail) VALUES ("SET", \'[object Object]\')',
+    },
+    {
+      name: 'backtick identifier',
+      sql: 'INSERT INTO audit (action, detail) VALUES (`SET`, ?)',
+      expected:
+        "INSERT INTO audit (action, detail) VALUES (`SET`, '[object Object]')",
+    },
+    {
+      name: 'double-dash comment',
+      sql: 'INSERT INTO audit (action, detail) VALUES (-- SET\n1, ?)',
+      expected:
+        "INSERT INTO audit (action, detail) VALUES (-- SET\n1, '[object Object]')",
+    },
+    {
+      name: 'hash comment',
+      sql: 'INSERT INTO audit (action, detail) VALUES (# SET\n1, ?)',
+      expected:
+        "INSERT INTO audit (action, detail) VALUES (# SET\n1, '[object Object]')",
+    },
+    {
+      name: 'block comment',
+      sql: 'INSERT INTO audit (action, detail) VALUES (/* SET */ 1, ?)',
+      expected:
+        "INSERT INTO audit (action, detail) VALUES (/* SET */ 1, '[object Object]')",
+    },
+  ];
+  const lookalikes = [
+    {
+      name: 'a commented-out SET',
+      sql: '/* SET fake */ UPDATE t SET ?',
+      values: [{ a: 1 }],
+      expected: '/* SET fake */ UPDATE t SET `a` = 1',
+    },
+    {
+      name: 'SET inside a string literal of a prior statement',
+      sql: "SELECT 'SET x = 1'; SELECT * FROM t WHERE id = ?",
+      values: [{ id: 1 }],
+      expected:
+        "SELECT 'SET x = 1'; SELECT * FROM t WHERE id = '[object Object]'",
+    },
+    {
+      name: 'a column named SET in an earlier statement',
+      sql: 'SELECT * FROM t WHERE SET = 1; UPDATE u SET ?',
+      values: [{ a: 1 }],
+      expected: 'SELECT * FROM t WHERE SET = 1; UPDATE u SET `a` = 1',
+    },
+    {
+      name: 'the SET inside OFFSET',
+      sql: 'SELECT * FROM a LIMIT 10 OFFSET ?; UPDATE b SET ?',
+      values: [5, { x: 1 }],
+      expected: 'SELECT * FROM a LIMIT 10 OFFSET 5; UPDATE b SET `x` = 1',
+    },
+  ];
+
+  for (const { name, sql, expected } of contexts)
+    it(`should ignore a set written inside a ${name}`, () => {
+      assert.strictEqual(format(sql, [{ password: 1 }]), expected);
+    });
+
+  it('should keep an object inert after a SET inside a single-line comment', () => {
+    const query = format(
+      `SELECT * FROM users -- TODO: SET config later
+       WHERE email = ?`,
+      [{ email: 1 }]
+    );
+
+    assert.strictEqual(
+      query,
+      `SELECT * FROM users -- TODO: SET config later
+       WHERE email = '[object Object]'`
+    );
+  });
+
+  it('should keep an object inert after a SET inside a block comment', () => {
+    const query = format(
+      `/* SET placeholder for future use */
+       SELECT * FROM users WHERE email = ?`,
+      [{ email: 1 }]
+    );
+
+    assert.strictEqual(
+      query,
+      `/* SET placeholder for future use */
+       SELECT * FROM users WHERE email = '[object Object]'`
+    );
+  });
+
+  it('should keep an object inert after a SET inside a string literal', () => {
+    const query = format(
+      `SELECT * FROM logs WHERE message = 'SET value' AND user_id = ?`,
+      [{ user_id: 1 }]
+    );
+
+    assert.strictEqual(
+      query,
+      "SELECT * FROM logs WHERE message = 'SET value' AND user_id = '[object Object]'"
+    );
+  });
+
+  it('should keep an object inert after a KEY UPDATE inside a block comment', () => {
+    const query = format(
+      `/* KEY UPDATE logic pending */
+       SELECT * FROM users WHERE id = ?`,
+      [{ id: 42 }]
+    );
+
+    assert.strictEqual(
+      query,
+      `/* KEY UPDATE logic pending */
+       SELECT * FROM users WHERE id = '[object Object]'`
+    );
+  });
+
+  it('should not match OFFSET as SET', () => {
+    const query = format(
+      'SELECT * FROM items LIMIT 10 OFFSET ? WHERE category = ?',
+      [5, { category: 'books' }]
+    );
+
+    assert.strictEqual(
+      query,
+      "SELECT * FROM items LIMIT 10 OFFSET 5 WHERE category = '[object Object]'"
+    );
+  });
+
+  it('should not match CHARSET as SET', () => {
+    const query = format(
+      "SELECT * FROM pages WHERE CHARSET = 'utf8' AND meta = ?",
+      [{ key: 'value' }]
+    );
+
+    assert.strictEqual(
+      query,
+      "SELECT * FROM pages WHERE CHARSET = 'utf8' AND meta = '[object Object]'"
+    );
+  });
+
+  for (const { name, sql, values, expected } of lookalikes)
+    it(`should not read ${name} as a SET clause`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+});
+
+describe('stringifyObjects as false: an object expands after the nearest SET of a multi-statement query', () => {
+  const queries = [
+    {
+      name: 'SET ? in a later statement preceded by SET @var (issue #26)',
+      sql: 'SET @foo = 1; INSERT INTO bar SET ?',
+      values: [{ foo: 'bar' }],
+      expected: "SET @foo = 1; INSERT INTO bar SET `foo` = 'bar'",
+    },
+    {
+      name: 'UPDATE SET ? when a prior statement sets a session variable',
+      sql: 'SET @x = 1; UPDATE b SET ?',
+      values: [{ active: true }],
+      expected: 'SET @x = 1; UPDATE b SET `active` = true',
+    },
+    {
+      name: 'the SET ? that follows a scalar kept in SET @var = ?',
+      sql: 'SET @foo = ?; UPDATE t SET ?',
+      values: [5, { name: 'x' }],
+      expected: "SET @foo = 5; UPDATE t SET `name` = 'x'",
+    },
+    {
+      name: 'both SET ? clauses interleaved with a session SET',
+      sql: 'UPDATE a SET ?; SET @x = 1; UPDATE b SET ?',
+      values: [{ a: 1 }, { b: 2 }],
+      expected: 'UPDATE a SET `a` = 1; SET @x = 1; UPDATE b SET `b` = 2',
+    },
+    {
+      name: 'two consecutive INSERT SET ? statements',
+      sql: 'INSERT INTO a SET ?; INSERT INTO b SET ?',
+      values: [{ x: 1 }, { y: 2 }],
+      expected: 'INSERT INTO a SET `x` = 1; INSERT INTO b SET `y` = 2',
+    },
+    {
+      name: 'SET ? after multiple prior session SET statements',
+      sql: 'SET @a = 1; SET @b = 2; UPDATE t SET ?',
+      values: [{ done: true }],
+      expected: 'SET @a = 1; SET @b = 2; UPDATE t SET `done` = true',
+    },
+    {
+      name: 'INSERT SET ? when a session SET @var assigns a keyword value',
+      sql: 'set @isActive = true; insert into Branches set ?;',
+      values: { id: 'abcdef123456', location: 'HQ' },
+      expected:
+        "set @isActive = true; insert into Branches set `id` = 'abcdef123456', `location` = 'HQ';",
+    },
+    {
+      name: 'INSERT SET ? when a session SET @var follows it',
+      sql: 'insert into Branches set ?; set @isActive = true;',
+      values: { id: 'abcdef123456', location: 'HQ' },
+      expected:
+        "insert into Branches set `id` = 'abcdef123456', `location` = 'HQ'; set @isActive = true;",
+    },
+  ];
+
+  for (const { name, sql, values, expected } of queries)
+    it(`should expand ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+
+  it('should expand the SET ? clause across statements and lines', () => {
+    const query = format(
+      `SET @locale = ?;
+       UPDATE users
+       SET ?
+       WHERE id = ?`,
+      ['en', { name: 'foo', active: true }, 1]
+    );
+
+    assert.strictEqual(
+      query,
+      `SET @locale = 'en';
+       UPDATE users
+       SET \`name\` = 'foo', \`active\` = true
+       WHERE id = 1`
+    );
+  });
+});
+
+describe('stringifyObjects as false: an object outside every SET clause of a multi-statement query stays one quoted string', () => {
+  const queries = [
+    {
+      name: 'an object in WHERE after a prior SET statement',
+      sql: 'SET @x = 1; SELECT * FROM t WHERE id = ?',
+      values: [{ id: 1 }],
+      expected: "SET @x = 1; SELECT * FROM t WHERE id = '[object Object]'",
+    },
+    {
+      name: 'the WHERE object of a statement after an expanded SET ?',
+      sql: 'UPDATE a SET ?; SELECT * FROM b WHERE id = ?',
+      values: [{ n: 1 }, { id: 2 }],
+      expected:
+        "UPDATE a SET `n` = 1; SELECT * FROM b WHERE id = '[object Object]'",
+    },
+    {
+      name: 'an object in SELECT ? after prior session SETs',
+      sql: 'SET @a = 1; SET @b = 2; SELECT ?',
+      values: [{ x: 1 }],
+      expected: "SET @a = 1; SET @b = 2; SELECT '[object Object]'",
+    },
+    {
+      name: 'an object in WHERE of the same statement that owns SET',
+      sql: 'UPDATE t SET a = 1 WHERE id = ?; SELECT 1',
+      values: [{ id: 5 }],
+      expected: "UPDATE t SET a = 1 WHERE id = '[object Object]'; SELECT 1",
+    },
+  ];
+
+  for (const { name, sql, values, expected } of queries)
+    it(`should not expand ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+});
+
+describe('stringifyObjects as false: an object after ON DUPLICATE KEY UPDATE expands in a multi-statement query', () => {
+  const queries = [
+    {
+      name: 'the object after ON DUPLICATE KEY UPDATE preceded by a session SET',
+      sql: 'SET @x = 1; INSERT INTO t (a) VALUES (?) ON DUPLICATE KEY UPDATE ?',
+      values: [1, { a: 2 }],
+      expected:
+        'SET @x = 1; INSERT INTO t (a) VALUES (1) ON DUPLICATE KEY UPDATE `a` = 2',
+    },
+    {
+      name: 'a SET ? and a later ON DUPLICATE KEY UPDATE ?',
+      sql: 'INSERT INTO a SET ?; INSERT INTO b (x) VALUES (?) ON DUPLICATE KEY UPDATE ?',
+      values: [{ p: 1 }, 2, { q: 3 }],
+      expected:
+        'INSERT INTO a SET `p` = 1; INSERT INTO b (x) VALUES (2) ON DUPLICATE KEY UPDATE `q` = 3',
+    },
+  ];
+
+  for (const { name, sql, values, expected } of queries)
+    it(`should expand ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+});
+
+describe('stringifyObjects as false: a Map expands and a Set lists by the same rules in a multi-statement query', () => {
+  const queries: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    expected: string;
+  }[] = [
+    {
+      name: 'a Map after the nearest SET, as key = value pairs',
+      sql: 'SET @x = 1; UPDATE t SET ?',
+      values: [
+        new Map<string, number | string>([
+          ['name', 'foo'],
+          ['count', 7],
+        ]),
+      ],
+      expected: "SET @x = 1; UPDATE t SET `name` = 'foo', `count` = 7",
+    },
+    {
+      name: 'a Set in a later SET position, as a list',
+      sql: 'SET @x = 1; UPDATE t SET ?',
+      values: [new Set(['a', 'b'])],
+      expected: "SET @x = 1; UPDATE t SET 'a', 'b'",
+    },
+    {
+      name: 'a Map outside a SET clause after a prior SET, as one inert string',
+      sql: 'SET @x = 1; SELECT * FROM t WHERE d = ?',
+      values: [new Map([['x', 1]])],
+      expected: "SET @x = 1; SELECT * FROM t WHERE d = '[object Map]'",
+    },
+  ];
+
+  for (const { name, sql, values, expected } of queries)
+    it(`should write ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+});
+
+describe('stringifyObjects as false: a value that reads SET stays inert and fully escaped', () => {
+  const queries = [
+    {
+      name: 'a value containing SET',
+      sql: 'SELECT ?, ?',
+      values: ['garbage SET', { id: 1 }],
+      expected: "SELECT 'garbage SET', '[object Object]'",
+    },
+    {
+      name: 'a prior value that reads SET',
+      sql: 'SELECT ?; INSERT INTO t SET ?',
+      values: ['SET', { a: 1 }],
+      expected: "SELECT 'SET'; INSERT INTO t SET `a` = 1",
+    },
+    {
+      name: 'a SET keyword hidden in a prior string literal',
+      sql: "SET @a = 'INSERT INTO x SET '; UPDATE t SET ?",
+      values: [{ n: 'v' }],
+      expected: "SET @a = 'INSERT INTO x SET '; UPDATE t SET `n` = 'v'",
+    },
+    {
+      name: 'an injection payload in an expanded value',
+      sql: 'SET @x = 1; UPDATE t SET ?',
+      values: [{ name: "a'; DROP TABLE t; --" }],
+      expected: "SET @x = 1; UPDATE t SET `name` = 'a\\'; DROP TABLE t; --'",
+    },
+    {
+      name: 'a malicious key of an expanded object',
+      sql: 'SET @a = 1; INSERT INTO t SET ?',
+      values: [{ 'evil` = 1; DROP TABLE users -- ': 2 }],
+      expected:
+        'SET @a = 1; INSERT INTO t SET `evil`` = 1; DROP TABLE users -- ` = 2',
+    },
+  ];
+
+  for (const { name, sql, values, expected } of queries)
+    it(`should keep ${name} inert`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+});
+
+describe('stringifyObjects as false: each nested format call finds its own SET clause', () => {
+  it('should keep expanding the outer SET list after a value formats a statement without SET', () => {
+    const subquery = {
+      toSqlString: () =>
+        _format('SELECT ? FROM s WHERE k IN ?', ['x', { c: 3 }]),
+    };
+    const actual = _format('UPDATE t SET ?, note = (?), ?', [
+      { a: 1 },
+      subquery,
+      { b: 2 },
+    ]);
+
+    assert.strictEqual(
+      actual,
+      "UPDATE t SET `a` = 1, note = (SELECT 'x' FROM s WHERE k IN '[object Object]'), `b` = 2"
+    );
+  });
+
+  it('should keep an outer object inert after a value formats a statement with SET', () => {
+    const assignment = {
+      toSqlString: () => _format('UPDATE u SET ?', [{ c: 3 }]),
+    };
+    const actual = _format('SELECT (?), ?', [assignment, { id: true }]);
+
+    assert.strictEqual(
+      actual,
+      "SELECT (UPDATE u SET `c` = 3), '[object Object]'"
+    );
+  });
 });

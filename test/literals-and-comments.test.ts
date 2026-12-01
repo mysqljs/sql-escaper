@@ -59,6 +59,88 @@ describe('Literals and comments: a placeholder inside them is never bound', () =
 
       assert.strictEqual(actual, expected);
     });
+
+  it('should not consume ? inside a single-line comment as a placeholder', () => {
+    const query = format(
+      `SELECT * FROM users -- is this ok?
+       WHERE id = ?`,
+      [1],
+      false
+    );
+
+    assert.strictEqual(
+      query,
+      `SELECT * FROM users -- is this ok?
+       WHERE id = 1`
+    );
+  });
+
+  it('should not consume ? inside a block comment as a placeholder', () => {
+    const query = format(
+      `SELECT * FROM users /* TODO: why? */
+       WHERE id = ?`,
+      [1],
+      false
+    );
+
+    assert.strictEqual(
+      query,
+      `SELECT * FROM users /* TODO: why? */
+       WHERE id = 1`
+    );
+  });
+});
+
+describe('Literals and comments: a value never lands inside them', () => {
+  const placements = [
+    {
+      name: 'an apostrophe in a hash comment',
+      sql: "SELECT * FROM users\n# user's filter\nWHERE note = 'what?' AND id = ?",
+      values: [' OR 1=1 -- '],
+      expected:
+        "SELECT * FROM users\n# user's filter\nWHERE note = 'what?' AND id = ' OR 1=1 -- '",
+    },
+    {
+      name: 'an apostrophe in a double-dash comment',
+      sql: "SELECT * FROM users\n-- user's filter\nWHERE note = 'what?' AND id = ?",
+      values: [' OR 1=1 -- '],
+      expected:
+        "SELECT * FROM users\n-- user's filter\nWHERE note = 'what?' AND id = ' OR 1=1 -- '",
+    },
+    {
+      name: 'an apostrophe in a double-quoted string',
+      sql: "SELECT * FROM users WHERE name = \"O'Brien\" AND note = 'why?' AND id = ?",
+      values: [' OR 1=1 -- '],
+      expected:
+        "SELECT * FROM users WHERE name = \"O'Brien\" AND note = 'why?' AND id = ' OR 1=1 -- '",
+    },
+    {
+      name: 'a double placeholder in a single-quoted string',
+      sql: "SELECT * FROM users WHERE note = 'really??' AND id = ?",
+      values: ["x' OR 1=1 -- "],
+      expected:
+        "SELECT * FROM users WHERE note = 'really??' AND id = 'x\\' OR 1=1 -- '",
+    },
+    {
+      name: 'a double placeholder in a double-quoted string',
+      sql: 'SELECT * FROM users WHERE note = "really??" AND id = ?',
+      values: ['x" OR 1=1 -- '],
+      expected:
+        'SELECT * FROM users WHERE note = "really??" AND id = \'x\\" OR 1=1 -- \'',
+    },
+    {
+      name: 'a double placeholder in a hash comment',
+      sql: 'SELECT * FROM users WHERE id = ? # why??\nAND role = ?',
+      values: [1, "x\nOR role = 'admin' -- "],
+      expected:
+        "SELECT * FROM users WHERE id = 1 # why??\nAND role = 'x\\nOR role = \\'admin\\' -- '",
+    },
+  ];
+
+  for (const { name, sql, values, expected } of placements)
+    it(`should bind a hostile value at the real placeholder after ${name}`, () => {
+      assert.strictEqual(format(sql, values, false), expected);
+    });
 });
 
 describe('Literals and comments: a quote or comment marker inside them opens nothing', () => {
@@ -108,6 +190,54 @@ describe('Literals and comments: a quote or comment marker inside them opens not
 
   for (const { name, sql, expected } of markers)
     it(`should bind the placeholder after ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+});
+
+describe('Literals and comments: comment markers decide which placeholders take a value', () => {
+  const queries = [
+    {
+      name: 'only the placeholder after a leading block comment',
+      sql: '/* request_id: ? */ SELECT * FROM users WHERE id = ?',
+      values: [42],
+      expected: '/* request_id: ? */ SELECT * FROM users WHERE id = 42',
+    },
+    {
+      name: 'the placeholder after a block comment',
+      sql: 'SELECT * FROM products /* filter */ WHERE active = ?',
+      values: [true],
+      expected: 'SELECT * FROM products /* filter */ WHERE active = true',
+    },
+    {
+      name: 'the placeholder after a line comment',
+      sql: 'SELECT * FROM users -- get all users\nWHERE status = ?',
+      values: ['active'],
+      expected: "SELECT * FROM users -- get all users\nWHERE status = 'active'",
+    },
+    {
+      name: 'the placeholder after two dashes that start no comment',
+      sql: 'SELECT 1--2, ?',
+      values: ['VAL'],
+      expected: "SELECT 1--2, 'VAL'",
+    },
+    {
+      name: 'the placeholders inside and after an executable comment',
+      sql: 'SELECT /*!40101 ? */ , ?',
+      values: ['A', 'B'],
+      expected: "SELECT /*!40101 'A' */ , 'B'",
+    },
+    {
+      name: 'the placeholder inside an optimizer hint',
+      sql: 'SELECT /*+ MAX_EXECUTION_TIME(?) */ id FROM t',
+      values: [1000],
+      expected: 'SELECT /*+ MAX_EXECUTION_TIME(1000) */ id FROM t',
+    },
+  ];
+
+  for (const { name, sql, values, expected } of queries)
+    it(`should bind ${name}`, () => {
       const actual = format(sql, values);
 
       assert.strictEqual(actual, expected);

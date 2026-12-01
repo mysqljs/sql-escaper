@@ -61,6 +61,14 @@ describe('Identifiers: a name is quoted so it can never break out', () => {
     it(`should quote ${name}`, () => {
       assert.strictEqual(escapeId(value), expected);
     });
+
+  it('should double a backtick inside an identifier', () => {
+    assert.strictEqual(escapeId('a`b'), '`a``b`');
+  });
+
+  it('should quote a dotted name per segment', () => {
+    assert.strictEqual(escapeId('a.b'), '`a`.`b`');
+  });
 });
 
 describe('Identifiers: a whole name stays one identifier when qualification is forbidden', () => {
@@ -98,6 +106,20 @@ describe('Identifiers: placeholders and object keys follow the same quoting', ()
     assert.strictEqual(
       format('UPDATE t SET ?', [{ "da`ta->'$.a'": 1 }]),
       "UPDATE t SET `da``ta->'$.a'` = 1"
+    );
+  });
+
+  it('should double the backtick of an expanded object key inside SET', () => {
+    assert.strictEqual(
+      format('UPDATE t SET ?', [{ 'a`b': 1 }], false),
+      'UPDATE t SET `a``b` = 1'
+    );
+  });
+
+  it('should quote a ?? identifier taken from input', () => {
+    assert.strictEqual(
+      format('SELECT ?? FROM t', ['a`b'], false),
+      'SELECT `a``b` FROM t'
     );
   });
 });
