@@ -5,9 +5,9 @@ import {
   escapeNonDateObject,
   escapeValue,
   rejectNoColumnToSet,
-  rejectNonFiniteNumber,
   sqlStringsWritten,
   writeNonEmptyAssignments,
+  writeNumber,
 } from '../escaping/value.js';
 import { rejectCommentDelimiter } from '../executable-comments/conflicts.js';
 import {
@@ -93,12 +93,9 @@ export const format = (
     let escapedValue: string;
 
     if (placeholderLength === 2) escapedValue = escapeId(currentValue);
-    else if (typeof currentValue === 'number') {
-      if (!Number.isFinite(currentValue)) rejectNonFiniteNumber(currentValue);
-
-      escapedValue = `${currentValue}`;
-    } else if (typeof currentValue === 'bigint')
-      escapedValue = `${currentValue}`;
+    else if (typeof currentValue === 'number')
+      escapedValue = writeNumber(currentValue);
+    else if (typeof currentValue === 'bigint') escapedValue = `${currentValue}`;
     else if (
       typeof currentValue !== 'object' ||
       currentValue === null ||

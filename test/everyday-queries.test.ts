@@ -696,7 +696,7 @@ describe('Everyday queries: edge numbers and the empty string are written as the
         write: (number) => objectToValues({ a: number }),
       },
     ];
-  const unchanged = [
+  const quotedNaN = [
     {
       name: 'NaN in a Number object as a string',
       // @ts-expect-error: testing a Number object at runtime
@@ -719,21 +719,6 @@ describe('Everyday queries: edge numbers and the empty string are written as the
       write: () => format('UPDATE t SET ?', [new Map([[Number.NaN, 1]])]),
       expected: 'UPDATE t SET `NaN` = 1',
     },
-    {
-      name: 'a BigInt given to escape as its digits',
-      write: () => escape(BigInt('-9007199254740993')),
-      expected: '-9007199254740993',
-    },
-    {
-      name: 'a BigInt in an array as its digits',
-      write: () => arrayToList([BigInt(1), BigInt('9007199254740993')]),
-      expected: '1, 9007199254740993',
-    },
-    {
-      name: 'a BigInt expanded in SET as its digits',
-      write: () => format('UPDATE t SET ?', [{ a: BigInt(10) }]),
-      expected: 'UPDATE t SET `a` = 10',
-    },
   ];
 
   for (const { name, write } of valuePositions)
@@ -742,9 +727,11 @@ describe('Everyday queries: edge numbers and the empty string are written as the
         assert.throws(() => write(number), nonFiniteNumber(written));
       });
 
-  for (const { name, write, expected } of unchanged)
+  for (const { name, write, expected } of quotedNaN)
     it(`should write ${name}`, () => {
-      assert.strictEqual(write(), expected);
+      const actual = write();
+
+      assert.strictEqual(actual, expected);
     });
 
   it('should write an empty string as two quotes', () => {
@@ -807,10 +794,34 @@ describe('Everyday queries: a BigInt is written as its digits', () => {
       expected: 'SELECT * FROM counters WHERE count = 0',
     },
   ];
+  const valuePositions = [
+    {
+      name: 'a BigInt given to escape',
+      write: () => escape(BigInt('-9007199254740993')),
+      expected: '-9007199254740993',
+    },
+    {
+      name: 'a BigInt in an array',
+      write: () => arrayToList([BigInt(1), BigInt('9007199254740993')]),
+      expected: '1, 9007199254740993',
+    },
+    {
+      name: 'a BigInt expanded in SET',
+      write: () => format('UPDATE t SET ?', [{ a: BigInt(10) }]),
+      expected: 'UPDATE t SET `a` = 10',
+    },
+  ];
 
   for (const { name, sql, values, expected } of queries)
     it(`should format ${name} as its digits`, () => {
       const actual = format(sql, values, false);
+
+      assert.strictEqual(actual, expected);
+    });
+
+  for (const { name, write, expected } of valuePositions)
+    it(`should write ${name} as its digits`, () => {
+      const actual = write();
 
       assert.strictEqual(actual, expected);
     });
