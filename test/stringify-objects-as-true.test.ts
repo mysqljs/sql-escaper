@@ -4,7 +4,7 @@ import { format as _format } from '../src/index.ts';
 
 const format = (sql: string, values?: SqlValue) => _format(sql, values, true);
 
-describe('SELECT with object parameter', () => {
+describe('stringifyObjects as true: an object bound where a value is expected stays one quoted string', () => {
   it('should not generate a SQL fragment for object { email: 1 }', () => {
     const query = format('SELECT * FROM users WHERE email = ?', [{ email: 1 }]);
 
@@ -13,9 +13,7 @@ describe('SELECT with object parameter', () => {
       "SELECT * FROM users WHERE email = '[object Object]'"
     );
   });
-});
 
-describe('SELECT with multiple parameters', () => {
   it('should not alter the query structure for object { email: 1 }', () => {
     const query = format(
       'SELECT * FROM users WHERE email = ? AND password = ?',
@@ -27,9 +25,7 @@ describe('SELECT with multiple parameters', () => {
       "SELECT * FROM users WHERE email = '[object Object]' AND password = 'user1_pass'"
     );
   });
-});
 
-describe('DELETE with object parameter', () => {
   it('should not generate a SQL fragment for object { id: true }', () => {
     const query = format('DELETE FROM users WHERE id = ?', [{ id: true }]);
 
@@ -37,7 +33,7 @@ describe('DELETE with object parameter', () => {
   });
 });
 
-describe('SET with object parameter', () => {
+describe('stringifyObjects as true: an object in an assignment list stays one quoted string instead of expanding', () => {
   const queries = [
     {
       name: 'an object in an UPDATE SET clause',
@@ -80,7 +76,7 @@ describe('SET with object parameter', () => {
     });
 });
 
-describe('Object placeholder after SET but outside SET clause', () => {
+describe('stringifyObjects as true: an object after the assignment list ends stays one quoted string', () => {
   const queries = [
     {
       name: 'both SET and WHERE clauses',
@@ -130,7 +126,7 @@ describe('Object placeholder after SET but outside SET clause', () => {
     });
 });
 
-describe('SET as a column name', () => {
+describe('stringifyObjects as true: an object compared with a column named SET stays one quoted string', () => {
   const queries = [
     {
       name: 'an object after a string compared with SET',
