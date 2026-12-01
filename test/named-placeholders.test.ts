@@ -519,6 +519,20 @@ describe('Named placeholders: a quote that the two modes read differently', () =
     });
   });
 
+  it('should convert the name before thousands of MariaDB comments that hold the string and end right before *', () => {
+    const comments = "/*M! 'C:\\' */* 1 ".repeat(20000);
+    const actual = toPositional(
+      `SELECT :id ${comments}`,
+      values,
+      noBackslashEscapes
+    );
+
+    assert.deepStrictEqual(actual, {
+      sql: `SELECT ? ${comments}`,
+      values: [7],
+    });
+  });
+
   it('should drop a colon that ends the query after the string', () => {
     const actual = toPositional(
       "SELECT :id, 'C:\\' AS path, @total := total:",

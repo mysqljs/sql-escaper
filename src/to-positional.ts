@@ -1,9 +1,16 @@
-import type { PositionalQuery, SqlMode, SqlValue } from './types.js';
+import type {
+  CommentQuoteChecks,
+  PositionalQuery,
+  SqlMode,
+  SqlValue,
+} from './types.js';
 import { maskForPositional } from './executable-comments/placeholder-exposure.js';
 import { scanFlag, toModeFlags } from './mode-flags.js';
 import {
+  createCommentQuoteChecks,
   endsWithBareColon,
   findNextConvertible,
+  findNextConvertiblePastComments,
   mayHoldPlaceholder,
   readNameEnd,
 } from './placeholders/named.js';
@@ -44,7 +51,17 @@ export const toPositional = (
     scanFlag.reportAmbiguousCommentEnd;
   const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
   const openersBefore = executableOpenersScanned;
+  let commentQuoteChecks: CommentQuoteChecks | undefined;
   let placeholderPosition = findNextConvertible(sql, 0, modeFlags);
+
+  if (placeholderPosition < -1) {
+    commentQuoteChecks = createCommentQuoteChecks(sql, modeFlags);
+    placeholderPosition = findNextConvertiblePastComments(
+      commentQuoteChecks,
+      placeholderPosition
+    );
+  }
+
   let readsOverlaps = executableOpenersScanned === openersBefore;
   let maskedSql = readsOverlaps ? sql : maskForPositional(sql, inModeFlags);
   let swallowedPosition =
@@ -83,6 +100,16 @@ export const toPositional = (
 
     if (position === placeholderPosition)
       placeholderPosition = findNextConvertible(sql, placeholderEnd, modeFlags);
+
+    if (placeholderPosition < -1) {
+      if (commentQuoteChecks === undefined)
+        commentQuoteChecks = createCommentQuoteChecks(sql, modeFlags);
+
+      placeholderPosition = findNextConvertiblePastComments(
+        commentQuoteChecks,
+        placeholderPosition
+      );
+    }
 
     if (position === swallowedPosition)
       swallowedPosition = findNextSwallowed(
