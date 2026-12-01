@@ -83,8 +83,8 @@ export type CommentReader = {
   exposedPlaceholder: number;
 };
 
-/** What the checks for the ambiguous quotes in the MariaDB comments of one query read as SQL, one array per reading they follow: from each position marked 1, that reading reaches the end of the query without a placeholder. */
-export type CommentQuoteChecks = {
+/** What the checks for the ambiguous quotes of one query read as SQL, one array per reading they follow: from each position marked 1, that reading reaches the end of the query without a placeholder. */
+export type AmbiguousQuoteChecks = {
   readonly sql: string;
   readonly modeFlags: number;
   readonly readWithCommentsAsSql: Uint8Array;

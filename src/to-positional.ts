@@ -1,5 +1,5 @@
 import type {
-  CommentQuoteChecks,
+  AmbiguousQuoteChecks,
   PositionalQuery,
   SqlMode,
   SqlValue,
@@ -7,10 +7,10 @@ import type {
 import { maskForPositional } from './executable-comments/placeholder-exposure.js';
 import { scanFlag, toModeFlags } from './mode-flags.js';
 import {
-  createCommentQuoteChecks,
+  createAmbiguousQuoteChecks,
   endsWithBareColon,
-  findNextConvertible,
-  findNextConvertiblePastComments,
+  findNextConvertiblePastAmbiguousQuotes,
+  findNextNamedOrPositional,
   mayHoldPlaceholder,
   readNameEnd,
 } from './placeholders/named.js';
@@ -51,13 +51,14 @@ export const toPositional = (
     scanFlag.reportAmbiguousCommentEnd;
   const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
   const openersBefore = executableOpenersScanned;
-  let commentQuoteChecks: CommentQuoteChecks | undefined;
-  let placeholderPosition = findNextConvertible(sql, 0, modeFlags);
+  let ambiguousQuoteChecks: AmbiguousQuoteChecks | undefined;
+  let placeholderPosition = findNextNamedOrPositional(sql, 0, modeFlags);
 
   if (placeholderPosition < -1) {
-    commentQuoteChecks = createCommentQuoteChecks(sql, modeFlags);
-    placeholderPosition = findNextConvertiblePastComments(
-      commentQuoteChecks,
+    ambiguousQuoteChecks = createAmbiguousQuoteChecks(sql, modeFlags);
+    placeholderPosition = findNextConvertiblePastAmbiguousQuotes(
+      ambiguousQuoteChecks,
+      0,
       placeholderPosition
     );
   }
@@ -99,14 +100,19 @@ export const toPositional = (
     chunkStart = placeholderEnd;
 
     if (position === placeholderPosition)
-      placeholderPosition = findNextConvertible(sql, placeholderEnd, modeFlags);
+      placeholderPosition = findNextNamedOrPositional(
+        sql,
+        placeholderEnd,
+        modeFlags
+      );
 
     if (placeholderPosition < -1) {
-      if (commentQuoteChecks === undefined)
-        commentQuoteChecks = createCommentQuoteChecks(sql, modeFlags);
+      if (ambiguousQuoteChecks === undefined)
+        ambiguousQuoteChecks = createAmbiguousQuoteChecks(sql, modeFlags);
 
-      placeholderPosition = findNextConvertiblePastComments(
-        commentQuoteChecks,
+      placeholderPosition = findNextConvertiblePastAmbiguousQuotes(
+        ambiguousQuoteChecks,
+        placeholderEnd,
         placeholderPosition
       );
     }

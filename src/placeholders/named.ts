@@ -1,4 +1,4 @@
-import type { CommentQuoteChecks } from '../types.js';
+import type { AmbiguousQuoteChecks } from '../types.js';
 import { scanFlag, sqlModeFlag } from '../mode-flags.js';
 import {
   charCode,
@@ -29,8 +29,7 @@ const findNextQuestionMarkOrColon = (
     if (code < 128 && MAY_OPEN_QUOTE_OR_COMMENT[code]) {
       const contextEnd = skipSqlContext(sql, position, modeFlags);
 
-      if (contextEnd < -1)
-        return code === charCode.slash ? ~position : contextEnd;
+      if (contextEnd < -1) return contextEnd;
       if (contextEnd !== -1) position = contextEnd - 1;
     }
   }
@@ -91,34 +90,6 @@ const skipPastAmbiguousQuote = (sql: string, position: number): number => {
     : position + 1;
 };
 
-const rejectPlaceholderAfterAmbiguousQuote = (
-  sql: string,
-  quotePosition: number,
-  searchStart: number,
-  modeFlags: number
-): void => {
-  const withCommentsAsSql = modeFlags & ~scanFlag.reportAmbiguousCommentEnd;
-  const withBackslashEscapes = modeFlags & ~sqlModeFlag.noBackslashEscapes;
-  let next = findNextNamedOrPositional(
-    sql,
-    skipPastAmbiguousQuote(sql, quotePosition),
-    withCommentsAsSql
-  );
-
-  while (next < -1)
-    next = findNextNamedOrPositional(
-      sql,
-      skipPastAmbiguousQuote(sql, ~next),
-      withCommentsAsSql
-    );
-
-  if (
-    next !== -1 ||
-    findNextNamedOrPositional(sql, searchStart, withBackslashEscapes) !== -1
-  )
-    rejectAmbiguousQuote(quotePosition);
-};
-
 const reachesPlaceholder = (
   sql: string,
   start: number,
@@ -152,8 +123,8 @@ const reachesPlaceholder = (
   return false;
 };
 
-const rejectPlaceholderAfterQuoteInComment = (
-  checks: CommentQuoteChecks,
+const rejectPlaceholderAfterAmbiguousQuote = (
+  checks: AmbiguousQuoteChecks,
   quotePosition: number,
   searchStart: number
 ): void => {
@@ -177,9 +148,9 @@ const rejectPlaceholderAfterQuoteInComment = (
     rejectAmbiguousQuote(quotePosition);
 };
 
-// A MariaDB comment that only the declared mode ends right before *: its names stay as written, and its ambiguous quote rejects what it rejected when the comment was read as SQL
+// A MariaDB comment that only the declared mode ends right before *: its names stay as written, and its ambiguous quote rejects as it would were the comment read as SQL
 const skipCommentWithAmbiguousQuote = (
-  checks: CommentQuoteChecks,
+  checks: AmbiguousQuoteChecks,
   opener: number
 ): number => {
   const sql = checks.sql;
@@ -192,7 +163,7 @@ const skipCommentWithAmbiguousQuote = (
     placeholder = findNextNamedOrPositional(sql, searchStart, modeFlags);
   }
 
-  rejectPlaceholderAfterQuoteInComment(checks, ~placeholder, searchStart);
+  rejectPlaceholderAfterAmbiguousQuote(checks, ~placeholder, searchStart);
 
   return skipSqlContext(
     sql,
@@ -218,53 +189,33 @@ export const endsWithBareColon = (
   return marker === last;
 };
 
-const endAtAmbiguousQuote = (
-  sql: string,
-  stop: number,
-  start: number,
-  modeFlags: number
-): number => {
-  if (sql.charCodeAt(~stop) === charCode.slash) return stop;
-
-  rejectPlaceholderAfterAmbiguousQuote(sql, ~stop, start, modeFlags);
-
-  return -1;
-};
-
-export const findNextConvertible = (
-  sql: string,
-  start: number,
-  modeFlags: number
-): number => {
-  const position = findNextNamedOrPositional(sql, start, modeFlags);
-
-  if (position >= -1) return position;
-
-  return endAtAmbiguousQuote(sql, position, start, modeFlags);
-};
-
-export const createCommentQuoteChecks = (
+export const createAmbiguousQuoteChecks = (
   sql: string,
   modeFlags: number
-): CommentQuoteChecks => ({
+): AmbiguousQuoteChecks => ({
   sql,
   modeFlags,
   readWithCommentsAsSql: new Uint8Array(sql.length),
   readWithBackslashEscapes: new Uint8Array(sql.length),
 });
 
-export const findNextConvertiblePastComments = (
-  checks: CommentQuoteChecks,
+export const findNextConvertiblePastAmbiguousQuotes = (
+  checks: AmbiguousQuoteChecks,
+  start: number,
   stop: number
 ): number => {
+  const sql = checks.sql;
+  let searchStart = start;
   let position = stop;
 
-  while (position < -1)
-    position = findNextConvertible(
-      checks.sql,
-      skipCommentWithAmbiguousQuote(checks, ~position),
-      checks.modeFlags
-    );
+  while (position < -1 && sql.charCodeAt(~position) === charCode.slash) {
+    searchStart = skipCommentWithAmbiguousQuote(checks, ~position);
+    position = findNextNamedOrPositional(sql, searchStart, checks.modeFlags);
+  }
 
-  return position;
+  if (position >= -1) return position;
+
+  rejectPlaceholderAfterAmbiguousQuote(checks, ~position, searchStart);
+
+  return -1;
 };

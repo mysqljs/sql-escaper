@@ -154,7 +154,7 @@ const plainMariaDbCommentEnd = (
   const isVersioned =
     skipDigits(sql, contentStart) - contentStart >= COMMENT_VERSION_DIGITS;
   const length = sql.length;
-  let ambiguousQuote = -1;
+  let holdsAmbiguousQuote = false;
 
   for (let position = contentStart; position < length; position++) {
     const code = sql.charCodeAt(position);
@@ -163,7 +163,7 @@ const plainMariaDbCommentEnd = (
     if (closesBlockComment(code, nextCode)) {
       if (sql.charCodeAt(position + 2) !== charCode.asterisk) return -1;
 
-      return ambiguousQuote === -1 ? position + 2 : ~ambiguousQuote;
+      return holdsAmbiguousQuote ? ~opener : position + 2;
     }
 
     if (code >= 128 || !MAY_OPEN_QUOTE_OR_COMMENT[code]) continue;
@@ -177,8 +177,8 @@ const plainMariaDbCommentEnd = (
 
     if (contextEnd < -1) {
       if ((modeFlags & scanFlag.reportAmbiguousCommentEnd) === 0) return -1;
-      if (ambiguousQuote === -1) ambiguousQuote = ~contextEnd;
 
+      holdsAmbiguousQuote = true;
       contextEnd = skipSqlContext(
         sql,
         position,
