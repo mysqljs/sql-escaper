@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.10.2](https://github.com/mysqljs/sql-escaper/compare/v1.10.1...v1.10.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* convert named placeholders as the declared mode reads a string ending in a backslash ([#115](https://github.com/mysqljs/sql-escaper/issues/115)) ([721dff9](https://github.com/mysqljs/sql-escaper/commit/721dff9823b08df63e5dbd61d675bb5ca9b0b79b))
+* keep a string ending in a backslash from hiding placeholders that `*/*` exposes ([#111](https://github.com/mysqljs/sql-escaper/issues/111)) ([56b2191](https://github.com/mysqljs/sql-escaper/commit/56b21914b73370c92a274d05a6ab4a9d4be2b41e))
+* read a form feed or vertical tab in a `SET` clause as whitespace ([#109](https://github.com/mysqljs/sql-escaper/issues/109)) ([aa1b7c9](https://github.com/mysqljs/sql-escaper/commit/aa1b7c92bbc95da6e230a544f3a422e03ec87bfb))
+
 ## [1.10.1](https://github.com/mysqljs/sql-escaper/compare/v1.10.0...v1.10.1) (2026-11-30)
 
 
