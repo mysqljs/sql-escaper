@@ -236,17 +236,6 @@ describe('Everyday queries: nested arrays become the grouped rows of a bulk INSE
       expected:
         "INSERT INTO events VALUES (1, 'Event A', '2024-01-15 10:30:00.000'), (2, 'Event B', '2024-01-15 10:30:00.000')",
     },
-    {
-      name: 'two rows',
-      sql: 'INSERT INTO t VALUES ?',
-      values: [
-        [
-          [1, 'a'],
-          [2, 'b'],
-        ],
-      ],
-      expected: "INSERT INTO t VALUES (1, 'a'), (2, 'b')",
-    },
   ];
 
   for (const { name, sql, values, expected } of queries)
