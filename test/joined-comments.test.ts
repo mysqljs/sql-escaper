@@ -184,6 +184,19 @@ describe('Joined comments: a value that forms /* or -- with the characters aroun
       values: [raw('2*/')],
       position: 7,
     },
+    {
+      name: 'raw text that ends with /*/, which opens a comment but never closes it, before *',
+      sql: 'SELECT ?*3',
+      values: [raw('/*/')],
+      position: 7,
+    },
+    {
+      name: 'raw text whose */ closes its own comment only if a backslash does not escape the quote before it, before *',
+      sql: 'SELECT ?*3',
+      values: [raw("'C:\\' /* path '*/")],
+      sqlMode: { noBackslashEscapes: true },
+      position: 7,
+    },
   ];
 
   for (const {
