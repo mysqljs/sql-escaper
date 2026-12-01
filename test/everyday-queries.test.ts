@@ -1,8 +1,18 @@
 import type { SqlValue } from '../src/index.ts';
+import type { NonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { Buffer } from 'node:buffer';
 import { assert, describe, it } from 'poku';
-import { escape, escapeId, format, raw } from '../src/index.ts';
+import {
+  arrayToList,
+  escape,
+  escapeId,
+  expand,
+  format,
+  objectToValues,
+  raw,
+} from '../src/index.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
+import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 
 describe('Everyday queries: each value takes its placeholder in order, escaped by its type', () => {
   const queries = [
@@ -629,7 +639,101 @@ describe('Everyday queries: a Date is written in the time zone given to format',
     });
 });
 
-describe('Everyday queries: edge numbers and the empty string are written as their SQL literal', () => {
+describe('Everyday queries: edge numbers and the empty string are written as their SQL literal, and a number without one throws', () => {
+  // biome-ignore lint/style/useConsistentBuiltinInstantiation: testing a Number object at runtime
+  const numberObject = new Number(Number.NaN);
+  const nonFiniteNumbers: { number: number; written: NonFiniteNumber }[] = [
+    { number: Number.NaN, written: 'NaN' },
+    { number: Number.POSITIVE_INFINITY, written: 'Infinity' },
+    { number: Number.NEGATIVE_INFINITY, written: '-Infinity' },
+  ];
+  const valuePositions: { name: string; write: (number: number) => string }[] =
+    [
+      { name: 'escape', write: (number) => escape(number) },
+      {
+        name: 'a placeholder of format',
+        write: (number) => format('SELECT * FROM t LIMIT ?', [number]),
+      },
+      {
+        name: 'the single value given to format',
+        write: (number) => format('SELECT ?', number),
+      },
+      {
+        name: 'an array',
+        write: (number) =>
+          format('SELECT * FROM t WHERE id IN (?)', [[1, number]]),
+      },
+      {
+        name: 'a nested array',
+        write: (number) =>
+          format('INSERT INTO t (id, a) VALUES ?', [[[1, number]]]),
+      },
+      {
+        name: 'a Set',
+        write: (number) =>
+          format('SELECT * FROM t WHERE id IN (?)', [new Set([1, number])]),
+      },
+      {
+        name: 'an object expanded in SET',
+        write: (number) => format('UPDATE t SET ?', [{ id: 1, a: number }]),
+      },
+      {
+        name: 'a Map expanded in SET',
+        write: (number) => format('UPDATE t SET ?', [new Map([['a', number]])]),
+      },
+      {
+        name: 'an expand mark',
+        write: (number) =>
+          format('SELECT * FROM t WHERE ?', [expand({ a: number })]),
+      },
+      {
+        name: 'an object given to escape',
+        write: (number) => escape({ a: number }),
+      },
+      { name: 'arrayToList', write: (number) => arrayToList([1, number]) },
+      {
+        name: 'objectToValues',
+        write: (number) => objectToValues({ a: number }),
+      },
+    ];
+  const quotedNaN = [
+    {
+      name: 'NaN in a Number object as a string',
+      // @ts-expect-error: testing a Number object at runtime
+      write: () => format('SELECT ?', [numberObject]),
+      expected: "SELECT 'NaN'",
+    },
+    {
+      name: 'NaN as an identifier of format',
+      write: () => format('SELECT ??', [Number.NaN]),
+      expected: 'SELECT `NaN`',
+    },
+    {
+      name: 'NaN given to escapeId as an identifier',
+      write: () => escapeId(Number.NaN),
+      expected: '`NaN`',
+    },
+    {
+      name: 'NaN as a Map key as a column',
+      // @ts-expect-error: testing a number key of a Map at runtime
+      write: () => format('UPDATE t SET ?', [new Map([[Number.NaN, 1]])]),
+      expected: 'UPDATE t SET `NaN` = 1',
+    },
+  ];
+
+  for (const { name, write } of valuePositions)
+    for (const { number, written } of nonFiniteNumbers)
+      it(`should throw for ${written} in ${name}`, () => {
+        assert.throws(() => write(number), nonFiniteNumber(written));
+      });
+
+  for (const { name, write, expected } of quotedNaN)
+    it(`should write ${name}`, () => {
+      const actual = write();
+
+      assert.strictEqual(actual, expected);
+    });
+
   it('should write an empty string as two quotes', () => {
     const escaped = escape('');
     const sql = format('SELECT * FROM t WHERE name = ?', ['']);
@@ -644,10 +748,6 @@ describe('Everyday queries: edge numbers and the empty string are written as the
 
     assert.strictEqual(escaped, '0');
     assert.strictEqual(sql, 'SELECT * FROM t WHERE count = 0');
-  });
-
-  it('should write negative infinity as -Infinity', () => {
-    assert.strictEqual(escape(Number.NEGATIVE_INFINITY), '-Infinity');
   });
 
   it('should write the largest safe integer in full', () => {
@@ -694,10 +794,34 @@ describe('Everyday queries: a BigInt is written as its digits', () => {
       expected: 'SELECT * FROM counters WHERE count = 0',
     },
   ];
+  const valuePositions = [
+    {
+      name: 'a BigInt given to escape',
+      write: () => escape(BigInt('-9007199254740993')),
+      expected: '-9007199254740993',
+    },
+    {
+      name: 'a BigInt in an array',
+      write: () => arrayToList([BigInt(1), BigInt('9007199254740993')]),
+      expected: '1, 9007199254740993',
+    },
+    {
+      name: 'a BigInt expanded in SET',
+      write: () => format('UPDATE t SET ?', [{ a: BigInt(10) }]),
+      expected: 'UPDATE t SET `a` = 10',
+    },
+  ];
 
   for (const { name, sql, values, expected } of queries)
     it(`should format ${name} as its digits`, () => {
       const actual = format(sql, values, false);
+
+      assert.strictEqual(actual, expected);
+    });
+
+  for (const { name, write, expected } of valuePositions)
+    it(`should write ${name} as its digits`, () => {
+      const actual = write();
 
       assert.strictEqual(actual, expected);
     });
