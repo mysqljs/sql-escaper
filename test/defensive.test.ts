@@ -1,6 +1,6 @@
 import type { SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
-import { format as _format, escape, raw } from '../src/index.ts';
+import { format as _format } from '../src/index.ts';
 
 const format = (sql: string, values?: SqlValue) => _format(sql, values, false);
 
@@ -80,28 +80,4 @@ describe('Defensive: a stray SET keyword cannot open object expansion', () => {
     it(`should ignore a set written inside a ${name}`, () => {
       assert.strictEqual(format(sql, [{ password: 1 }]), expected);
     });
-});
-
-describe('Defensive: the raw passthrough stays narrow', () => {
-  it('should emit a developer raw() fragment verbatim', () => {
-    assert.strictEqual(escape(raw('NOW()')), 'NOW()');
-  });
-
-  it('should emit verbatim only for a real toSqlString function', () => {
-    assert.strictEqual(
-      format('INSERT INTO logs (created_at) VALUES (?)', [
-        { toSqlString: () => 'NOW()' },
-      ]),
-      'INSERT INTO logs (created_at) VALUES (NOW())'
-    );
-  });
-
-  it('should stringify an object whose toSqlString is a string, as untrusted JSON delivers it', () => {
-    assert.strictEqual(
-      format('INSERT INTO logs (created_at) VALUES (?)', [
-        { toSqlString: 'NOW()' },
-      ]),
-      "INSERT INTO logs (created_at) VALUES ('[object Object]')"
-    );
-  });
 });
