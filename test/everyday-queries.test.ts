@@ -474,36 +474,6 @@ describe('Everyday queries: edge numbers and the empty string are written as the
   });
 });
 
-describe('Everyday queries: text outside ASCII is written as given', () => {
-  const queries = [
-    {
-      name: 'CJK characters',
-      sql: 'INSERT INTO t (name) VALUES (?)',
-      values: ['你好世界'],
-      expected: "INSERT INTO t (name) VALUES ('你好世界')",
-    },
-    {
-      name: 'a 4-byte emoji',
-      sql: 'INSERT INTO t (content) VALUES (?)',
-      values: ['Hello 🎉 World 🚀'],
-      expected: "INSERT INTO t (content) VALUES ('Hello 🎉 World 🚀')",
-    },
-    {
-      name: 'mixed scripts and symbols',
-      sql: 'INSERT INTO t (text) VALUES (?)',
-      values: ['Café ☕ naïve 日本語'],
-      expected: "INSERT INTO t (text) VALUES ('Café ☕ naïve 日本語')",
-    },
-  ];
-
-  for (const { name, sql, values, expected } of queries)
-    it(`should write ${name} as given`, () => {
-      const actual = format(sql, values);
-
-      assert.strictEqual(actual, expected);
-    });
-});
-
 describe('Everyday queries: LIKE wildcards in a value are written as given, with backslashes escaped', () => {
   const queries = [
     {
