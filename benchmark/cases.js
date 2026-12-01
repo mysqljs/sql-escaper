@@ -59,3 +59,16 @@ export const cases = [
     values: ['en', mixedObject(100), 1],
   },
 ];
+
+export const toPositionalCases = [
+  {
+    label: 'toPositional with 100 numeric names',
+    sql: `INSERT INTO t VALUES (${Array.from({ length: 100 }, (_, i) => `:${i}`).join(',')})`,
+    values: Array.from({ length: 100 }, (_, i) => mixed(i)),
+  },
+  {
+    label: 'toPositional with 100 word names',
+    sql: `INSERT INTO t VALUES (${Array.from({ length: 100 }, (_, i) => `:field${i}`).join(',')})`,
+    values: mixedObject(100),
+  },
+];
