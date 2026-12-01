@@ -10,6 +10,7 @@ import {
   objectToValues,
   raw,
   temporalToString,
+  toPositional,
 } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 
@@ -579,5 +580,27 @@ describe('No backslash escapes: the option is a boolean of its own', () => {
     });
 
     assert.strictEqual(actual, "'it\\'s C:\\\\'");
+  });
+
+  it('should reject a mode that is not a boolean in toPositional, given a query with a placeholder', () => {
+    const values = { id: 7 };
+
+    assert.throws(
+      // @ts-expect-error: testing a mode that is not a boolean
+      () => toPositional('SELECT :id', values, { noBackslashEscapes: 'yes' }),
+      {
+        name: 'TypeError',
+        message:
+          'sqlMode.noBackslashEscapes must be a boolean, received string',
+      }
+    );
+  });
+
+  it('should ignore a mode that is not a boolean in toPositional, given a query with no question mark or colon', () => {
+    const invalidMode = { noBackslashEscapes: 'yes' };
+    // @ts-expect-error: testing a mode that is not a boolean
+    const actual = toPositional('SELECT 1', undefined, invalidMode);
+
+    assert.deepStrictEqual(actual, { sql: 'SELECT 1', values: [] });
   });
 });

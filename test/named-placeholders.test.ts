@@ -514,25 +514,3 @@ describe('Named placeholders: a quote that the two modes read differently', () =
     });
   });
 });
-
-describe('Named placeholders: the noBackslashEscapes option is a boolean of its own', () => {
-  it('should reject a mode that is not a boolean in a query with a placeholder', () => {
-    assert.throws(
-      // @ts-expect-error: testing a mode that is not a boolean
-      () => toPositional('SELECT :id', values, { noBackslashEscapes: 'yes' }),
-      {
-        name: 'TypeError',
-        message:
-          'sqlMode.noBackslashEscapes must be a boolean, received string',
-      }
-    );
-  });
-
-  it('should ignore a mode that is not a boolean given a query with no question mark or colon', () => {
-    const invalidMode = { noBackslashEscapes: 'yes' };
-    // @ts-expect-error: testing a mode that is not a boolean
-    const actual = toPositional('SELECT 1', undefined, invalidMode);
-
-    assert.deepStrictEqual(actual, { sql: 'SELECT 1', values: [] });
-  });
-});
