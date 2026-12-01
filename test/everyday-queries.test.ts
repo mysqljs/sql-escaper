@@ -39,6 +39,136 @@ describe('Everyday queries: each value takes its placeholder in order, escaped b
 
       assert.strictEqual(actual, expected);
     });
+
+  it('should handle string parameters in a multiline query', () => {
+    const query = format(
+      `SELECT *
+       FROM users
+       WHERE email = ?
+         AND active = ?`,
+      ['admin@example.com', true],
+      false
+    );
+
+    assert.strictEqual(
+      query,
+      `SELECT *
+       FROM users
+       WHERE email = 'admin@example.com'
+         AND active = true`
+    );
+  });
+
+  it('should handle placeholders in a nested subquery', () => {
+    const query = format(
+      `SELECT * FROM users
+       WHERE id IN (SELECT user_id FROM orders WHERE total > ?)
+         AND status = ?`,
+      [100, 'active'],
+      false
+    );
+
+    assert.strictEqual(
+      query,
+      `SELECT * FROM users
+       WHERE id IN (SELECT user_id FROM orders WHERE total > 100)
+         AND status = 'active'`
+    );
+  });
+});
+
+describe('Everyday queries: the placeholders inside expressions and session assignments take their values in order', () => {
+  const queries = [
+    {
+      name: 'a CASE that maps status labels',
+      sql: 'SELECT id, CASE status WHEN ? THEN ? WHEN ? THEN ? WHEN ? THEN ? ELSE ? END AS status_label FROM orders',
+      values: [
+        'pending',
+        'Pending',
+        'shipped',
+        'Shipped',
+        'delivered',
+        'Delivered',
+        'Unknown',
+      ],
+      expected:
+        "SELECT id, CASE status WHEN 'pending' THEN 'Pending' WHEN 'shipped' THEN 'Shipped' WHEN 'delivered' THEN 'Delivered' ELSE 'Unknown' END AS status_label FROM orders",
+    },
+    {
+      name: 'a CASE that picks pricing tiers',
+      sql: 'SELECT product_id, CASE WHEN quantity >= ? THEN price * ? WHEN quantity >= ? THEN price * ? ELSE price END AS final_price FROM cart',
+      values: [100, 0.8, 50, 0.9],
+      expected:
+        'SELECT product_id, CASE WHEN quantity >= 100 THEN price * 0.8 WHEN quantity >= 50 THEN price * 0.9 ELSE price END AS final_price FROM cart',
+    },
+    {
+      name: 'a CASE that maps role permissions',
+      sql: 'SELECT user_id, CASE role WHEN ? THEN ? WHEN ? THEN ? ELSE ? END AS can_delete FROM users WHERE id = ?',
+      values: ['admin', true, 'moderator', true, false, 42],
+      expected:
+        "SELECT user_id, CASE role WHEN 'admin' THEN true WHEN 'moderator' THEN true ELSE false END AS can_delete FROM users WHERE id = 42",
+    },
+    {
+      name: 'a COALESCE fallback chain',
+      sql: 'SELECT COALESCE(display_name, username, ?) AS name FROM users WHERE id = ?',
+      values: ['Anonymous User', 123],
+      expected:
+        "SELECT COALESCE(display_name, username, 'Anonymous User') AS name FROM users WHERE id = 123",
+    },
+    {
+      name: 'a query that falls back with IFNULL',
+      sql: 'SELECT id, name, IFNULL(promo_price, regular_price) AS price FROM products WHERE category = ?',
+      values: ['electronics'],
+      expected:
+        "SELECT id, name, IFNULL(promo_price, regular_price) AS price FROM products WHERE category = 'electronics'",
+    },
+    {
+      name: 'a COALESCE fallback to a default address',
+      sql: 'SELECT COALESCE(shipping_address, billing_address, ?) AS address FROM orders WHERE id = ?',
+      values: ['No address provided', 456],
+      expected:
+        "SELECT COALESCE(shipping_address, billing_address, 'No address provided') AS address FROM orders WHERE id = 456",
+    },
+    {
+      name: 'an IF that picks an availability label',
+      sql: 'SELECT name, IF(stock > ?, ?, ?) AS availability FROM products',
+      values: [0, 'In Stock', 'Out of Stock'],
+      expected:
+        "SELECT name, IF(stock > 0, 'In Stock', 'Out of Stock') AS availability FROM products",
+    },
+    {
+      name: 'an IF that compares with a raw NOW()',
+      sql: 'SELECT email, IF(expires_at > ?, ?, ?) AS status FROM subscriptions',
+      values: [raw('NOW()'), 'active', 'expired'],
+      expected:
+        "SELECT email, IF(expires_at > NOW(), 'active', 'expired') AS status FROM subscriptions",
+    },
+    {
+      name: 'session variables set for audit triggers',
+      sql: 'SET @current_user_id = ?, @current_user_ip = ?',
+      values: [42, '192.168.1.100'],
+      expected: "SET @current_user_id = 42, @current_user_ip = '192.168.1.100'",
+    },
+    {
+      name: 'a session time zone',
+      sql: 'SET time_zone = ?',
+      values: ['-03:00'],
+      expected: "SET time_zone = '-03:00'",
+    },
+    {
+      name: 'an INSERT of an order total',
+      sql: 'INSERT INTO orders (customer_id, total) VALUES (?, ?)',
+      values: [100, 250.5],
+      expected: 'INSERT INTO orders (customer_id, total) VALUES (100, 250.5)',
+    },
+  ];
+
+  for (const { name, sql, values, expected } of queries)
+    it(`should bind the values of ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
 });
 
 describe('Everyday queries: a dynamic table and an object expand in one UPDATE', () => {
@@ -345,6 +475,42 @@ describe('Everyday queries: a Buffer is written as a hex literal', () => {
   });
 });
 
+describe('Everyday queries: a Uint8Array is written as a hex literal', () => {
+  const queries = [
+    {
+      name: 'a Uint8Array in a SELECT, as a hex literal',
+      sql: 'SELECT * FROM files WHERE data = ?',
+      values: [new Uint8Array([0x48, 0x65, 0x6c, 0x6c, 0x6f])],
+      expected: "SELECT * FROM files WHERE data = X'48656c6c6f'",
+    },
+    {
+      name: 'a Uint8Array in an INSERT, as a hex literal',
+      sql: 'INSERT INTO files (name, data) VALUES (?, ?)',
+      values: ['test', new Uint8Array([0xde, 0xad, 0xbe, 0xef])],
+      expected: "INSERT INTO files (name, data) VALUES ('test', X'deadbeef')",
+    },
+    {
+      name: 'an empty Uint8Array, as an empty hex literal',
+      sql: 'SELECT * FROM files WHERE data = ?',
+      values: [new Uint8Array([])],
+      expected: "SELECT * FROM files WHERE data = X''",
+    },
+    {
+      name: 'a Uint8Array after SET, as a hex literal rather than key = value pairs',
+      sql: 'UPDATE files SET ?',
+      values: [new Uint8Array([0x01, 0x02])],
+      expected: "UPDATE files SET X'0102'",
+    },
+  ];
+
+  for (const { name, sql, values, expected } of queries)
+    it(`should write ${name}`, () => {
+      const actual = format(sql, values, false);
+
+      assert.strictEqual(actual, expected);
+    });
+});
+
 describe('Everyday queries: a single value given instead of an array takes the first placeholder', () => {
   const queries = [
     {
@@ -372,6 +538,26 @@ describe('Everyday queries: a single value given instead of an array takes the f
       const actual = format(sql, values);
 
       assert.strictEqual(actual, expected);
+    });
+});
+
+describe('Everyday queries: an empty array of values leaves the query as written', () => {
+  const queries = [
+    {
+      name: 'a query without placeholders',
+      sql: 'SELECT * FROM users',
+    },
+    {
+      name: 'a query with placeholders',
+      sql: 'SELECT ?? FROM users WHERE id = ?',
+    },
+  ];
+
+  for (const { name, sql } of queries)
+    it(`should return ${name} as written`, () => {
+      const actual = format(sql, [], false);
+
+      assert.strictEqual(actual, sql);
     });
 });
 
@@ -407,6 +593,23 @@ describe('Everyday queries: identifier and value placeholders in one query take 
 
       assert.strictEqual(actual, expected);
     });
+
+  it('should escape identifier in a multiline query', () => {
+    const query = format(
+      `SELECT ??
+       FROM users
+       WHERE ?? = ?`,
+      ['name', 'email', 'test@example.com'],
+      false
+    );
+
+    assert.strictEqual(
+      query,
+      `SELECT \`name\`
+       FROM users
+       WHERE \`email\` = 'test@example.com'`
+    );
+  });
 });
 
 describe('Everyday queries: a Date is written in the time zone given to format', () => {
@@ -472,6 +675,43 @@ describe('Everyday queries: edge numbers and the empty string are written as the
     assert.strictEqual(escape(1e10), '10000000000');
     assert.strictEqual(escape(1.5e-5), '0.000015');
   });
+});
+
+describe('Everyday queries: a BigInt is written as its digits', () => {
+  const queries = [
+    {
+      name: 'a BigInt at the largest safe integer',
+      sql: 'SELECT * FROM users WHERE id = ?',
+      values: [BigInt('9007199254740991')],
+      expected: 'SELECT * FROM users WHERE id = 9007199254740991',
+    },
+    {
+      name: 'a BigInt beyond the safe integers in an INSERT',
+      sql: 'INSERT INTO stats (value) VALUES (?)',
+      values: [BigInt('123456789012345678901234567890')],
+      expected:
+        'INSERT INTO stats (value) VALUES (123456789012345678901234567890)',
+    },
+    {
+      name: 'a negative BigInt',
+      sql: 'SELECT * FROM accounts WHERE balance = ?',
+      values: [BigInt('-9007199254740991')],
+      expected: 'SELECT * FROM accounts WHERE balance = -9007199254740991',
+    },
+    {
+      name: 'a BigInt zero',
+      sql: 'SELECT * FROM counters WHERE count = ?',
+      values: [BigInt(0)],
+      expected: 'SELECT * FROM counters WHERE count = 0',
+    },
+  ];
+
+  for (const { name, sql, values, expected } of queries)
+    it(`should format ${name} as its digits`, () => {
+      const actual = format(sql, values, false);
+
+      assert.strictEqual(actual, expected);
+    });
 });
 
 describe('Everyday queries: LIKE wildcards in a value are written as given, with backslashes escaped', () => {

@@ -5,24 +5,6 @@ import { format as _format } from '../src/index.ts';
 const format = (sql: string, values?: SqlValue) => _format(sql, values, false);
 
 describe('Multiline SELECT', () => {
-  it('should handle string parameters in a multiline query', () => {
-    const query = format(
-      `SELECT *
-       FROM users
-       WHERE email = ?
-         AND active = ?`,
-      ['admin@example.com', true]
-    );
-
-    assert.strictEqual(
-      query,
-      `SELECT *
-       FROM users
-       WHERE email = 'admin@example.com'
-         AND active = true`
-    );
-  });
-
   it('should not generate a SQL fragment for object { email: 1 } in multiline query', () => {
     const query = format(
       `SELECT *
@@ -142,42 +124,6 @@ describe('Queries with SET-like words', () => {
     assert.strictEqual(
       query,
       "SELECT * FROM pages WHERE CHARSET = 'utf8' AND meta = '[object Object]'"
-    );
-  });
-});
-
-describe('?? (escapeId) in multiline queries', () => {
-  it('should escape identifier in a multiline query', () => {
-    const query = format(
-      `SELECT ??
-       FROM users
-       WHERE ?? = ?`,
-      ['name', 'email', 'test@example.com']
-    );
-
-    assert.strictEqual(
-      query,
-      `SELECT \`name\`
-       FROM users
-       WHERE \`email\` = 'test@example.com'`
-    );
-  });
-});
-
-describe('Subqueries with placeholders', () => {
-  it('should handle placeholders in a nested subquery', () => {
-    const query = format(
-      `SELECT * FROM users
-       WHERE id IN (SELECT user_id FROM orders WHERE total > ?)
-         AND status = ?`,
-      [100, 'active']
-    );
-
-    assert.strictEqual(
-      query,
-      `SELECT * FROM users
-       WHERE id IN (SELECT user_id FROM orders WHERE total > 100)
-         AND status = 'active'`
     );
   });
 });

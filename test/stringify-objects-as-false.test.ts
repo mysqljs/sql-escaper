@@ -5,26 +5,6 @@ import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 
 const format = (sql: string, values?: SqlValue) => _format(sql, values, false);
 
-describe('SELECT without values', () => {
-  const queries = [
-    {
-      name: 'a query without placeholders',
-      sql: 'SELECT * FROM users',
-    },
-    {
-      name: 'a query with placeholders',
-      sql: 'SELECT ?? FROM users WHERE id = ?',
-    },
-  ];
-
-  for (const { name, sql } of queries)
-    it(`should return ${name} as written`, () => {
-      const actual = format(sql, []);
-
-      assert.strictEqual(actual, sql);
-    });
-});
-
 describe('SELECT with object parameter', () => {
   it('should generate a safe query for a legitimate string', () => {
     const query = format('SELECT * FROM users WHERE email = ?', [
@@ -288,79 +268,6 @@ describe('Object placeholder after SET but outside SET clause', () => {
 
   for (const { name, sql, values, expected } of queries)
     it(`should not expand an object in ${name}`, () => {
-      const actual = format(sql, values);
-
-      assert.strictEqual(actual, expected);
-    });
-});
-
-describe('BigInt parameter', () => {
-  const queries = [
-    {
-      name: 'a BigInt at the largest safe integer',
-      sql: 'SELECT * FROM users WHERE id = ?',
-      values: [BigInt('9007199254740991')],
-      expected: 'SELECT * FROM users WHERE id = 9007199254740991',
-    },
-    {
-      name: 'a BigInt beyond the safe integers in an INSERT',
-      sql: 'INSERT INTO stats (value) VALUES (?)',
-      values: [BigInt('123456789012345678901234567890')],
-      expected:
-        'INSERT INTO stats (value) VALUES (123456789012345678901234567890)',
-    },
-    {
-      name: 'a negative BigInt',
-      sql: 'SELECT * FROM accounts WHERE balance = ?',
-      values: [BigInt('-9007199254740991')],
-      expected: 'SELECT * FROM accounts WHERE balance = -9007199254740991',
-    },
-    {
-      name: 'a BigInt zero',
-      sql: 'SELECT * FROM counters WHERE count = ?',
-      values: [BigInt(0)],
-      expected: 'SELECT * FROM counters WHERE count = 0',
-    },
-  ];
-
-  for (const { name, sql, values, expected } of queries)
-    it(`should format ${name} as its digits`, () => {
-      const actual = format(sql, values);
-
-      assert.strictEqual(actual, expected);
-    });
-});
-
-describe('Uint8Array parameter', () => {
-  const queries = [
-    {
-      name: 'a Uint8Array in a SELECT, as a hex literal',
-      sql: 'SELECT * FROM files WHERE data = ?',
-      values: [new Uint8Array([0x48, 0x65, 0x6c, 0x6c, 0x6f])],
-      expected: "SELECT * FROM files WHERE data = X'48656c6c6f'",
-    },
-    {
-      name: 'a Uint8Array in an INSERT, as a hex literal',
-      sql: 'INSERT INTO files (name, data) VALUES (?, ?)',
-      values: ['test', new Uint8Array([0xde, 0xad, 0xbe, 0xef])],
-      expected: "INSERT INTO files (name, data) VALUES ('test', X'deadbeef')",
-    },
-    {
-      name: 'an empty Uint8Array, as an empty hex literal',
-      sql: 'SELECT * FROM files WHERE data = ?',
-      values: [new Uint8Array([])],
-      expected: "SELECT * FROM files WHERE data = X''",
-    },
-    {
-      name: 'a Uint8Array after SET, as a hex literal rather than key = value pairs',
-      sql: 'UPDATE files SET ?',
-      values: [new Uint8Array([0x01, 0x02])],
-      expected: "UPDATE files SET X'0102'",
-    },
-  ];
-
-  for (const { name, sql, values, expected } of queries)
-    it(`should write ${name}`, () => {
       const actual = format(sql, values);
 
       assert.strictEqual(actual, expected);
