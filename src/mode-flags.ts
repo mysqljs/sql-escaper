@@ -6,10 +6,11 @@ export const sqlModeFlag = {
   noBackslashEscapes: 2,
 } as const;
 
-/** Not SQL modes: what a scan does at an ambiguous quote instead of throwing. `reportAmbiguousQuote` returns the bitwise NOT of its position, and `readAmbiguousQuoteInMode`, which takes precedence, reads on as a server in the given mode does. */
+/** Not SQL modes: what a scan does at an ambiguous quote instead of throwing. `reportAmbiguousQuote` returns the bitwise NOT of its position, `reportAmbiguousCommentEnd` does too for the first one in a MariaDB comment that ends right before `*` only when that quote is read in the given mode, and `readAmbiguousQuoteInMode`, which takes precedence, reads on as a server in the given mode does. */
 export const scanFlag = {
   reportAmbiguousQuote: 4,
   readAmbiguousQuoteInMode: 8,
+  reportAmbiguousCommentEnd: 16,
 } as const;
 
 export const sqlModeByFlags: readonly (Readonly<SqlMode> | undefined)[] = [

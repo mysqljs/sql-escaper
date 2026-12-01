@@ -1,4 +1,4 @@
-import { sqlModeFlag } from '../mode-flags.js';
+import { scanFlag, sqlModeFlag } from '../mode-flags.js';
 import {
   charCode,
   isAsciiLetter,
@@ -28,7 +28,15 @@ const findNextQuestionMarkOrColon = (
     if (code < 128 && MAY_OPEN_QUOTE_OR_COMMENT[code]) {
       const contextEnd = skipSqlContext(sql, position, modeFlags);
 
-      if (contextEnd < -1) return contextEnd;
+      if (contextEnd < -1)
+        return code === charCode.slash
+          ? findNextConvertiblePastComment(
+              sql,
+              position,
+              ~contextEnd,
+              modeFlags
+            )
+          : contextEnd;
       if (contextEnd !== -1) position = contextEnd - 1;
     }
   }
@@ -95,18 +103,19 @@ const rejectPlaceholderAfterAmbiguousQuote = (
   searchStart: number,
   modeFlags: number
 ): void => {
+  const withCommentsAsSql = modeFlags & ~scanFlag.reportAmbiguousCommentEnd;
   const withBackslashEscapes = modeFlags & ~sqlModeFlag.noBackslashEscapes;
   let next = findNextNamedOrPositional(
     sql,
     skipPastAmbiguousQuote(sql, quotePosition),
-    modeFlags
+    withCommentsAsSql
   );
 
   while (next < -1)
     next = findNextNamedOrPositional(
       sql,
       skipPastAmbiguousQuote(sql, ~next),
-      modeFlags
+      withCommentsAsSql
     );
 
   if (
@@ -114,6 +123,35 @@ const rejectPlaceholderAfterAmbiguousQuote = (
     findNextNamedOrPositional(sql, searchStart, withBackslashEscapes) !== -1
   )
     rejectAmbiguousQuote(quotePosition);
+};
+
+// A MariaDB comment that only the declared mode ends right before *: its names stay as written, and its ambiguous quote rejects what it rejected when the comment was read as SQL
+const findNextConvertiblePastComment = (
+  sql: string,
+  opener: number,
+  quotePosition: number,
+  modeFlags: number
+): number => {
+  let searchStart = opener;
+  let placeholder = findNextNamedOrPositional(sql, opener + 1, modeFlags);
+
+  while (placeholder >= 0) {
+    searchStart = placeholder + 1;
+    placeholder = findNextNamedOrPositional(sql, searchStart, modeFlags);
+  }
+
+  rejectPlaceholderAfterAmbiguousQuote(
+    sql,
+    quotePosition,
+    searchStart,
+    modeFlags
+  );
+
+  return findNextConvertible(
+    sql,
+    skipSqlContext(sql, opener, modeFlags | scanFlag.readAmbiguousQuoteInMode),
+    modeFlags
+  );
 };
 
 export const endsWithBareColon = (

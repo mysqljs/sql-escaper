@@ -154,26 +154,38 @@ const plainMariaDbCommentEnd = (
   const isVersioned =
     skipDigits(sql, contentStart) - contentStart >= COMMENT_VERSION_DIGITS;
   const length = sql.length;
+  let ambiguousQuote = -1;
 
   for (let position = contentStart; position < length; position++) {
     const code = sql.charCodeAt(position);
     const nextCode = sql.charCodeAt(position + 1);
 
-    if (closesBlockComment(code, nextCode))
-      return sql.charCodeAt(position + 2) === charCode.asterisk
-        ? position + 2
-        : -1;
+    if (closesBlockComment(code, nextCode)) {
+      if (sql.charCodeAt(position + 2) !== charCode.asterisk) return -1;
+
+      return ambiguousQuote === -1 ? position + 2 : ~ambiguousQuote;
+    }
 
     if (code >= 128 || !MAY_OPEN_QUOTE_OR_COMMENT[code]) continue;
     if (opensBlockComment(code, nextCode)) return -1;
 
-    const contextEnd = skipSqlContext(
+    let contextEnd = skipSqlContext(
       sql,
       position,
       modeFlags | scanFlag.reportAmbiguousQuote
     );
 
-    if (contextEnd < -1) return -1;
+    if (contextEnd < -1) {
+      if ((modeFlags & scanFlag.reportAmbiguousCommentEnd) === 0) return -1;
+      if (ambiguousQuote === -1) ambiguousQuote = ~contextEnd;
+
+      contextEnd = skipSqlContext(
+        sql,
+        position,
+        modeFlags | scanFlag.readAmbiguousQuoteInMode
+      );
+    }
+
     if (contextEnd === -1) continue;
     if (
       indexOfHiddenCommentDelimiter(sql, position, contextEnd, isVersioned) !==

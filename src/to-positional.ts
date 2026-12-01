@@ -38,14 +38,17 @@ export const toPositional = (
 
   if (!mayHoldPlaceholder(sql)) return { sql, values: [] };
 
-  const modeFlags = toModeFlags(sqlMode) | scanFlag.reportAmbiguousQuote;
-  const swallowedFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
+  const modeFlags =
+    toModeFlags(sqlMode) |
+    scanFlag.reportAmbiguousQuote |
+    scanFlag.reportAmbiguousCommentEnd;
+  const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
   const openersBefore = executableOpenersScanned;
   let placeholderPosition = findNextConvertible(sql, 0, modeFlags);
   let readsOverlaps = executableOpenersScanned === openersBefore;
-  let maskedSql = readsOverlaps ? sql : maskForPositional(sql, swallowedFlags);
+  let maskedSql = readsOverlaps ? sql : maskForPositional(sql, inModeFlags);
   let swallowedPosition =
-    maskedSql === sql ? -1 : findNextSwallowed(maskedSql, 0, swallowedFlags);
+    maskedSql === sql ? -1 : findNextSwallowed(maskedSql, 0, inModeFlags);
   let position = nearestPosition(placeholderPosition, swallowedPosition);
 
   if (position === -1) return { sql, values: [] };
@@ -85,18 +88,18 @@ export const toPositional = (
       swallowedPosition = findNextSwallowed(
         maskedSql,
         placeholderEnd,
-        swallowedFlags
+        inModeFlags
       );
 
     if (readsOverlaps && executableOpenersScanned !== openersBefore) {
       readsOverlaps = false;
-      maskedSql = maskForPositional(sql, swallowedFlags);
+      maskedSql = maskForPositional(sql, inModeFlags);
 
       if (maskedSql !== sql)
         swallowedPosition = findNextSwallowed(
           maskedSql,
           placeholderEnd,
-          swallowedFlags
+          inModeFlags
         );
     }
 
@@ -108,7 +111,7 @@ export const toPositional = (
   if (chunkStart < length)
     result += sql.slice(
       chunkStart,
-      endsWithBareColon(sql, chunkStart, modeFlags) ? length - 1 : length
+      endsWithBareColon(sql, chunkStart, inModeFlags) ? length - 1 : length
     );
 
   return { sql: result, values: positionalValues };
