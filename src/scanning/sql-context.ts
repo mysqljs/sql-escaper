@@ -93,7 +93,9 @@ export const skipSqlContext = (
       return skipQuotedWithoutEscapes(sql, position, currentCode);
 
     if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
-      return skipUnambiguousString(sql, position, currentCode, modeFlags);
+      return (modeFlags & scanFlag.readAmbiguousQuoteInMode) === 0
+        ? skipUnambiguousString(sql, position, currentCode, modeFlags)
+        : skipQuotedWithoutEscapes(sql, position, currentCode);
 
     const length = sql.length;
 

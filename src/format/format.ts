@@ -13,6 +13,7 @@ import {
   maskOverlappingSlashes,
   rejectExposedPlaceholder,
   rejectSwallowedPlaceholder,
+  rejectUnboundPastAmbiguousQuotes,
 } from '../executable-comments/placeholder-exposure.js';
 import { createCommentReader } from '../executable-comments/reader-state.js';
 import {
@@ -222,6 +223,13 @@ export const format = (
       firstExecutableCommentOpener,
       chunkIndex
     );
+
+    if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
+      rejectUnboundPastAmbiguousQuotes(
+        commentReader,
+        firstExecutableCommentOpener,
+        chunkIndex
+      );
   }
 
   if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
