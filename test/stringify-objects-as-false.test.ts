@@ -125,6 +125,52 @@ describe('SET with object parameter', () => {
     });
 });
 
+describe('SET with object parameter: whitespace the server skips reads like a space', () => {
+  const whitespaces = [
+    { name: 'a space', character: ' ' },
+    { name: 'a tab', character: '\t' },
+    { name: 'a line feed', character: '\n' },
+    { name: 'a carriage return', character: '\r' },
+    { name: 'a vertical tab', character: '\v' },
+    { name: 'a form feed', character: '\f' },
+  ];
+
+  for (const { name, character } of whitespaces)
+    it(`should read ${name} as whitespace around an object in a SET clause`, () => {
+      const values = [{ name: 'foo' }];
+      const afterSet = format(`UPDATE users SET${character}?`, values);
+      const afterComma = format(
+        `UPDATE users SET id = 1,${character}?`,
+        values
+      );
+      const afterKeyUpdate = format(
+        `INSERT INTO users (id) VALUES (1) ON DUPLICATE KEY${character}UPDATE ?`,
+        values
+      );
+      const afterEquals = format(
+        `UPDATE users SET name =${character}?`,
+        values
+      );
+
+      assert.strictEqual(
+        afterSet,
+        `UPDATE users SET${character}\`name\` = 'foo'`
+      );
+      assert.strictEqual(
+        afterComma,
+        `UPDATE users SET id = 1,${character}\`name\` = 'foo'`
+      );
+      assert.strictEqual(
+        afterKeyUpdate,
+        `INSERT INTO users (id) VALUES (1) ON DUPLICATE KEY${character}UPDATE \`name\` = 'foo'`
+      );
+      assert.strictEqual(
+        afterEquals,
+        `UPDATE users SET name =${character}'[object Object]'`
+      );
+    });
+});
+
 describe('An object that has no column to set', () => {
   const assignmentLists = [
     {
