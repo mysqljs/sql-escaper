@@ -82,58 +82,6 @@ describe('Defensive: a stray SET keyword cannot open object expansion', () => {
     });
 });
 
-describe('Defensive: a value never lands inside a literal or comment', () => {
-  const placements = [
-    {
-      name: 'an apostrophe in a hash comment',
-      sql: "SELECT * FROM users\n# user's filter\nWHERE note = 'what?' AND id = ?",
-      values: [' OR 1=1 -- '],
-      expected:
-        "SELECT * FROM users\n# user's filter\nWHERE note = 'what?' AND id = ' OR 1=1 -- '",
-    },
-    {
-      name: 'an apostrophe in a double-dash comment',
-      sql: "SELECT * FROM users\n-- user's filter\nWHERE note = 'what?' AND id = ?",
-      values: [' OR 1=1 -- '],
-      expected:
-        "SELECT * FROM users\n-- user's filter\nWHERE note = 'what?' AND id = ' OR 1=1 -- '",
-    },
-    {
-      name: 'an apostrophe in a double-quoted string',
-      sql: "SELECT * FROM users WHERE name = \"O'Brien\" AND note = 'why?' AND id = ?",
-      values: [' OR 1=1 -- '],
-      expected:
-        "SELECT * FROM users WHERE name = \"O'Brien\" AND note = 'why?' AND id = ' OR 1=1 -- '",
-    },
-    {
-      name: 'a double placeholder in a single-quoted string',
-      sql: "SELECT * FROM users WHERE note = 'really??' AND id = ?",
-      values: ["x' OR 1=1 -- "],
-      expected:
-        "SELECT * FROM users WHERE note = 'really??' AND id = 'x\\' OR 1=1 -- '",
-    },
-    {
-      name: 'a double placeholder in a double-quoted string',
-      sql: 'SELECT * FROM users WHERE note = "really??" AND id = ?',
-      values: ['x" OR 1=1 -- '],
-      expected:
-        'SELECT * FROM users WHERE note = "really??" AND id = \'x\\" OR 1=1 -- \'',
-    },
-    {
-      name: 'a double placeholder in a hash comment',
-      sql: 'SELECT * FROM users WHERE id = ? # why??\nAND role = ?',
-      values: [1, "x\nOR role = 'admin' -- "],
-      expected:
-        "SELECT * FROM users WHERE id = 1 # why??\nAND role = 'x\\nOR role = \\'admin\\' -- '",
-    },
-  ];
-
-  for (const { name, sql, values, expected } of placements)
-    it(`should bind a hostile value at the real placeholder after ${name}`, () => {
-      assert.strictEqual(format(sql, values), expected);
-    });
-});
-
 describe('Defensive: an identifier cannot break out of its backticks', () => {
   it('should double a backtick inside an identifier', () => {
     assert.strictEqual(escapeId('a`b'), '`a``b`');

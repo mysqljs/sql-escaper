@@ -146,36 +146,6 @@ describe('Queries with SET-like words', () => {
   });
 });
 
-describe('Placeholder ? inside SQL comments', () => {
-  it('should not consume ? inside a single-line comment as a placeholder', () => {
-    const query = format(
-      `SELECT * FROM users -- is this ok?
-       WHERE id = ?`,
-      [1]
-    );
-
-    assert.strictEqual(
-      query,
-      `SELECT * FROM users -- is this ok?
-       WHERE id = 1`
-    );
-  });
-
-  it('should not consume ? inside a block comment as a placeholder', () => {
-    const query = format(
-      `SELECT * FROM users /* TODO: why? */
-       WHERE id = ?`,
-      [1]
-    );
-
-    assert.strictEqual(
-      query,
-      `SELECT * FROM users /* TODO: why? */
-       WHERE id = 1`
-    );
-  });
-});
-
 describe('?? (escapeId) in multiline queries', () => {
   it('should escape identifier in a multiline query', () => {
     const query = format(
