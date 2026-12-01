@@ -108,8 +108,9 @@ export const isInSetAssignmentList = (
       continue;
     }
 
-    if (code === charCode.openParen) depth++;
-    if (code === charCode.closeParen && --depth < 0) return leaveSetList(list);
+    if (code === charCode.openParenthesis) depth++;
+    if (code === charCode.closeParenthesis && --depth < 0)
+      return leaveSetList(list);
 
     if (depth === 0) {
       if (code === charCode.semicolon) return leaveSetList(list);
