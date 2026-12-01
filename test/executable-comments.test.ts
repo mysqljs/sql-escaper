@@ -109,6 +109,12 @@ describe('Executable comments: a value that would end or nest the comment is rej
       position: 23,
     },
     {
+      name: 'a string inside a versioned comment that opens right after *',
+      sql: 'SELECT 2*/*!99999 , ? */',
+      values: [breakout],
+      position: 20,
+    },
+    {
       name: 'a string under noBackslashEscapes',
       sql: 'SELECT 1 /*!99999 , ? */',
       values: [breakout],
@@ -579,6 +585,12 @@ describe('Executable comments: a placeholder after */* that ends a comment is ne
       values: ['x'],
       expected: "SELECT 1 /*!40101 , 2 */, 2*/*c*/3, 'x'",
     },
+    {
+      name: '*/* that ends no comment, before an executable comment',
+      sql: 'SELECT 2*/*c*/3, /*!40101 ? */',
+      values: ['x'],
+      expected: "SELECT 2*/*c*/3, /*!40101 'x' */",
+    },
   ];
   const converted: {
     name: string;
@@ -684,6 +696,18 @@ describe('Executable comments: a placeholder after */* that ends a comment is ne
     assert.deepStrictEqual(actual, {
       sql: 'SELECT /*! /*M! 1 */ 2 */*! 3 /*/ :id',
       values: [],
+    });
+  });
+
+  it('should convert a name after */* and a later name that format reads in the order of the query', () => {
+    const actual = toPositional('SELECT /*!40101 1 */* :a /* note */, :b', {
+      a: 1,
+      b: 2,
+    });
+
+    assert.deepStrictEqual(actual, {
+      sql: 'SELECT /*!40101 1 */* ? /* note */, ?',
+      values: [1, 2],
     });
   });
 });

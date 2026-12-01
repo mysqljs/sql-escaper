@@ -479,6 +479,19 @@ describe('Named placeholders: a quote that the two modes read differently', () =
     });
   });
 
+  it('should convert the placeholders before an executable comment that holds the string and ends right before *', () => {
+    const actual = toPositional(
+      "SELECT :id /*!40101 'C:\\' */*2",
+      values,
+      noBackslashEscapes
+    );
+
+    assert.deepStrictEqual(actual, {
+      sql: "SELECT ? /*!40101 'C:\\' */*2",
+      values: [7],
+    });
+  });
+
   it('should read a doubled quote and a string that ends in two backslashes the same way in both modes', () => {
     const actual = toPositional(
       "SELECT 'C:\\\\' AS path, 'it''s :name' AS note FROM t WHERE id = :id",

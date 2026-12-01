@@ -142,6 +142,13 @@ describe('Nested comments: a running executable comment nested in another one en
     );
   });
 
+  it('should still reject a */ in a string after the first */ of a MariaDB executable comment that holds another one', () => {
+    assert.throws(
+      () => format("SELECT 1 /*M! /*! 2 */ '*/' */, ?", ['x']),
+      hiddenCommentDelimiterAt('*/', 24)
+    );
+  });
+
   it('should bind the values on each side of the first */', () => {
     const actual = format('SELECT /*! /*! ? */ , ?', ['a', 'b']);
 
