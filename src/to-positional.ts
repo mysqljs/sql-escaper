@@ -39,12 +39,13 @@ export const toPositional = (
   if (!mayHoldPlaceholder(sql)) return { sql, values: [] };
 
   const modeFlags = toModeFlags(sqlMode) | scanFlag.reportAmbiguousQuote;
+  const swallowedFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
   const openersBefore = executableOpenersScanned;
   let placeholderPosition = findNextConvertible(sql, 0, modeFlags);
   let readsOverlaps = executableOpenersScanned === openersBefore;
-  let maskedSql = readsOverlaps ? sql : maskForPositional(sql, modeFlags);
+  let maskedSql = readsOverlaps ? sql : maskForPositional(sql, swallowedFlags);
   let swallowedPosition =
-    maskedSql === sql ? -1 : findNextSwallowed(maskedSql, 0, modeFlags);
+    maskedSql === sql ? -1 : findNextSwallowed(maskedSql, 0, swallowedFlags);
   let position = nearestPosition(placeholderPosition, swallowedPosition);
 
   if (position === -1) return { sql, values: [] };
@@ -84,18 +85,18 @@ export const toPositional = (
       swallowedPosition = findNextSwallowed(
         maskedSql,
         placeholderEnd,
-        modeFlags
+        swallowedFlags
       );
 
     if (readsOverlaps && executableOpenersScanned !== openersBefore) {
       readsOverlaps = false;
-      maskedSql = maskForPositional(sql, modeFlags);
+      maskedSql = maskForPositional(sql, swallowedFlags);
 
       if (maskedSql !== sql)
         swallowedPosition = findNextSwallowed(
           maskedSql,
           placeholderEnd,
-          modeFlags
+          swallowedFlags
         );
     }
 

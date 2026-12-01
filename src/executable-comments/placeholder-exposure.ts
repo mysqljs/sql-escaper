@@ -80,6 +80,22 @@ export const rejectExposedPlaceholder = (
     rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
 };
 
+// Rejects a placeholder that format leaves without a value but that a server under noBackslashEscapes reads as SQL after an ambiguous quote
+export const rejectPlaceholderPastAmbiguousQuotes = (
+  commentReader: CommentReader,
+  firstOpener: number,
+  start: number
+): void => {
+  const sql = commentReader.sql;
+  const scanFlags = commentReader.modeFlags | scanFlag.readAmbiguousQuoteInMode;
+  const maskedSql = maskOverlappingSlashes(sql, scanFlags, firstOpener);
+
+  if (maskedSql !== sql)
+    rejectSwallowedPlaceholder(maskedSql, start, scanFlags, commentReader);
+
+  rejectExposedPlaceholder(sql, scanFlags, firstOpener, start);
+};
+
 export const maskForPositional = (sql: string, modeFlags: number): string =>
   maskOverlappingSlashes(
     sql,

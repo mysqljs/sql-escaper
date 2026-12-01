@@ -43,7 +43,7 @@ A new module joins the layer whose description fits what it does.
 ### Intentional choices
 
 - **The SQL mode flags are read differently on purpose:** `ansiQuotes` keeps its original lenient read, where an inherited property counts and any value other than `true` turns it off. `noBackslashEscapes` is read strictly, where only an own property counts and any value other than a boolean or `undefined` throws a `TypeError`, since a misread flag escapes strings for the wrong mode.
-- **Some nesting and duplication on the hottest paths stays on purpose:** the placeholder loop of `format` keeps its nested branches, and the named placeholder scanner keeps its own digit loop instead of sharing the general one. Both were measured against the flatter or shared form, which ran slower on Node, so changing either needs a benchmark that shows no loss.
+- **Some nesting and duplication on the hottest paths stays on purpose:** `format` keeps the nested branches of its placeholder loop and calls its checks for a placeholder left without a value one by one, and the named placeholder scanner keeps its own digit loop. Each was measured against the flatter or shared form, which ran slower on Node, so changing any of them needs a benchmark that shows no loss.
 
 ### Tests
 

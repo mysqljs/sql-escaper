@@ -12,6 +12,7 @@ import { rejectCommentDelimiter } from '../executable-comments/conflicts.js';
 import {
   maskOverlappingSlashes,
   rejectExposedPlaceholder,
+  rejectPlaceholderPastAmbiguousQuotes,
   rejectSwallowedPlaceholder,
 } from '../executable-comments/placeholder-exposure.js';
 import { createCommentReader } from '../executable-comments/reader-state.js';
@@ -222,6 +223,13 @@ export const format = (
       firstExecutableCommentOpener,
       chunkIndex
     );
+
+    if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
+      rejectPlaceholderPastAmbiguousQuotes(
+        commentReader,
+        firstExecutableCommentOpener,
+        chunkIndex
+      );
   }
 
   if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
