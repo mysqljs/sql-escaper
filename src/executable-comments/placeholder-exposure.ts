@@ -80,8 +80,8 @@ export const rejectExposedPlaceholder = (
     rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
 };
 
-// Rejects a placeholder that format leaves without a value but that a server under noBackslashEscapes reads as SQL after an ambiguous quote, where the other checks stop reading
-export const rejectUnboundPastAmbiguousQuotes = (
+// Rejects a placeholder that format leaves without a value but that a server under noBackslashEscapes reads as SQL after an ambiguous quote
+export const rejectPlaceholderPastAmbiguousQuotes = (
   commentReader: CommentReader,
   firstOpener: number,
   start: number

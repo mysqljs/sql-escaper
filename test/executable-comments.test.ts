@@ -892,21 +892,25 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
       name: 'a value left for a placeholder that */* exposes after the string',
       sql: "SELECT ? /*!1 1 */* 'C:\\' ? */ /*!1 2 */",
       values: [1, 2],
+      position: 16,
     },
     {
       name: 'a value left for a placeholder that a */* after the string exposes',
       sql: "SELECT ? /*!1 1 */* 'C:\\' */ /*!1 1 */* ? */",
       values: [1, 2],
+      position: 16,
     },
     {
       name: 'a value left for a placeholder that a hidden */ after the string exposes',
       sql: "SELECT ? /*!1 1 */* 'C:\\' */ /*!99999 '*/ ?' */",
       values: [1, 2],
+      position: 16,
     },
     {
       name: 'a value left for a placeholder in a MariaDB comment that the string may keep open',
       sql: "SELECT ? /*!1 1 */* /*M! ? 'C:\\' */* 1",
       values: [1, 2],
+      position: 16,
     },
   ];
   const converted = [
@@ -936,11 +940,11 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
     },
   ];
 
-  for (const { name, sql, values } of rejected)
+  for (const { name, sql, values, position } of rejected)
     it(`should reject ${name}`, () => {
       assert.throws(
         () => format(sql, values, false, 'local', noBackslashEscapes),
-        { name: 'TypeError' }
+        overlappingCommentEndAt(position)
       );
     });
 
