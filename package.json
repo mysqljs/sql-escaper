@@ -34,7 +34,7 @@
     "test:node": "poku test -r=\"compact\"",
     "test:bun": "bun --bun poku -r=\"compact\" test",
     "test:coverage": "mcr --import tsx --config mcr.config.ts npm run test:node",
-    "lint": "biome lint --error-on-warnings && prettier --check . && tsc -p test --noEmit",
+    "lint": "biome lint --error-on-warnings && prettier --check . && tsc -p test --noEmit && knip",
     "lint:fix": "biome lint --write && prettier --write .github/workflows/*.yml .",
     "update": "pu && npm i && (npm audit fix || true) && npm run lint:fix"
   },
@@ -43,6 +43,7 @@
     "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
     "@js-temporal/polyfill": "^0.5.1",
     "@types/node": "^26.6.6",
+    "knip": "^6.49.0",
     "monocart-coverage-reports": "^3.2.1",
     "packages-update": "^2.0.0",
     "poku": "^4.5.0",
