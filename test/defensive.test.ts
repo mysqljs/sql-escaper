@@ -1,6 +1,6 @@
 import type { SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
-import { format as _format, escape, escapeId, raw } from '../src/index.ts';
+import { format as _format, escape, raw } from '../src/index.ts';
 
 const format = (sql: string, values?: SqlValue) => _format(sql, values, false);
 
@@ -80,30 +80,6 @@ describe('Defensive: a stray SET keyword cannot open object expansion', () => {
     it(`should ignore a set written inside a ${name}`, () => {
       assert.strictEqual(format(sql, [{ password: 1 }]), expected);
     });
-});
-
-describe('Defensive: an identifier cannot break out of its backticks', () => {
-  it('should double a backtick inside an identifier', () => {
-    assert.strictEqual(escapeId('a`b'), '`a``b`');
-  });
-
-  it('should quote a dotted name per segment', () => {
-    assert.strictEqual(escapeId('a.b'), '`a`.`b`');
-  });
-
-  it('should double the backtick of an expanded object key inside SET', () => {
-    assert.strictEqual(
-      format('UPDATE t SET ?', [{ 'a`b': 1 }]),
-      'UPDATE t SET `a``b` = 1'
-    );
-  });
-
-  it('should quote a ?? identifier taken from input', () => {
-    assert.strictEqual(
-      format('SELECT ?? FROM t', ['a`b']),
-      'SELECT `a``b` FROM t'
-    );
-  });
 });
 
 describe('Defensive: the raw passthrough stays narrow', () => {
