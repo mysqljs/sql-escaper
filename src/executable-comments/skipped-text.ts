@@ -47,22 +47,8 @@ const passHiddenDelimiters = (
 };
 
 // MySQL reads every /*M! as a plain comment
-const blankMariaDbMarkers = (sql: string): string => {
-  let marker = sql.indexOf('/*M!');
-
-  if (marker === -1) return sql;
-
-  let blanked = '';
-  let chunkStart = 0;
-
-  while (marker !== -1) {
-    blanked += sql.slice(chunkStart, marker) + '/*  ';
-    chunkStart = marker + 4;
-    marker = sql.indexOf('/*M!', chunkStart);
-  }
-
-  return blanked + sql.slice(chunkStart);
-};
+const blankMariaDbMarkers = (sql: string): string =>
+  sql.split('/*M!').join('/*  ');
 
 const recordExposedPlaceholder = (
   reader: CommentReader,

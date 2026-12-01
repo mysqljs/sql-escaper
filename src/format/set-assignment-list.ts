@@ -71,40 +71,21 @@ export const isInSetAssignmentList = (
   while (position < placeholderPosition) {
     const code = sql.charCodeAt(position);
 
-    if (code < 128 && MAY_OPEN_QUOTE_OR_COMMENT[code]) {
-      const contextEnd = skipSqlContext(sql, position, modeFlags);
-
-      if (contextEnd !== -1) {
-        position = contextEnd;
-        sawContent = true;
-        lastWasComma = false;
-
-        continue;
-      }
-    }
-
     if (isWhitespace(code)) {
       position++;
       continue;
     }
 
-    if (code === charCode.openParen) {
-      depth++;
-      sawContent = true;
-      lastWasComma = false;
-      position++;
+    sawContent = true;
+    lastWasComma = false;
 
-      continue;
-    }
+    if (code < 128 && MAY_OPEN_QUOTE_OR_COMMENT[code]) {
+      const contextEnd = skipSqlContext(sql, position, modeFlags);
 
-    if (code === charCode.closeParen) {
-      if (--depth < 0) return leaveSetList(list);
-
-      sawContent = true;
-      lastWasComma = false;
-      position++;
-
-      continue;
+      if (contextEnd !== -1) {
+        position = contextEnd;
+        continue;
+      }
     }
 
     if (isWordCharacter(code)) {
@@ -124,26 +105,18 @@ export const isInSetAssignmentList = (
         isWordCharacter(sql.charCodeAt(position))
       );
 
-      sawContent = true;
-      lastWasComma = false;
-
       continue;
     }
+
+    if (code === charCode.openParen) depth++;
+    if (code === charCode.closeParen && --depth < 0) return leaveSetList(list);
 
     if (depth === 0) {
       if (code === charCode.semicolon) return leaveSetList(list);
 
-      if (code === charCode.comma) {
-        lastWasComma = true;
-        sawContent = true;
-        position++;
-
-        continue;
-      }
+      lastWasComma = code === charCode.comma;
     }
 
-    sawContent = true;
-    lastWasComma = false;
     position++;
   }
 

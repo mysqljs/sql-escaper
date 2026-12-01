@@ -23,21 +23,16 @@ export const escapeId = (
   }
 
   const identifier = String(value);
+  const quoted =
+    identifier.indexOf('`') === -1
+      ? identifier
+      : identifier.replace(regex.backtick, '``');
 
-  if (identifier.indexOf('`') === -1) {
-    if (
-      forbidQualified ||
-      identifier.indexOf('.') === -1 ||
-      identifier.indexOf('->') !== -1
-    )
-      return `\`${identifier}\``;
-
-    return `\`${identifier.replace(regex.dot, '`.`')}\``;
-  }
-
-  const quoted = identifier.replace(regex.backtick, '``');
-
-  if (forbidQualified || identifier.indexOf('->') !== -1)
+  if (
+    forbidQualified ||
+    quoted.indexOf('.') === -1 ||
+    quoted.indexOf('->') !== -1
+  )
     return `\`${quoted}\``;
 
   return `\`${quoted.replace(regex.dot, '`.`')}\``;
