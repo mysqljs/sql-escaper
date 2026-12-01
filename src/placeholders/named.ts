@@ -1,4 +1,5 @@
-import { sqlModeFlag } from '../mode-flags.js';
+import type { AmbiguousQuoteChecks } from '../types.js';
+import { scanFlag, sqlModeFlag } from '../mode-flags.js';
 import {
   charCode,
   isAsciiLetter,
@@ -89,31 +90,86 @@ const skipPastAmbiguousQuote = (sql: string, position: number): number => {
     : position + 1;
 };
 
-const rejectPlaceholderAfterAmbiguousQuote = (
+const reachesPlaceholder = (
   sql: string,
-  quotePosition: number,
-  searchStart: number,
-  modeFlags: number
-): void => {
-  const withBackslashEscapes = modeFlags & ~sqlModeFlag.noBackslashEscapes;
-  let next = findNextNamedOrPositional(
-    sql,
-    skipPastAmbiguousQuote(sql, quotePosition),
-    modeFlags
-  );
+  start: number,
+  readingFlags: number,
+  alreadyRead: Uint8Array
+): boolean => {
+  const length = sql.length;
 
-  while (next < -1)
-    next = findNextNamedOrPositional(
-      sql,
-      skipPastAmbiguousQuote(sql, ~next),
-      modeFlags
-    );
+  for (let position = start; position < length; position++) {
+    if (alreadyRead[position] === 1) return false;
+
+    alreadyRead[position] = 1;
+
+    const code = sql.charCodeAt(position);
+
+    if (code === charCode.questionMark) return true;
+    if (code === charCode.colon && startsName(sql.charCodeAt(position + 1)))
+      return true;
+    if (code >= 128 || !MAY_OPEN_QUOTE_OR_COMMENT[code]) continue;
+
+    const contextEnd = skipSqlContext(sql, position, readingFlags);
+
+    if (contextEnd === -1) continue;
+
+    position =
+      (contextEnd < -1
+        ? skipPastAmbiguousQuote(sql, ~contextEnd)
+        : contextEnd) - 1;
+  }
+
+  return false;
+};
+
+const rejectPlaceholderAfterAmbiguousQuote = (
+  checks: AmbiguousQuoteChecks,
+  quotePosition: number,
+  searchStart: number
+): void => {
+  const sql = checks.sql;
+  const modeFlags = checks.modeFlags;
 
   if (
-    next !== -1 ||
-    findNextNamedOrPositional(sql, searchStart, withBackslashEscapes) !== -1
+    reachesPlaceholder(
+      sql,
+      skipPastAmbiguousQuote(sql, quotePosition),
+      modeFlags & ~scanFlag.reportAmbiguousCommentEnd,
+      checks.readWithCommentsAsSql
+    ) ||
+    reachesPlaceholder(
+      sql,
+      searchStart,
+      modeFlags & ~sqlModeFlag.noBackslashEscapes,
+      checks.readWithBackslashEscapes
+    )
   )
     rejectAmbiguousQuote(quotePosition);
+};
+
+// A MariaDB comment that only the declared mode ends right before *: its names stay as written, and its ambiguous quote rejects as it would were the comment read as SQL
+const skipCommentWithAmbiguousQuote = (
+  checks: AmbiguousQuoteChecks,
+  opener: number
+): number => {
+  const sql = checks.sql;
+  const modeFlags = checks.modeFlags;
+  let searchStart = opener;
+  let placeholder = findNextNamedOrPositional(sql, opener + 1, modeFlags);
+
+  while (placeholder >= 0) {
+    searchStart = placeholder + 1;
+    placeholder = findNextNamedOrPositional(sql, searchStart, modeFlags);
+  }
+
+  rejectPlaceholderAfterAmbiguousQuote(checks, ~placeholder, searchStart);
+
+  return skipSqlContext(
+    sql,
+    opener,
+    modeFlags | scanFlag.readAmbiguousQuoteInMode
+  );
 };
 
 export const endsWithBareColon = (
@@ -133,16 +189,33 @@ export const endsWithBareColon = (
   return marker === last;
 };
 
-export const findNextConvertible = (
+export const createAmbiguousQuoteChecks = (
   sql: string,
-  start: number,
   modeFlags: number
+): AmbiguousQuoteChecks => ({
+  sql,
+  modeFlags,
+  readWithCommentsAsSql: new Uint8Array(sql.length),
+  readWithBackslashEscapes: new Uint8Array(sql.length),
+});
+
+export const findNextConvertiblePastAmbiguousQuotes = (
+  checks: AmbiguousQuoteChecks,
+  start: number,
+  stop: number
 ): number => {
-  const position = findNextNamedOrPositional(sql, start, modeFlags);
+  const sql = checks.sql;
+  let searchStart = start;
+  let position = stop;
+
+  while (position < -1 && sql.charCodeAt(~position) === charCode.slash) {
+    searchStart = skipCommentWithAmbiguousQuote(checks, ~position);
+    position = findNextNamedOrPositional(sql, searchStart, checks.modeFlags);
+  }
 
   if (position >= -1) return position;
 
-  rejectPlaceholderAfterAmbiguousQuote(sql, ~position, start, modeFlags);
+  rejectPlaceholderAfterAmbiguousQuote(checks, ~position, searchStart);
 
   return -1;
 };
