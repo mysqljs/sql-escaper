@@ -109,6 +109,12 @@ describe('Executable comments: a value that would end or nest the comment is rej
       position: 23,
     },
     {
+      name: 'a string inside a versioned comment that opens right after *',
+      sql: 'SELECT 2*/*!99999 , ? */',
+      values: [breakout],
+      position: 20,
+    },
+    {
       name: 'a string under noBackslashEscapes',
       sql: 'SELECT 1 /*!99999 , ? */',
       values: [breakout],
@@ -578,6 +584,12 @@ describe('Executable comments: a placeholder after */* that ends a comment is ne
       sql: 'SELECT 1 /*!40101 , 2 */, 2*/*c*/3, ?',
       values: ['x'],
       expected: "SELECT 1 /*!40101 , 2 */, 2*/*c*/3, 'x'",
+    },
+    {
+      name: '*/* that ends no comment, before an executable comment',
+      sql: 'SELECT 2*/*c*/3, /*!40101 ? */',
+      values: ['x'],
+      expected: "SELECT 2*/*c*/3, /*!40101 'x' */",
     },
   ];
   const converted: {
