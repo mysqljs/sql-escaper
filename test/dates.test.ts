@@ -191,6 +191,39 @@ describe('Dates: written as a value everywhere else', () => {
   });
 });
 
+describe('Dates: written as a datetime whether objects are stringified or not', () => {
+  const queries = [
+    {
+      name: 'a SELECT',
+      sql: 'SELECT * FROM events WHERE created_at = ?',
+      values: [new Date(2026, 0, 1, 7, 30)],
+      expected:
+        "SELECT * FROM events WHERE created_at = '2026-01-01 07:30:00.000'",
+    },
+    {
+      name: 'an INSERT',
+      sql: 'INSERT INTO logs (message, created_at) VALUES (?, ?)',
+      values: ['test', new Date(2025, 11, 31, 21, 0)],
+      expected:
+        "INSERT INTO logs (message, created_at) VALUES ('test', '2025-12-31 21:00:00.000')",
+    },
+  ];
+
+  for (const { name, sql, values, expected } of queries) {
+    it(`should format a Date in ${name} as a datetime string, not as [object Object], when stringifyObjects is false`, () => {
+      const actual = format(sql, values, false);
+
+      assert.strictEqual(actual, expected);
+    });
+
+    it(`should format a Date in ${name} as a datetime string, not as [object Object], when stringifyObjects is true`, () => {
+      const actual = format(sql, values, true);
+
+      assert.strictEqual(actual, expected);
+    });
+  }
+});
+
 describe('Dates: a query with a quote that NO_BACKSLASH_ESCAPES rejects', () => {
   const sqlMode = { noBackslashEscapes: true };
 
