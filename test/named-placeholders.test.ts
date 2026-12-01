@@ -417,6 +417,11 @@ describe('Named placeholders: a quote that the two modes read differently', () =
       position: 10,
     },
     {
+      name: 'a placeholder that only a reading with backslash escapes finds after the string in a MariaDB comment that ends right before *',
+      sql: "SELECT /*M! 'C:\\' 'x :id' */* 1 -- '",
+      position: 16,
+    },
+    {
       name: 'a placeholder after a doubled quote that follows a backslash',
       sql: "SELECT 'a\\''b', :id",
       position: 10,
@@ -431,6 +436,11 @@ describe('Named placeholders: a quote that the two modes read differently', () =
       sql: "SELECT 'C:\\', 'D:\\', :id",
       position: 11,
     },
+    {
+      name: 'a placeholder after the string, in a MariaDB comment that holds a second such string and ends right before *',
+      sql: "SELECT 'C:\\' /*M! :id 'D:\\' */* x",
+      position: 11,
+    },
   ];
   const keptAsWritten = [
     {
@@ -440,6 +450,10 @@ describe('Named placeholders: a quote that the two modes read differently', () =
     {
       name: 'the string before a question mark that both readings leave in a comment or a string',
       sql: "SELECT 'C:\\' AS path -- why?",
+    },
+    {
+      name: 'a name in a MariaDB comment that holds the string and ends right before *',
+      sql: "SELECT /*M! :name 'C:\\' */* FROM t",
     },
   ];
 
@@ -488,6 +502,32 @@ describe('Named placeholders: a quote that the two modes read differently', () =
 
     assert.deepStrictEqual(actual, {
       sql: "SELECT ? /*!40101 'C:\\' */*2",
+      values: [7],
+    });
+  });
+
+  it('should convert only the name after a MariaDB comment that holds the string and ends right before *', () => {
+    const actual = toPositional(
+      "SELECT /*M! :name 'C:\\' */* FROM t WHERE id = :id",
+      values,
+      noBackslashEscapes
+    );
+
+    assert.deepStrictEqual(actual, {
+      sql: "SELECT /*M! :name 'C:\\' */* FROM t WHERE id = ?",
+      values: [7],
+    });
+  });
+
+  it('should drop a colon that ends the query after the string', () => {
+    const actual = toPositional(
+      "SELECT :id, 'C:\\' AS path, @total := total:",
+      values,
+      noBackslashEscapes
+    );
+
+    assert.deepStrictEqual(actual, {
+      sql: "SELECT ?, 'C:\\' AS path, @total := total",
       values: [7],
     });
   });
