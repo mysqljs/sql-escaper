@@ -35,6 +35,14 @@ describe('Dates: refused where format expects an assignment list', () => {
       sql: 'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY\nUPDATE ?',
     },
     {
+      name: 'an ON DUPLICATE KEY UPDATE clause split by a form feed',
+      sql: 'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY\fUPDATE ?',
+    },
+    {
+      name: 'an ON DUPLICATE KEY UPDATE clause split by a vertical tab',
+      sql: 'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY\vUPDATE ?',
+    },
+    {
       name: 'an ON DUPLICATE KEY UPDATE clause after another assignment',
       sql: 'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE a = 1, ?',
     },
