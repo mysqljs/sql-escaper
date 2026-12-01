@@ -133,9 +133,10 @@ export const escapeNonDateObject = (
   }
   if (topLevel && isMark(value))
     return writeNonEmptyAssignments(value.value, timezone, modeFlags);
-  if (!(stringifyObjects === undefined || stringifyObjects === null))
-    return escapeText(String(value), modeFlags);
-  if (isRecord(value) || value instanceof Map)
+  if (
+    (stringifyObjects === undefined || stringifyObjects === null) &&
+    (isRecord(value) || value instanceof Map)
+  )
     return writeNonEmptyAssignments(value, timezone, modeFlags);
 
   return escapeText(String(value), modeFlags);

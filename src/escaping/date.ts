@@ -20,20 +20,19 @@ const pad4 = (value: number): string =>
         ? '0' + value
         : '' + value;
 
-const convertTimezone = (timezone: Timezone): number | false => {
+const convertTimezone = (timezone: Timezone): number => {
   if (timezone === 'Z') return 0;
 
   const timezoneMatch = timezone.match(regex.timezone);
 
-  if (timezoneMatch)
-    return (
-      (timezoneMatch[1] === '-' ? -1 : 1) *
-      (Number.parseInt(timezoneMatch[2]!, 10) +
-        (timezoneMatch[3] ? Number.parseInt(timezoneMatch[3], 10) : 0) / 60) *
-      60
-    );
+  if (!timezoneMatch) return 0;
 
-  return false;
+  return (
+    (timezoneMatch[1] === '-' ? -1 : 1) *
+    (Number.parseInt(timezoneMatch[2]!, 10) +
+      (timezoneMatch[3] ? Number.parseInt(timezoneMatch[3], 10) : 0) / 60) *
+    60
+  );
 };
 
 export const writeDate = (
@@ -63,8 +62,7 @@ export const writeDate = (
     const timezoneOffsetMinutes = convertTimezone(timezone);
     let time = date.getTime();
 
-    if (timezoneOffsetMinutes !== false && timezoneOffsetMinutes !== 0)
-      time += timezoneOffsetMinutes * 60000;
+    if (timezoneOffsetMinutes !== 0) time += timezoneOffsetMinutes * 60000;
 
     const adjustedDate = new Date(time);
 
