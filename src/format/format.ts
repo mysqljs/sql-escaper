@@ -123,8 +123,7 @@ export const format = (
           modeFlags
         );
 
-        if (written !== undefined) escapedValue = written;
-        else {
+        if (written === undefined) {
           if (followsLetterOrComma(sql, chunkIndex, placeholderPosition)) {
             if (firstKeywordBeforeObject === NOT_SEARCHED)
               firstKeywordBeforeObject = sql.search(regex.setOrKeyUpdate);
@@ -147,7 +146,7 @@ export const format = (
           }
 
           escapedValue = writeObjectAsText(currentValue, modeFlags);
-        }
+        } else escapedValue = written;
       }
     } else if (!isExpandable(currentValue)) {
       if (isDate(currentValue)) {

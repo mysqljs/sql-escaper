@@ -339,6 +339,22 @@ describe('Temporal: a Temporal and the marks around it keep their behavior', () 
       );
     });
 
+    it(`should write the ${name} itself in SET and ON DUPLICATE KEY UPDATE when stringifyObjects is true, as it writes a Date there`, () => {
+      const update = format('UPDATE t SET ?', [make()], true, 'Z');
+      const duplicate = format(
+        'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?',
+        [make()],
+        true,
+        'Z'
+      );
+
+      assert.strictEqual(update, `UPDATE t SET ${written}`);
+      assert.strictEqual(
+        duplicate,
+        `INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ${written}`
+      );
+    });
+
     it(`should write the ${name} itself outside SET`, () => {
       assert.strictEqual(
         format('SELECT * FROM t WHERE x = ?', [make()], false, 'Z'),

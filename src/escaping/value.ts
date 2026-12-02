@@ -136,7 +136,6 @@ export const arrayToList = (
 export const writeObjectAsText = (value: object, modeFlags: number): string =>
   escapeText(objectToText(value), modeFlags);
 
-/** Writes what `escapeNonDateObject` writes, or returns `undefined` for an object it would write as its own text. */
 // biome-ignore lint/complexity/useMaxParams: an options object would allocate on every escaped value
 export const writeObjectUnlessText = (
   value: Extract<SqlValue, object>,
