@@ -220,6 +220,15 @@ escape({ a: 'b', c: () => {} });
 escape({ c: () => {} }); // throws TypeError
 ```
 
+A key holding an array or a `Set` sets its column to the list's only value, and an empty list or one with several values throws a `TypeError`:
+
+```js
+escape({ tags: ['a'] });
+// => "`tags` = 'a'"
+
+escape({ tags: ['a', 'b'] }); // throws TypeError
+```
+
 > [!CAUTION]
 >
 > Without `stringifyObjects`, an object reaching `escape` where a value is expected reshapes the query:
