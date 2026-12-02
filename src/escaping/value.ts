@@ -87,6 +87,32 @@ const objectToText = (value: object): string =>
     'a value is an object with no toString method and no text to write: convert it to a string first, such as with JSON.stringify'
   );
 
+const sqlStringResultNotSql =
+  'a toSqlString method returned a value that cannot be written as SQL, such as undefined, NaN, a date, or an object whose text is [object Object]: return the SQL as a string';
+
+const rejectSqlStringResult = (): never => {
+  throw new TypeError(sqlStringResultNotSql);
+};
+
+const writeSqlStringResult = (result: unknown): string => {
+  if (
+    result === null ||
+    typeof result === 'boolean' ||
+    typeof result === 'bigint' ||
+    (typeof result === 'number' && Number.isFinite(result))
+  )
+    return String(result);
+
+  if (typeof result !== 'object' || isDate(result) || isTemporal(result))
+    return rejectSqlStringResult();
+
+  const text = toText(result, sqlStringResultNotSql);
+
+  return text === Object.prototype.toString.call(result)
+    ? rejectSqlStringResult()
+    : text;
+};
+
 export const writeNumber = (value: number): string => {
   const zeroIfFinite = value - value;
 
@@ -205,7 +231,9 @@ export const writeObjectUnlessText = (
   if (hasSqlString(value)) {
     sqlStringsWritten = (sqlStringsWritten + 1) | 0;
 
-    return String(value.toSqlString(sqlModeByFlags[modeFlags]));
+    const sql: unknown = value.toSqlString(sqlModeByFlags[modeFlags]);
+
+    return typeof sql === 'string' ? sql : writeSqlStringResult(sql);
   }
   if (topLevel && isMark(value))
     return writeNonEmptyAssignments(value.value, timezone, modeFlags);
@@ -233,7 +261,9 @@ const writeColumnObject = (
   if (hasSqlString(value)) {
     sqlStringsWritten = (sqlStringsWritten + 1) | 0;
 
-    return String(value.toSqlString(sqlModeByFlags[modeFlags]));
+    const sql: unknown = value.toSqlString(sqlModeByFlags[modeFlags]);
+
+    return typeof sql === 'string' ? sql : writeSqlStringResult(sql);
   }
 
   return writeObjectAsText(value, modeFlags);
