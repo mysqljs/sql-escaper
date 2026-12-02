@@ -1,6 +1,8 @@
 import { assert, describe, it } from 'poku';
 import { escape, escapeId, format } from '../src/index.ts';
 import { noNameToQuote } from './__utils__/noNameToQuote.ts';
+import { withoutPrototype } from './__utils__/withoutPrototype.ts';
+import { withoutStringForm } from './__utils__/withoutStringForm.ts';
 
 describe('Identifiers: a name is quoted so it can never break out', () => {
   const identifiers = [
@@ -127,16 +129,7 @@ describe('Identifiers: placeholders and object keys follow the same quoting', ()
 
 describe('Identifiers: an object with no string form throws a TypeError that says so', () => {
   const ownError = new RangeError("the object's own conversion failed");
-  const withoutPrototype = (properties: object): Record<string, unknown> =>
-    Object.assign(Object.create(null), properties);
   const withValueOf = withoutPrototype({ valueOf: () => 7 });
-  const withoutName: { name: string; value: Record<string, unknown> }[] = [
-    { name: 'an object without a prototype', value: withoutPrototype({}) },
-    {
-      name: 'a JSON object whose toString is not a function',
-      value: JSON.parse('{"toString":"x"}'),
-    },
-  ];
   const positions: {
     name: string;
     write: (value: Record<string, unknown>) => string;
@@ -199,7 +192,7 @@ describe('Identifiers: an object with no string form throws a TypeError that say
   ];
 
   for (const { name: position, write } of positions)
-    for (const { name, value } of withoutName)
+    for (const { name, value } of withoutStringForm)
       it(`should throw for ${name} ${position}`, () => {
         assert.throws(() => write(value), noNameToQuote);
       });

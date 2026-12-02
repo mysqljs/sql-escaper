@@ -3,6 +3,8 @@ import { assert, describe, it } from 'poku';
 import { format as _format, expand } from '../src/index.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
+import { withoutPrototype } from './__utils__/withoutPrototype.ts';
+import { withoutStringForm } from './__utils__/withoutStringForm.ts';
 
 const format = (sql: string, values?: SqlValue) => _format(sql, values, false);
 
@@ -887,15 +889,6 @@ describe('stringifyObjects as false: each nested format call finds its own SET c
 
 describe('stringifyObjects as false: an object with no string form throws a TypeError that says so, wherever it stays a value', () => {
   const ownError = new RangeError("the object's own conversion failed");
-  const withoutPrototype = (properties: object): Record<string, unknown> =>
-    Object.assign(Object.create(null), properties);
-  const withoutText: { name: string; value: Record<string, unknown> }[] = [
-    { name: 'an object without a prototype', value: withoutPrototype({}) },
-    {
-      name: 'a JSON object whose toString is not a function',
-      value: JSON.parse('{"toString":"x"}'),
-    },
-  ];
   const positions: {
     name: string;
     sql: string;
@@ -965,7 +958,7 @@ describe('stringifyObjects as false: an object with no string form throws a Type
   };
 
   for (const { name: position, sql, values } of positions)
-    for (const { name, value } of withoutText)
+    for (const { name, value } of withoutStringForm)
       it(`should throw for ${name} ${position}`, () => {
         assert.throws(() => format(sql, values(value)), noTextToWrite);
       });

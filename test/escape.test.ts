@@ -2,6 +2,8 @@ import { assert, describe, it } from 'poku';
 import { arrayToList, escape, expand, objectToValues } from '../src/index.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
+import { withoutPrototype } from './__utils__/withoutPrototype.ts';
+import { withoutStringForm } from './__utils__/withoutStringForm.ts';
 
 describe("Can't bypass via object injection using escape directly", () => {
   const value = { password: 1 };
@@ -125,15 +127,6 @@ describe('An object with no column to set is refused unless stringifyObjects is 
 
 describe('An object with no string form throws a TypeError that says so, wherever its text is written', () => {
   const ownError = new RangeError("the object's own conversion failed");
-  const withoutPrototype = (properties: object): Record<string, unknown> =>
-    Object.assign(Object.create(null), properties);
-  const withoutText: { name: string; value: Record<string, unknown> }[] = [
-    { name: 'an object without a prototype', value: withoutPrototype({}) },
-    {
-      name: 'a JSON object whose toString is not a function',
-      value: JSON.parse('{"toString":"x"}'),
-    },
-  ];
   const positions: {
     name: string;
     write: (value: Record<string, unknown>) => string;
@@ -211,7 +204,7 @@ describe('An object with no string form throws a TypeError that says so, whereve
   ];
 
   for (const { name: position, write } of positions)
-    for (const { name, value } of withoutText)
+    for (const { name, value } of withoutStringForm)
       it(`should throw for ${name} ${position}`, () => {
         assert.throws(() => write(value), noTextToWrite);
       });

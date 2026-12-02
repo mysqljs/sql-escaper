@@ -2,7 +2,6 @@ import type { Expand, SqlMode, SqlValue, Timezone } from '../types.js';
 import { Buffer } from 'buffer';
 import { sqlModeByFlags, toModeFlags } from '../mode-flags.js';
 import {
-  hasNoStringForm,
   hasOwnProperty,
   hasSqlString,
   isDate,
@@ -12,7 +11,7 @@ import {
 } from '../value-kinds.js';
 import { writeDate } from './date.js';
 import { escapeId, toIdentifier } from './identifier.js';
-import { escapeString, escapeText } from './string.js';
+import { escapeString, escapeText, toText } from './string.js';
 import { writeTemporal } from './temporal.js';
 
 /** Counts the texts returned by `toSqlString`: any other value writes text that is empty or cannot form a comment with the characters around it. */
@@ -67,22 +66,11 @@ const rejectNonFiniteNumber = (value: number): never => {
   );
 };
 
-const rejectUnconvertibleValue = (value: object, error: unknown): never => {
-  if (hasNoStringForm(value))
-    throw new TypeError(
-      'a value is an object with no toString method and no text to write: convert it to a string first, such as with JSON.stringify'
-    );
-
-  throw error;
-};
-
-const objectToText = (value: Extract<SqlValue, object>): string => {
-  try {
-    return String(value);
-  } catch (error) {
-    return rejectUnconvertibleValue(value, error);
-  }
-};
+const objectToText = (value: object): string =>
+  toText(
+    value,
+    'a value is an object with no toString method and no text to write: convert it to a string first, such as with JSON.stringify'
+  );
 
 export const writeNumber = (value: number): string => {
   const zeroIfFinite = value - value;

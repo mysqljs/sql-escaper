@@ -1,9 +1,29 @@
 import { sqlModeFlag } from '../mode-flags.js';
+import { hasNoStringForm } from '../value-kinds.js';
 
 const regex = {
   backslash: /\\/g,
   charactersToEscape: /[\0\b\t\n\r\x1a"'\\]/g,
 } as const;
+
+const rejectConversion = (
+  value: unknown,
+  error: unknown,
+  noStringFormMessage: string
+): never => {
+  if (typeof value === 'object' && value !== null && hasNoStringForm(value))
+    throw new TypeError(noStringFormMessage);
+
+  throw error;
+};
+
+export const toText = (value: unknown, noStringFormMessage: string): string => {
+  try {
+    return String(value);
+  } catch (error) {
+    return rejectConversion(value, error, noStringFormMessage);
+  }
+};
 
 export const escapeString = (value: string): string => {
   const charactersToEscape = regex.charactersToEscape;
