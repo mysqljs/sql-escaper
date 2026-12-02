@@ -12,6 +12,8 @@ export const charCode = {
   exclamation: 33,
   plus: 43,
   uppercaseM: 77,
+  lowercaseE: 101,
+  lowercaseT: 116,
   questionMark: 63,
   colon: 58,
   comma: 44,

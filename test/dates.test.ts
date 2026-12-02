@@ -3,7 +3,7 @@ import { assert, describe, it } from 'poku';
 import { escape, expand, format, raw } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { joinedCommentAt } from './__utils__/joinedCommentAt.ts';
-import { noColumnToSet } from './__utils__/noColumnToSet.ts';
+import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 
 const makeDate = () => new Date(Date.UTC(2026, 10, 29, 10, 20, 30, 4));
 
@@ -52,8 +52,12 @@ describe('Dates: refused where format expects an assignment list', () => {
   for (const { name: list, sql } of assignmentLists)
     for (const { name, make } of dates)
       it(`should refuse ${name} in ${list}, where it has no column to set`, () => {
-        assert.throws(() => format(sql, [make()]), noColumnToSet);
-        assert.throws(() => format(sql, [make()], false), noColumnToSet);
+        assert.throws(() => format(sql, [make()]), listBufferOrDateToSet);
+        assert.throws(
+          () => format(sql, [make()], false),
+          listBufferOrDateToSet
+        );
+        assert.throws(() => format(sql, [make()], true), listBufferOrDateToSet);
       });
 });
 
@@ -104,9 +108,11 @@ describe('Dates: written as a value everywhere else', () => {
 
   for (const { name, sql, expected } of valuePositions)
     it(`should write a Date ${name}`, () => {
-      const query = format(sql, [makeDate()], false, 'Z');
+      const unset = format(sql, [makeDate()], false, 'Z');
+      const stringified = format(sql, [makeDate()], true, 'Z');
 
-      assert.strictEqual(query, expected);
+      assert.strictEqual(unset, expected);
+      assert.strictEqual(stringified, expected);
     });
 
   it('should write Dates held in an array or a Set', () => {
@@ -163,22 +169,6 @@ describe('Dates: written as a value everywhere else', () => {
     assert.strictEqual(
       mark,
       "SELECT * FROM t WHERE `d` = '2026-11-29 10:20:30.004'"
-    );
-  });
-
-  it('should write a Date bound in SET when stringifyObjects is true', () => {
-    const update = format('UPDATE t SET ?', [makeDate()], true, 'Z');
-    const duplicate = format(
-      'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?',
-      [makeDate()],
-      true,
-      'Z'
-    );
-
-    assert.strictEqual(update, "UPDATE t SET '2026-11-29 10:20:30.004'");
-    assert.strictEqual(
-      duplicate,
-      "INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE '2026-11-29 10:20:30.004'"
     );
   });
 

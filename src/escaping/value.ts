@@ -17,6 +17,9 @@ import { writeTemporal } from './temporal.js';
 /** Counts the texts returned by `toSqlString`: any other value writes text that is empty or cannot form a comment with the characters around it. */
 export let sqlStringsWritten = 0;
 
+/** Counts the objects `writeNonEmptyAssignments` writes as `key = value` pairs. */
+export let assignmentsWritten = 0;
+
 const writeAssignments = (
   object: Expand['value'],
   timezone: Timezone | undefined,
@@ -54,9 +57,15 @@ const writeAssignments = (
   return sql;
 };
 
-export const rejectNoColumnToSet = (): never => {
+const rejectNoColumnToSet = (): never => {
   throw new TypeError(
     'an object expanded into key = value pairs has no column to set: give it at least one column or skip the query'
+  );
+};
+
+export const rejectListBufferOrDateToSet = (): never => {
+  throw new TypeError(
+    'a list, a buffer, or a date where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs would be written as values that set no column: assign it to a column, as in column = ?, or pass the columns to set as an object marked with expand()'
   );
 };
 
@@ -90,6 +99,26 @@ export const writeNonEmptyAssignments = (
   const sql = writeAssignments(object, timezone, modeFlags, omittedKey);
 
   if (sql.length === 0) rejectNoColumnToSet();
+
+  assignmentsWritten = (assignmentsWritten + 1) | 0;
+
+  return sql;
+};
+
+/** Writes the value bound to a placeholder that starts an assignment, where a Temporal with no column to set is refused as the date it is. */
+export const writeBoundAssignments = (
+  object: Expand['value'],
+  timezone: Timezone | undefined,
+  modeFlags: number,
+  omittedKey?: string
+): string => {
+  const sql = writeAssignments(object, timezone, modeFlags, omittedKey);
+
+  if (sql.length === 0) {
+    if (isTemporal(object)) rejectListBufferOrDateToSet();
+
+    rejectNoColumnToSet();
+  }
 
   return sql;
 };

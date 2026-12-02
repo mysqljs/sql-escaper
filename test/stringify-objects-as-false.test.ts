@@ -1,6 +1,7 @@
 import type { SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { format as _format, expand } from '../src/index.ts';
+import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
@@ -773,7 +774,7 @@ describe('stringifyObjects as false: an object after ON DUPLICATE KEY UPDATE exp
     });
 });
 
-describe('stringifyObjects as false: a Map expands and a Set lists by the same rules in a multi-statement query', () => {
+describe('stringifyObjects as false: a Map and a Set follow the nearest SET of a multi-statement query', () => {
   const queries: {
     name: string;
     sql: string;
@@ -792,16 +793,16 @@ describe('stringifyObjects as false: a Map expands and a Set lists by the same r
       expected: "SET @x = 1; UPDATE t SET `name` = 'foo', `count` = 7",
     },
     {
-      name: 'a Set in a later SET position, as a list',
-      sql: 'SET @x = 1; UPDATE t SET ?',
-      values: [new Set(['a', 'b'])],
-      expected: "SET @x = 1; UPDATE t SET 'a', 'b'",
-    },
-    {
       name: 'a Map outside a SET clause after a prior SET, as one inert string',
       sql: 'SET @x = 1; SELECT * FROM t WHERE d = ?',
       values: [new Map([['x', 1]])],
       expected: "SET @x = 1; SELECT * FROM t WHERE d = '[object Map]'",
+    },
+    {
+      name: 'a Set outside a SET clause after a prior SET, as a list',
+      sql: 'SET @x = 1; SELECT 1, ?',
+      values: [new Set(['a', 'b'])],
+      expected: "SET @x = 1; SELECT 1, 'a', 'b'",
     },
   ];
 
@@ -811,6 +812,13 @@ describe('stringifyObjects as false: a Map expands and a Set lists by the same r
 
       assert.strictEqual(actual, expected);
     });
+
+  it('should refuse a Set after the nearest SET, where it sets no column', () => {
+    assert.throws(
+      () => format('SET @x = 1; UPDATE t SET ?', [new Set(['a', 'b'])]),
+      listBufferOrDateToSet
+    );
+  });
 });
 
 describe('stringifyObjects as false: a value that reads SET stays inert and fully escaped', () => {
