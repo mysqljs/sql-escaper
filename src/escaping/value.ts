@@ -39,7 +39,7 @@ const writeAssignments = (
       if (typeof value === 'function') continue;
 
       if (sql.length > 0) sql += ', ';
-      sql += escapeId(toIdentifier(key));
+      sql += escapeId(typeof key === 'string' ? key : toIdentifier(key));
       sql += ' = ';
       sql += escapeValue(value, true, timezone, false, modeFlags, true);
     }

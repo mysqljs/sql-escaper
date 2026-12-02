@@ -14,6 +14,7 @@ import { listNotOneValue } from './__utils__/listNotOneValue.ts';
 import { listsNotOneValue } from './__utils__/listsNotOneValue.ts';
 import { listsOfOneValue } from './__utils__/listsOfOneValue.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
+import { noOwnName } from './__utils__/noOwnName.ts';
 
 const MARK = Symbol.for('sql-escaper.expand');
 
@@ -395,11 +396,8 @@ describe('expand: a mark counts only at the top level', () => {
       assert.strictEqual(output(), expected);
     });
 
-  it('should read a mark bound to an identifier placeholder as an identifier', () => {
-    assert.strictEqual(
-      format('SELECT ?? FROM t', [mark]),
-      'SELECT `[object Object]` FROM t'
-    );
+  it('should refuse a mark bound to an identifier placeholder, which has no name to quote', () => {
+    assert.throws(() => format('SELECT ?? FROM t', [mark]), noOwnName);
   });
 });
 

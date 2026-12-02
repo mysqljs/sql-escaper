@@ -6,11 +6,33 @@ const regex = {
   dot: /\./g,
 } as const;
 
-export const toIdentifier = (value: unknown): string =>
-  toText(
+const rejectNoOwnName = (): never => {
+  throw new TypeError(
+    'an identifier is undefined, null, a Symbol, or a function or object without a toString method of its own, which has no name to quote: pass the name as a string'
+  );
+};
+
+const objectToIdentifier = (value: object): string => {
+  const identifier = toText(
     value,
     'an identifier is an object with no toString method and no name to quote: pass the name as a string'
   );
+  const defaultText =
+    typeof value === 'function'
+      ? Function.prototype.toString.call(value)
+      : Object.prototype.toString.call(value);
+
+  return identifier === defaultText ? rejectNoOwnName() : identifier;
+};
+
+export const toIdentifier = (value: unknown): string => {
+  if (typeof value === 'object' || typeof value === 'function')
+    return value === null ? rejectNoOwnName() : objectToIdentifier(value);
+  if (value === undefined || typeof value === 'symbol')
+    return rejectNoOwnName();
+
+  return String(value);
+};
 
 export const escapeId = (
   value: SqlValue,
