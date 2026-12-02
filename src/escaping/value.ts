@@ -17,7 +17,7 @@ import { writeTemporal } from './temporal.js';
 /** Counts the texts returned by `toSqlString`: any other value writes text that is empty or cannot form a comment with the characters around it. */
 export let sqlStringsWritten = 0;
 
-/** Counts the objects written as `key = value` pairs. */
+/** Counts the objects `writeNonEmptyAssignments` writes as `key = value` pairs. */
 export let assignmentsWritten = 0;
 
 const writeAssignments = (

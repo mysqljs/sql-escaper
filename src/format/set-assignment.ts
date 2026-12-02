@@ -1,5 +1,4 @@
 import type { SetListReader } from '../types.js';
-import { rejectListBufferOrDateToSet } from '../escaping/value.js';
 import { scanFlag } from '../mode-flags.js';
 import {
   charCode,
@@ -8,23 +7,17 @@ import {
 } from '../scanning/characters.js';
 import { rejectAmbiguousQuote } from '../scanning/sql-context.js';
 import { NOT_SEARCHED } from '../sentinels.js';
-import { isExpandable, isTemporal } from '../value-kinds.js';
 import {
   createSetListReader,
   findSetKeyword,
   isInSetAssignmentList,
 } from './set-assignment-list.js';
 
-const rejectUnmarkedObjectToSet = (): never => {
+export const rejectUnmarkedObjectToSet = (): never => {
   throw new TypeError(
     'an object where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs is not marked to expand, so stringifyObjects would write it as a string that sets no column: mark it with expand() and the columns it may set'
   );
 };
-
-export const rejectValueToSet = (value: object): never =>
-  isExpandable(value) && !isTemporal(value)
-    ? rejectUnmarkedObjectToSet()
-    : rejectListBufferOrDateToSet();
 
 export const followsLetterOrComma = (
   sql: string,

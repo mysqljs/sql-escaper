@@ -517,6 +517,7 @@ describe('Everyday queries: a list or a buffer is refused where format expects a
       sql: 'UPDATE t\n  SET\n    ?\n  WHERE id = 1',
     },
     { name: 'an INSERT SET clause', sql: 'INSERT INTO t SET ?' },
+    { name: 'a lowercase SET clause', sql: 'update t set ?' },
     {
       name: 'a SET clause after another assignment',
       sql: 'UPDATE t SET a = 1, ?',
@@ -524,6 +525,10 @@ describe('Everyday queries: a list or a buffer is refused where format expects a
     {
       name: 'an ON DUPLICATE KEY UPDATE clause',
       sql: 'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?',
+    },
+    {
+      name: 'a lowercase ON DUPLICATE KEY UPDATE clause',
+      sql: 'insert into t (id) values (1) on duplicate key update ?',
     },
     {
       name: 'an ON DUPLICATE KEY UPDATE clause after another assignment',
