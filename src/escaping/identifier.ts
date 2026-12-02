@@ -1,9 +1,16 @@
 import type { SqlValue } from '../types.js';
+import { toText } from './string.js';
 
 const regex = {
   backtick: /`/g,
   dot: /\./g,
 } as const;
+
+export const toIdentifier = (value: unknown): string =>
+  toText(
+    value,
+    'an identifier is an object with no toString method and no name to quote: pass the name as a string'
+  );
 
 export const escapeId = (
   value: SqlValue,
@@ -22,7 +29,7 @@ export const escapeId = (
     return sql;
   }
 
-  const identifier = String(value);
+  const identifier = typeof value === 'string' ? value : toIdentifier(value);
   const quoted =
     identifier.indexOf('`') === -1
       ? identifier

@@ -49,6 +49,13 @@ export type SqlMode = {
   noBackslashEscapes?: boolean;
 };
 
+/** The methods `String` may call to turn an object into text, in the order it tries them. */
+export type StringConversions = {
+  readonly [Symbol.toPrimitive]?: unknown;
+  readonly toString?: unknown;
+  readonly valueOf?: unknown;
+};
+
 /** How far one SET or ON DUPLICATE KEY UPDATE clause has been read, from the end of its keyword up to `position`. */
 export type SetListReader = {
   readonly setEnd: number;

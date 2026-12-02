@@ -195,6 +195,8 @@ escape({ a: 'b' }, true);
 // => "'[object Object]'"
 ```
 
+An object without a `toString` method, such as `Object.create(null)` or `JSON.parse('{"toString": 1}')`, has no text to write and throws a `TypeError`.
+
 Objects with a `toSqlString` method will have that method called:
 
 ```js

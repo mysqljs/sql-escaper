@@ -1,7 +1,10 @@
 import type { SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
-import { format as _format } from '../src/index.ts';
+import { format as _format, expand } from '../src/index.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
+import { noTextToWrite } from './__utils__/noTextToWrite.ts';
+import { withoutPrototype } from './__utils__/withoutPrototype.ts';
+import { withoutStringForm } from './__utils__/withoutStringForm.ts';
 
 const format = (sql: string, values?: SqlValue) => _format(sql, values, false);
 
@@ -880,6 +883,97 @@ describe('stringifyObjects as false: each nested format call finds its own SET c
     assert.strictEqual(
       actual,
       "SELECT (UPDATE u SET `c` = 3), '[object Object]'"
+    );
+  });
+});
+
+describe('stringifyObjects as false: an object with no string form throws a TypeError that says so, wherever it stays a value', () => {
+  const ownError = new RangeError("the object's own conversion failed");
+  const positions: {
+    name: string;
+    sql: string;
+    values: (value: Record<string, unknown>) => SqlValue[];
+  }[] = [
+    {
+      name: 'compared with a column',
+      sql: 'SELECT * FROM t WHERE a = ?',
+      values: (value) => [value],
+    },
+    {
+      name: 'in a list',
+      sql: 'SELECT * FROM t WHERE id IN (?)',
+      values: (value) => [[1, value]],
+    },
+    {
+      name: 'in a Set',
+      sql: 'SELECT * FROM t WHERE id IN (?)',
+      values: (value) => [new Set([1, value])],
+    },
+    {
+      name: 'as the value of an object expanded in SET',
+      sql: 'UPDATE t SET ?',
+      values: (value) => [{ a: value }],
+    },
+    {
+      name: 'as the value of a Map expanded in SET',
+      sql: 'UPDATE t SET ?',
+      values: (value) => [new Map([['a', value]])],
+    },
+    {
+      name: 'as the value of an expand mark',
+      sql: 'SELECT * FROM t WHERE ?',
+      values: (value) => [expand({ a: value })],
+    },
+  ];
+  const queries = [
+    {
+      name: 'an object without a prototype expanded in SET',
+      sql: 'UPDATE t SET ?',
+      values: [withoutPrototype({ id: 1 })],
+      expected: 'UPDATE t SET `id` = 1',
+    },
+    {
+      name: 'a JSON object whose toString is not a function expanded in SET',
+      sql: 'UPDATE t SET ?',
+      values: [JSON.parse('{"toString":"x","a":1}')],
+      expected: "UPDATE t SET `toString` = 'x', `a` = 1",
+    },
+    {
+      name: 'an object without a prototype that has its own valueOf',
+      sql: 'SELECT * FROM t WHERE a = ?',
+      values: [withoutPrototype({ valueOf: () => 7 })],
+      expected: "SELECT * FROM t WHERE a = '7'",
+    },
+    {
+      name: 'an object without a prototype that has its own Symbol.toPrimitive',
+      sql: 'SELECT * FROM t WHERE a = ?',
+      values: [withoutPrototype({ [Symbol.toPrimitive]: () => 'prim' })],
+      expected: "SELECT * FROM t WHERE a = 'prim'",
+    },
+  ];
+  const throwingToString = {
+    toString: (): string => {
+      throw ownError;
+    },
+  };
+
+  for (const { name: position, sql, values } of positions)
+    for (const { name, value } of withoutStringForm)
+      it(`should throw for ${name} ${position}`, () => {
+        assert.throws(() => format(sql, values(value)), noTextToWrite);
+      });
+
+  for (const { name, sql, values, expected } of queries)
+    it(`should still write ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+
+  it("should pass on the error thrown by the object's own toString unchanged", () => {
+    assert.throws(
+      () => format('SELECT * FROM t WHERE a = ?', [throwingToString]),
+      (error) => error === ownError
     );
   });
 });
