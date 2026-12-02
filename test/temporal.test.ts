@@ -1,6 +1,7 @@
 import { Temporal as TemporalPolyfill } from '@js-temporal/polyfill';
 import { assert, describe, it, test } from 'poku';
 import { escape, EXPAND_SYMBOL, format, isExpand, raw } from '../src/index.ts';
+import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 
 /**
@@ -123,14 +124,14 @@ describe('Temporal: a Temporal that carries the properties of a mark is written 
     it(`should refuse a marked ${name} in SET and ON DUPLICATE KEY UPDATE, as it refuses the ${name} itself`, () => {
       assert.throws(
         () => format('UPDATE t SET ?', [withMark(make())]),
-        noColumnToSet
+        listBufferOrDateToSet
       );
       assert.throws(
         () =>
           format('INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?', [
             withMark(make()),
           ]),
-        noColumnToSet
+        listBufferOrDateToSet
       );
     });
 
@@ -147,22 +148,28 @@ describe('Temporal: a Temporal that carries the properties of a mark is written 
     });
   }
 
-  it('should write a marked Temporal nested in a list or an object, or bound while objects are stringified, as the Temporal itself', () => {
+  it('should write a marked Temporal nested in a list or an object as the Temporal itself', () => {
     const inList = format('SELECT * FROM t WHERE x IN (?)', [
       [withMark(Temporal.PlainDate.from('2026-11-29'))],
     ]);
     const inField = format('UPDATE t SET ?', [
       { at: withMark(Temporal.PlainDate.from('2026-11-29')) },
     ]);
-    const stringified = format(
-      'UPDATE t SET ?',
-      [withMark(Temporal.PlainDate.from('2026-11-29'))],
-      true
-    );
 
     assert.strictEqual(inList, "SELECT * FROM t WHERE x IN ('2026-11-29')");
     assert.strictEqual(inField, "UPDATE t SET `at` = '2026-11-29'");
-    assert.strictEqual(stringified, "UPDATE t SET '2026-11-29'");
+  });
+
+  it('should refuse a marked Temporal bound in SET while objects are stringified, where it is written as the Temporal itself and sets no column', () => {
+    assert.throws(
+      () =>
+        format(
+          'UPDATE t SET ?',
+          [withMark(Temporal.PlainDate.from('2026-11-29'))],
+          true
+        ),
+      listBufferOrDateToSet
+    );
   });
 });
 
@@ -328,38 +335,35 @@ describe('Temporal: a marked Temporal sets the columns it owns, never the conten
 
 describe('Temporal: a Temporal and the marks around it keep their behavior', () => {
   for (const { name, make, written } of temporals) {
-    it(`should refuse the ${name} itself in SET and ON DUPLICATE KEY UPDATE, where it has no column to set`, () => {
-      assert.throws(() => format('UPDATE t SET ?', [make()]), noColumnToSet);
-      assert.throws(
-        () =>
-          format('INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?', [
-            make(),
-          ]),
-        noColumnToSet
-      );
+    it(`should refuse the ${name} itself in SET and ON DUPLICATE KEY UPDATE, where it has no column to set, whatever stringifyObjects is`, () => {
+      for (const stringifyObjects of [undefined, false, true]) {
+        assert.throws(
+          () => format('UPDATE t SET ?', [make()], stringifyObjects),
+          listBufferOrDateToSet
+        );
+        assert.throws(
+          () =>
+            format(
+              'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?',
+              [make()],
+              stringifyObjects
+            ),
+          listBufferOrDateToSet
+        );
+      }
     });
 
-    it(`should write the ${name} itself in SET and ON DUPLICATE KEY UPDATE when stringifyObjects is true, as it writes a Date there`, () => {
-      const update = format('UPDATE t SET ?', [make()], true, 'Z');
-      const duplicate = format(
-        'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?',
+    it(`should write the ${name} itself outside SET`, () => {
+      const unset = format('SELECT * FROM t WHERE x = ?', [make()], false, 'Z');
+      const stringified = format(
+        'SELECT * FROM t WHERE x = ?',
         [make()],
         true,
         'Z'
       );
 
-      assert.strictEqual(update, `UPDATE t SET ${written}`);
-      assert.strictEqual(
-        duplicate,
-        `INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ${written}`
-      );
-    });
-
-    it(`should write the ${name} itself outside SET`, () => {
-      assert.strictEqual(
-        format('SELECT * FROM t WHERE x = ?', [make()], false, 'Z'),
-        `SELECT * FROM t WHERE x = ${written}`
-      );
+      assert.strictEqual(unset, `SELECT * FROM t WHERE x = ${written}`);
+      assert.strictEqual(stringified, `SELECT * FROM t WHERE x = ${written}`);
     });
   }
 

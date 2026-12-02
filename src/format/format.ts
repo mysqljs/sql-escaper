@@ -2,10 +2,11 @@ import type { Expand, SqlMode, SqlValue, Timezone } from '../types.js';
 import { writeDate } from '../escaping/date.js';
 import { escapeId } from '../escaping/identifier.js';
 import {
+  assignmentsWritten,
   escapeNonDateObject,
   escapeValue,
-  rejectNoColumnToSet,
   sqlStringsWritten,
+  writeBoundAssignments,
   writeNonEmptyAssignments,
   writeNumber,
   writeObjectAsText,
@@ -28,7 +29,7 @@ import {
   findNextPlaceholder,
   rejectAmbiguousStringsAfter,
 } from '../placeholders/positional.js';
-import { charCode } from '../scanning/characters.js';
+import { charCode, toLower } from '../scanning/characters.js';
 import { indexOfExecutableCommentOpener } from '../scanning/comment-syntax.js';
 import { NOT_SEARCHED } from '../sentinels.js';
 import { isDate, isExpandable, isMark, isTemporal } from '../value-kinds.js';
@@ -40,7 +41,7 @@ import {
 import {
   createSetAssignmentTest,
   followsLetterOrComma,
-  rejectUnmarkedObjectToSet,
+  rejectValueToSet,
 } from './set-assignment.js';
 
 const regex = {
@@ -112,42 +113,61 @@ export const format = (
         modeFlags
       );
     else if (stringifyObjects) {
-      if (isDate(currentValue))
-        escapedValue = writeDate(currentValue, timezone || 'local', modeFlags);
-      else {
-        const written = writeObjectUnlessText(
-          currentValue,
-          stringifyObjects,
-          timezone,
-          true,
-          modeFlags
-        );
+      const assignmentsBefore = assignmentsWritten;
+      const written = isDate(currentValue)
+        ? writeDate(currentValue, timezone || 'local', modeFlags)
+        : writeObjectUnlessText(
+            currentValue,
+            stringifyObjects,
+            timezone,
+            true,
+            modeFlags
+          );
 
-        if (written === undefined) {
-          if (followsLetterOrComma(sql, chunkIndex, placeholderPosition)) {
-            if (firstKeywordBeforeObject === NOT_SEARCHED)
-              firstKeywordBeforeObject = sql.search(regex.setOrKeyUpdate);
+      if (
+        written === undefined ||
+        (sqlStringsWritten === sqlStringsBefore &&
+          assignmentsWritten === assignmentsBefore)
+      ) {
+        const before = sql.charCodeAt(placeholderPosition - 1);
+        const previousCode =
+          before === charCode.space
+            ? sql.charCodeAt(placeholderPosition - 2)
+            : before;
+        const previousLower = toLower(previousCode);
 
+        // Only a comma, whitespace, or the last letter of SET or UPDATE comes right before a placeholder that starts an assignment.
+        if (
+          previousCode === charCode.comma ||
+          previousCode <= charCode.space ||
+          previousLower === charCode.lowercaseT ||
+          previousLower === charCode.lowercaseE
+        ) {
+          if (firstKeywordBeforeObject === NOT_SEARCHED)
+            firstKeywordBeforeObject = sql.search(regex.setOrKeyUpdate);
+
+          if (
+            firstKeywordBeforeObject !== -1 &&
+            firstKeywordBeforeObject < placeholderPosition &&
+            (written !== undefined || isExpandable(currentValue))
+          ) {
+            if (isObjectInAssignmentList === undefined)
+              isObjectInAssignmentList = createSetAssignmentTest(
+                sql,
+                modeFlags
+              );
             if (
-              firstKeywordBeforeObject !== -1 &&
-              firstKeywordBeforeObject < placeholderPosition &&
-              isExpandable(currentValue)
-            ) {
-              if (isObjectInAssignmentList === undefined)
-                isObjectInAssignmentList = createSetAssignmentTest(
-                  sql,
-                  modeFlags
-                );
-              if (
-                isObjectInAssignmentList(chunkIndex, placeholderPosition, false)
-              )
-                rejectUnmarkedObjectToSet();
-            }
+              isObjectInAssignmentList(chunkIndex, placeholderPosition, false)
+            )
+              rejectValueToSet(currentValue);
           }
-
-          escapedValue = writeObjectAsText(currentValue, modeFlags);
-        } else escapedValue = written;
+        }
       }
+
+      escapedValue =
+        written === undefined
+          ? writeObjectAsText(currentValue, modeFlags)
+          : written;
     } else if (!isExpandable(currentValue)) {
       if (isDate(currentValue)) {
         if (followsLetterOrComma(sql, chunkIndex, placeholderPosition)) {
@@ -161,12 +181,12 @@ export const format = (
             if (isSetAssignment === undefined)
               isSetAssignment = createSetAssignmentTest(sql, modeFlags);
             if (isSetAssignment(chunkIndex, placeholderPosition, false))
-              rejectNoColumnToSet();
+              rejectValueToSet(currentValue);
           }
         }
 
         escapedValue = writeDate(currentValue, timezone || 'local', modeFlags);
-      } else
+      } else {
         escapedValue = escapeNonDateObject(
           currentValue,
           true,
@@ -174,12 +194,42 @@ export const format = (
           false,
           modeFlags
         );
+
+        if (sqlStringsWritten === sqlStringsBefore) {
+          const before = sql.charCodeAt(placeholderPosition - 1);
+          const previousCode =
+            before === charCode.space
+              ? sql.charCodeAt(placeholderPosition - 2)
+              : before;
+          const previousLower = toLower(previousCode);
+
+          if (
+            previousCode === charCode.comma ||
+            previousCode <= charCode.space ||
+            previousLower === charCode.lowercaseT ||
+            previousLower === charCode.lowercaseE
+          ) {
+            if (firstPossibleKeyword === NOT_SEARCHED)
+              firstPossibleKeyword = sql.search(regex.setOrKeyUpdate);
+
+            if (
+              firstPossibleKeyword !== -1 &&
+              firstPossibleKeyword < placeholderPosition
+            ) {
+              if (isSetAssignment === undefined)
+                isSetAssignment = createSetAssignmentTest(sql, modeFlags);
+              if (isSetAssignment(chunkIndex, placeholderPosition, false))
+                rejectValueToSet(currentValue);
+            }
+          }
+        }
+      }
     } else if (!isMark(currentValue)) {
       if (isSetAssignment === undefined)
         isSetAssignment = createSetAssignmentTest(sql, modeFlags);
 
       escapedValue = isSetAssignment(chunkIndex, placeholderPosition, true)
-        ? writeNonEmptyAssignments(currentValue, timezone, modeFlags)
+        ? writeBoundAssignments(currentValue, timezone, modeFlags)
         : escapeValue(currentValue, true, timezone, false, modeFlags);
     } else if (isTemporal(currentValue)) {
       const mark: Expand = currentValue;
@@ -188,7 +238,7 @@ export const format = (
         isSetAssignment = createSetAssignmentTest(sql, modeFlags);
 
       escapedValue = isSetAssignment(chunkIndex, placeholderPosition, true)
-        ? writeNonEmptyAssignments(mark, timezone, modeFlags, 'value')
+        ? writeBoundAssignments(mark, timezone, modeFlags, 'value')
         : escapeValue(currentValue, true, timezone, false, modeFlags);
     } else
       escapedValue = writeNonEmptyAssignments(

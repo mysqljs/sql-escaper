@@ -11,6 +11,7 @@ import {
   objectToValues,
   raw,
 } from '../src/index.ts';
+import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 
@@ -494,12 +495,6 @@ describe('Everyday queries: a Uint8Array is written as a hex literal', () => {
       values: [new Uint8Array([])],
       expected: "SELECT * FROM files WHERE data = X''",
     },
-    {
-      name: 'a Uint8Array after SET, as a hex literal rather than key = value pairs',
-      sql: 'UPDATE files SET ?',
-      values: [new Uint8Array([0x01, 0x02])],
-      expected: "UPDATE files SET X'0102'",
-    },
   ];
 
   for (const { name, sql, values, expected } of queries)
@@ -507,6 +502,155 @@ describe('Everyday queries: a Uint8Array is written as a hex literal', () => {
       const actual = format(sql, values, false);
 
       assert.strictEqual(actual, expected);
+    });
+});
+
+describe('Everyday queries: a list or a buffer is refused where format expects an assignment list', () => {
+  const assignmentLists = [
+    { name: 'an UPDATE SET clause', sql: 'UPDATE t SET ? WHERE id = 1' },
+    {
+      name: 'a SET clause with no space before the placeholder',
+      sql: 'UPDATE t SET?',
+    },
+    {
+      name: 'a SET clause with the placeholder on its own indented line',
+      sql: 'UPDATE t\n  SET\n    ?\n  WHERE id = 1',
+    },
+    { name: 'an INSERT SET clause', sql: 'INSERT INTO t SET ?' },
+    {
+      name: 'a SET clause after another assignment',
+      sql: 'UPDATE t SET a = 1, ?',
+    },
+    {
+      name: 'an ON DUPLICATE KEY UPDATE clause',
+      sql: 'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?',
+    },
+    {
+      name: 'an ON DUPLICATE KEY UPDATE clause after another assignment',
+      sql: 'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE a = 1, ?',
+    },
+    { name: 'a session SET statement', sql: 'SET ?' },
+  ];
+  const listsAndBuffers: { name: string; make: () => SqlValue }[] = [
+    { name: 'an array', make: () => ['a', 'b'] },
+    { name: 'an array of one value', make: () => [1] },
+    { name: 'an empty array', make: () => [] },
+    { name: 'nested arrays', make: () => [[1, 'a']] },
+    { name: 'a Set', make: () => new Set(['a', 'b']) },
+    { name: 'a Buffer', make: () => Buffer.from([0x01, 0x02]) },
+    { name: 'a Uint8Array', make: () => new Uint8Array([0x01, 0x02]) },
+  ];
+
+  for (const { name: list, sql } of assignmentLists)
+    for (const { name, make } of listsAndBuffers)
+      it(`should refuse ${name} in ${list}, where it sets no column`, () => {
+        assert.throws(() => format(sql, [make()]), listBufferOrDateToSet);
+        assert.throws(
+          () => format(sql, [make()], false),
+          listBufferOrDateToSet
+        );
+        assert.throws(() => format(sql, [make()], true), listBufferOrDateToSet);
+      });
+
+  it('should write a list of raw SQL in an assignment list, whose text may set the columns', () => {
+    const values = [[raw('a = 1'), raw('b = NOW()')]];
+    const unset = format('UPDATE t SET ?', values);
+    const stringified = format('UPDATE t SET ?', values, true);
+
+    assert.strictEqual(unset, 'UPDATE t SET a = 1, b = NOW()');
+    assert.strictEqual(stringified, 'UPDATE t SET a = 1, b = NOW()');
+  });
+});
+
+describe('Everyday queries: a list or a buffer stays a value outside an assignment list', () => {
+  const queries: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    expected: string;
+  }[] = [
+    {
+      name: 'an array in IN (?)',
+      sql: 'SELECT * FROM t WHERE id IN (?)',
+      values: [[1, 2]],
+      expected: 'SELECT * FROM t WHERE id IN (1, 2)',
+    },
+    {
+      name: 'an array in IN (?) after a SET clause',
+      sql: 'UPDATE t SET a = 1 WHERE id IN (?)',
+      values: [[1, 2]],
+      expected: 'UPDATE t SET a = 1 WHERE id IN (1, 2)',
+    },
+    {
+      name: 'nested arrays in a bulk INSERT',
+      sql: 'INSERT INTO t (a, b) VALUES ?',
+      values: [
+        [
+          [1, 'a'],
+          [2, 'b'],
+        ],
+      ],
+      expected: "INSERT INTO t (a, b) VALUES (1, 'a'), (2, 'b')",
+    },
+    {
+      name: 'nested arrays in a bulk INSERT before ON DUPLICATE KEY UPDATE',
+      sql: 'INSERT INTO t (a, b) VALUES ? ON DUPLICATE KEY UPDATE b = VALUES(b)',
+      values: [[[1, 'a']]],
+      expected:
+        "INSERT INTO t (a, b) VALUES (1, 'a') ON DUPLICATE KEY UPDATE b = VALUES(b)",
+    },
+    {
+      name: 'nested arrays in a bulk INSERT after a SET statement',
+      sql: 'SET @a = 1; INSERT INTO t (a, b) VALUES ?',
+      values: [[[1, 'a']]],
+      expected: "SET @a = 1; INSERT INTO t (a, b) VALUES (1, 'a')",
+    },
+    {
+      name: 'a Buffer after a comma in VALUES',
+      sql: 'INSERT INTO files (name, data) VALUES (?, ?)',
+      values: ['a', Buffer.from([0x01, 0x02])],
+      expected: "INSERT INTO files (name, data) VALUES ('a', X'0102')",
+    },
+    {
+      name: 'a Buffer after = in a SET clause',
+      sql: 'UPDATE files SET data = ? WHERE id = 1',
+      values: [Buffer.from([0x01, 0x02])],
+      expected: "UPDATE files SET data = X'0102' WHERE id = 1",
+    },
+    {
+      name: 'a Uint8Array after = in an ON DUPLICATE KEY UPDATE clause',
+      sql: 'INSERT INTO files (id) VALUES (1) ON DUPLICATE KEY UPDATE data = ?',
+      values: [new Uint8Array([0x01, 0x02])],
+      expected:
+        "INSERT INTO files (id) VALUES (1) ON DUPLICATE KEY UPDATE data = X'0102'",
+    },
+    {
+      name: 'an array after SET NAMES',
+      sql: 'SET NAMES ?',
+      values: [['utf8mb4']],
+      expected: "SET NAMES 'utf8mb4'",
+    },
+    {
+      name: 'an array in FIND_IN_SET',
+      sql: 'SELECT * FROM t WHERE FIND_IN_SET(?, tags)',
+      values: [['a']],
+      expected: "SELECT * FROM t WHERE FIND_IN_SET('a', tags)",
+    },
+    {
+      name: 'a Set inside a function call in a SET clause',
+      sql: 'UPDATE t SET a = IF(x, ?, y)',
+      values: [new Set([1])],
+      expected: 'UPDATE t SET a = IF(x, 1, y)',
+    },
+  ];
+
+  for (const { name, sql, values, expected } of queries)
+    it(`should write ${name}`, () => {
+      const unset = format(sql, values);
+      const stringified = format(sql, values, true);
+
+      assert.strictEqual(unset, expected);
+      assert.strictEqual(stringified, expected);
     });
 });
 
@@ -1066,12 +1210,6 @@ describe('Everyday queries: a Set binds like an array and a Map like an object',
       sql: 'SELECT * FROM t WHERE data = ?',
       values: [new Map([['x', 1]])],
       expected: "SELECT * FROM t WHERE data = '[object Map]'",
-    },
-    {
-      name: 'a Set in SET, as a list',
-      sql: 'UPDATE t SET ?',
-      values: [new Set(['a', 'b'])],
-      expected: "UPDATE t SET 'a', 'b'",
     },
     {
       name: 'an empty Set in IN (?), as an empty list',

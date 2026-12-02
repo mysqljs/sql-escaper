@@ -372,11 +372,12 @@ format(
 // => "INSERT INTO users (name, email) VALUES ('foo', 'bar@test.com') ON DUPLICATE KEY UPDATE `name` = 'foo', `email` = 'bar@test.com'"
 ```
 
-When `stringifyObjects` is truthy, only objects marked with [`expand`](#expand) are expanded in these contexts, and an unmarked object or `Map` throws a `TypeError` instead of producing a query the server rejects. Unless `stringifyObjects` is truthy, a `Date` or a `Temporal` value throws a `TypeError` there too, since it has no `key = value` pair to expand:
+When `stringifyObjects` is truthy, only objects marked with [`expand`](#expand) are expanded in these contexts, and an unmarked object or `Map` throws a `TypeError` instead of producing a query the server rejects. Whatever `stringifyObjects` is, an array, a `Set`, a `Buffer`, a `Uint8Array`, a `Date`, or a `Temporal` value throws a `TypeError` there too, since it has no `key = value` pair to expand. Only an array or a `Set` that holds [`raw`](#raw) SQL is written as it is, since the raw SQL may set the columns:
 
 ```js
 format('UPDATE users SET ?', [{ name: 'foo' }], true); // throws TypeError
-format('UPDATE users SET ?', [new Date()]); // throws TypeError
+format('UPDATE users SET ?', [['foo', 'bar@test.com']]); // throws TypeError
+format('UPDATE users SET ?', [new Date()], true); // throws TypeError
 ```
 
 #### Maps in SET clauses
