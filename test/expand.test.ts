@@ -1,8 +1,18 @@
-import type { Expand } from '../src/index.ts';
+import type { Expand, SqlValue } from '../src/index.ts';
 import { Buffer } from 'node:buffer';
 import { Temporal as TemporalPolyfill } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
-import { escape, expand, format, isExpand, raw } from '../src/index.ts';
+import {
+  escape,
+  expand,
+  format,
+  isExpand,
+  objectToValues,
+  raw,
+} from '../src/index.ts';
+import { listNotOneValue } from './__utils__/listNotOneValue.ts';
+import { listsNotOneValue } from './__utils__/listsNotOneValue.ts';
+import { listsOfOneValue } from './__utils__/listsOfOneValue.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 
 const MARK = Symbol.for('sql-escaper.expand');
@@ -166,13 +176,18 @@ describe('expand: marking an object never changes the text a SET clause produces
       expected: 'UPDATE t SET `a` = NULL, `b` = NULL',
     },
     {
-      name: 'an array, a Set, and a Buffer',
+      name: 'an array and a Set of one value, and a Buffer',
       value: {
-        ids: [1, 2],
+        ids: [1],
         tags: new Set(['x']),
         data: Buffer.from([1, 2]),
       },
-      expected: "UPDATE t SET `ids` = 1, 2, `tags` = 'x', `data` = X'0102'",
+      expected: "UPDATE t SET `ids` = 1, `tags` = 'x', `data` = X'0102'",
+    },
+    {
+      name: 'a Uint8Array',
+      value: { data: new Uint8Array([3, 4]) },
+      expected: "UPDATE t SET `data` = X'0304'",
     },
   ];
 
@@ -189,6 +204,128 @@ describe('expand: marking an object never changes the text a SET clause produces
       assert.strictEqual(unmarked, expected);
     });
   }
+});
+
+describe('expand: only a list of one value can be the value of a column', () => {
+  const writers: {
+    name: string;
+    write: (list: SqlValue) => string;
+    statement: (pair: string) => string;
+  }[] = [
+    {
+      name: 'a marked object in a SET clause',
+      write: (list) =>
+        format('UPDATE t SET ? WHERE id = 1', [expand({ tags: list })]),
+      statement: (pair) => `UPDATE t SET ${pair} WHERE id = 1`,
+    },
+    {
+      name: 'a marked object in a SET clause while format stringifies objects',
+      write: (list) =>
+        format('UPDATE t SET ? WHERE id = 1', [expand({ tags: list })], true),
+      statement: (pair) => `UPDATE t SET ${pair} WHERE id = 1`,
+    },
+    {
+      name: 'a marked object in an ON DUPLICATE KEY UPDATE clause',
+      write: (list) =>
+        format(
+          'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?',
+          [expand({ tags: list })],
+          true
+        ),
+      statement: (pair) =>
+        `INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ${pair}`,
+    },
+    {
+      name: 'a marked object in a WHERE clause',
+      write: (list) =>
+        format('SELECT * FROM t WHERE ?', [expand({ tags: list })], true),
+      statement: (pair) => `SELECT * FROM t WHERE ${pair}`,
+    },
+    {
+      name: 'a marked Map',
+      write: (list) =>
+        format('UPDATE t SET ?', [expand(new Map([['tags', list]]))], true),
+      statement: (pair) => `UPDATE t SET ${pair}`,
+    },
+    {
+      name: 'a marked object limited to its allowed columns',
+      write: (list) =>
+        format(
+          'UPDATE t SET ?',
+          [expand({ id: 1, tags: list }, ['tags'])],
+          true
+        ),
+      statement: (pair) => `UPDATE t SET ${pair}`,
+    },
+    {
+      name: 'a mark passed to escape',
+      write: (list) => escape(expand({ tags: list }), true),
+      statement: (pair) => pair,
+    },
+    {
+      name: 'an object passed to escape',
+      write: (list) => escape({ tags: list }),
+      statement: (pair) => pair,
+    },
+    {
+      name: 'a Map passed to escape',
+      write: (list) => escape(new Map([['tags', list]])),
+      statement: (pair) => pair,
+    },
+    {
+      name: 'an object passed to objectToValues',
+      write: (list) => objectToValues({ tags: list }),
+      statement: (pair) => pair,
+    },
+  ];
+
+  for (const { name: writer, write } of writers)
+    for (const { name, list } of listsNotOneValue)
+      it(`should refuse ${name} as the value of a column in ${writer}`, () => {
+        assert.throws(() => write(list), listNotOneValue);
+      });
+
+  for (const { name: writer, write, statement } of writers)
+    for (const { name, list, written } of listsOfOneValue)
+      it(`should write ${name} as the value of a column in ${writer}`, () => {
+        assert.strictEqual(write(list), statement(`\`tags\` = ${written}`));
+      });
+
+  it('should refuse a list of two values whether the object is marked, limited to its own keys, or not', () => {
+    const value = { ids: [1, 2] };
+
+    assert.throws(
+      () => format('UPDATE t SET ?', [expand(value)]),
+      listNotOneValue
+    );
+    assert.throws(
+      () => format('UPDATE t SET ?', [expand(value, ['ids'])]),
+      listNotOneValue
+    );
+    assert.throws(() => format('UPDATE t SET ?', [value]), listNotOneValue);
+  });
+
+  it('should write a list tagged as a Temporal value as the text of that value', () => {
+    const listTaggedAsTemporal = Object.defineProperty(
+      ['a', 'b'],
+      Symbol.toStringTag,
+      { value: 'Temporal.PlainDate' }
+    );
+    const statement = format('UPDATE t SET ?', [
+      expand({ tags: listTaggedAsTemporal }),
+    ]);
+
+    assert.strictEqual(statement, "UPDATE t SET `tags` = 'a,b'");
+  });
+
+  for (const { name, list, written } of listsNotOneValue)
+    it(`should still write ${name} as a list where it is not the value of a column`, () => {
+      const inList = format('SELECT * FROM t WHERE id IN (?)', [list]);
+      const escaped = escape(list, true);
+
+      assert.strictEqual(inList, `SELECT * FROM t WHERE id IN (${written})`);
+      assert.strictEqual(escaped, written);
+    });
 });
 
 describe('expand: nothing in a marked object reaches the output unescaped', () => {
@@ -303,8 +440,8 @@ describe('expand: only the mark itself counts, never a lookalike', () => {
     },
     {
       name: 'a mark around an array',
-      value: { [MARK]: true, value: [1, 2] },
-      inSet: 'UPDATE t SET `value` = 1, 2',
+      value: { [MARK]: true, value: [1] },
+      inSet: 'UPDATE t SET `value` = 1',
     },
     {
       name: 'a mark around null',

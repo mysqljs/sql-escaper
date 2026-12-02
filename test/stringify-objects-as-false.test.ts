@@ -2,6 +2,9 @@ import type { SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { format as _format, expand } from '../src/index.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
+import { listNotOneValue } from './__utils__/listNotOneValue.ts';
+import { listsNotOneValue } from './__utils__/listsNotOneValue.ts';
+import { listsOfOneValue } from './__utils__/listsOfOneValue.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
@@ -263,6 +266,81 @@ describe('stringifyObjects as false: an object with no column to set is refused 
 
     assert.strictEqual(query, "SELECT * FROM users WHERE '[object Object]'");
   });
+});
+
+describe('stringifyObjects as false: only a list of one value can be the value of a column in an assignment list', () => {
+  const positions: {
+    name: string;
+    sql: string;
+    values: (list: SqlValue) => SqlValue[];
+    statement: (pair: string) => string;
+  }[] = [
+    {
+      name: 'an object in an UPDATE SET clause',
+      sql: 'UPDATE users SET ? WHERE id = 1',
+      values: (list) => [{ name: 'foo', tags: list }],
+      statement: (pair) =>
+        `UPDATE users SET \`name\` = 'foo', ${pair} WHERE id = 1`,
+    },
+    {
+      name: 'an object in an INSERT SET clause',
+      sql: 'INSERT INTO users SET ?',
+      values: (list) => [{ tags: list }],
+      statement: (pair) => `INSERT INTO users SET ${pair}`,
+    },
+    {
+      name: 'an object after another assignment',
+      sql: 'UPDATE users SET name = ?, ?',
+      values: (list) => ['foo', { tags: list }],
+      statement: (pair) => `UPDATE users SET name = 'foo', ${pair}`,
+    },
+    {
+      name: 'an object in an ON DUPLICATE KEY UPDATE clause',
+      sql: 'INSERT INTO users (name) VALUES (?) ON DUPLICATE KEY UPDATE ?',
+      values: (list) => ['foo', { tags: list }],
+      statement: (pair) =>
+        `INSERT INTO users (name) VALUES ('foo') ON DUPLICATE KEY UPDATE ${pair}`,
+    },
+    {
+      name: 'a Map in an UPDATE SET clause',
+      sql: 'UPDATE users SET ?',
+      values: (list) => [new Map([['tags', list]])],
+      statement: (pair) => `UPDATE users SET ${pair}`,
+    },
+    {
+      name: 'a Map in an ON DUPLICATE KEY UPDATE clause',
+      sql: 'INSERT INTO users (name) VALUES (?) ON DUPLICATE KEY UPDATE ?',
+      values: (list) => ['foo', new Map([['tags', list]])],
+      statement: (pair) =>
+        `INSERT INTO users (name) VALUES ('foo') ON DUPLICATE KEY UPDATE ${pair}`,
+    },
+  ];
+
+  for (const { name: position, sql, values } of positions)
+    for (const { name, list } of listsNotOneValue)
+      it(`should refuse ${name} as the value of a column in ${position}`, () => {
+        assert.throws(() => format(sql, values(list)), listNotOneValue);
+      });
+
+  for (const { name: position, sql, values, statement } of positions)
+    for (const { name, list, written } of listsOfOneValue)
+      it(`should write ${name} as the value of a column in ${position}`, () => {
+        const actual = format(sql, values(list));
+
+        assert.strictEqual(actual, statement(`\`tags\` = ${written}`));
+      });
+
+  for (const { name, list, written } of listsNotOneValue)
+    it(`should still write ${name} as a list in IN (?) and in a bulk VALUES ?`, () => {
+      const inList = format('SELECT * FROM users WHERE id IN (?)', [list]);
+      const bulk = format('INSERT INTO users (tags) VALUES ?', [[list]]);
+
+      assert.strictEqual(
+        inList,
+        `SELECT * FROM users WHERE id IN (${written})`
+      );
+      assert.strictEqual(bulk, `INSERT INTO users (tags) VALUES (${written})`);
+    });
 });
 
 describe('stringifyObjects as false: an object expands at a later position of the assignment list', () => {
