@@ -197,11 +197,17 @@ escape({ a: 'b' }, true);
 
 An object without a `toString` method, such as `Object.create(null)` or `JSON.parse('{"toString": 1}')`, has no text to write and throws a `TypeError`.
 
-Objects with a `toSqlString` method will have that method called:
+Objects with a `toSqlString` method are written as the SQL that method returns, without escaping:
 
 ```js
 escape({ toSqlString: () => 'NOW()' }, true);
 // => 'NOW()'
+```
+
+A result that cannot be written as SQL, such as `undefined`, `NaN`, a date, a `Symbol`, a function, or an object without a `toString` method of its own, like a plain object or a `Promise`, throws a `TypeError`:
+
+```js
+escape({ toSqlString: async () => 'NOW()' }, true); // throws TypeError
 ```
 
 Without `stringifyObjects`, plain objects are converted to `key = value` pairs **(discouraged)**:
