@@ -13,17 +13,24 @@ import {
   isInSetAssignmentList,
 } from './set-assignment-list.js';
 
+export const rejectUnmarkedObjectToSet = (): never => {
+  throw new TypeError(
+    'an object where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs is not marked to expand, so stringifyObjects would write it as a string that sets no column: mark it with expand() and the columns it may set'
+  );
+};
+
 export const followsLetterOrComma = (
   sql: string,
   chunkIndex: number,
   placeholderPosition: number
 ): boolean => {
   let previous = placeholderPosition - 1;
+  let previousCode = previous >= chunkIndex ? sql.charCodeAt(previous) : 0;
 
-  while (previous >= chunkIndex && isWhitespace(sql.charCodeAt(previous)))
+  while (isWhitespace(previousCode)) {
     previous--;
-
-  const previousCode = previous >= chunkIndex ? sql.charCodeAt(previous) : 0;
+    previousCode = previous >= chunkIndex ? sql.charCodeAt(previous) : 0;
+  }
 
   return isAsciiLetter(previousCode) || previousCode === charCode.comma;
 };

@@ -133,14 +133,17 @@ export const arrayToList = (
   sqlMode?: SqlMode
 ): string => writeList(array, timezone, toModeFlags(sqlMode));
 
+export const writeObjectAsText = (value: object, modeFlags: number): string =>
+  escapeText(objectToText(value), modeFlags);
+
 // biome-ignore lint/complexity/useMaxParams: an options object would allocate on every escaped value
-export const escapeNonDateObject = (
+export const writeObjectUnlessText = (
   value: Extract<SqlValue, object>,
   stringifyObjects: boolean | undefined,
   timezone: Timezone | undefined,
   topLevel: boolean,
   modeFlags: number
-): string => {
+): string | undefined => {
   if (isTemporal(value)) return writeTemporal(value, timezone, modeFlags);
   if (Array.isArray(value)) return writeList(value, timezone, modeFlags);
   if (value instanceof Set)
@@ -160,7 +163,26 @@ export const escapeNonDateObject = (
   )
     return writeNonEmptyAssignments(value, timezone, modeFlags);
 
-  return escapeText(objectToText(value), modeFlags);
+  return undefined;
+};
+
+// biome-ignore lint/complexity/useMaxParams: an options object would allocate on every escaped value
+export const escapeNonDateObject = (
+  value: Extract<SqlValue, object>,
+  stringifyObjects: boolean | undefined,
+  timezone: Timezone | undefined,
+  topLevel: boolean,
+  modeFlags: number
+): string => {
+  const written = writeObjectUnlessText(
+    value,
+    stringifyObjects,
+    timezone,
+    topLevel,
+    modeFlags
+  );
+
+  return written === undefined ? writeObjectAsText(value, modeFlags) : written;
 };
 
 // biome-ignore lint/complexity/useMaxParams: an options object would allocate on every escaped value

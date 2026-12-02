@@ -372,17 +372,11 @@ format(
 // => "INSERT INTO users (name, email) VALUES ('foo', 'bar@test.com') ON DUPLICATE KEY UPDATE `name` = 'foo', `email` = 'bar@test.com'"
 ```
 
-Unless `stringifyObjects` is truthy, a `Date` or a `Temporal` value in these contexts has no `key = value` pair to expand, so it throws a `TypeError` instead of producing a query the server rejects:
+When `stringifyObjects` is truthy, only objects marked with [`expand`](#expand) are expanded in these contexts, and an unmarked object or `Map` throws a `TypeError` instead of producing a query the server rejects. Unless `stringifyObjects` is truthy, a `Date` or a `Temporal` value throws a `TypeError` there too, since it has no `key = value` pair to expand:
 
 ```js
+format('UPDATE users SET ?', [{ name: 'foo' }], true); // throws TypeError
 format('UPDATE users SET ?', [new Date()]); // throws TypeError
-```
-
-When `stringifyObjects` is truthy, objects are stringified unless marked with [`expand`](#expand):
-
-```js
-format('UPDATE users SET ?', [{ name: 'foo' }], true);
-// => "UPDATE users SET '[object Object]'"
 ```
 
 #### Maps in SET clauses
