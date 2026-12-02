@@ -1,6 +1,7 @@
 import { assert, describe, it } from 'poku';
-import { escape } from '../src/index.ts';
+import { arrayToList, escape, expand, objectToValues } from '../src/index.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
+import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 
 describe("Can't bypass via object injection using escape directly", () => {
   const value = { password: 1 };
@@ -120,4 +121,113 @@ describe('An object with no column to set is refused unless stringifyObjects is 
       assert.strictEqual(escape(value, true), stringified);
     });
   }
+});
+
+describe('An object with no string form throws a TypeError that says so, wherever its text is written', () => {
+  const ownError = new RangeError("the object's own conversion failed");
+  const withoutPrototype = (properties: object): Record<string, unknown> =>
+    Object.assign(Object.create(null), properties);
+  const withoutText: { name: string; value: Record<string, unknown> }[] = [
+    { name: 'an object without a prototype', value: withoutPrototype({}) },
+    {
+      name: 'a JSON object whose toString is not a function',
+      value: JSON.parse('{"toString":"x"}'),
+    },
+  ];
+  const positions: {
+    name: string;
+    write: (value: Record<string, unknown>) => string;
+  }[] = [
+    { name: 'stringified', write: (value) => escape(value, true) },
+    { name: 'in an array', write: (value) => escape([1, value], true) },
+    { name: 'in a nested array', write: (value) => escape([[1, value]], true) },
+    { name: 'in a Set', write: (value) => escape(new Set([1, value]), true) },
+    {
+      name: 'as the value of an expanded object',
+      write: (value) => escape({ a: value }),
+    },
+    {
+      name: 'as the value of an expanded Map',
+      write: (value) => escape(new Map([['a', value]])),
+    },
+    {
+      name: 'as the value of an expand mark',
+      write: (value) => escape(expand({ a: value }), true),
+    },
+    { name: 'given to arrayToList', write: (value) => arrayToList([value]) },
+    {
+      name: 'as the value given to objectToValues',
+      write: (value) => objectToValues({ a: value }),
+    },
+  ];
+  const written = [
+    {
+      name: 'an object without a prototype that has its own valueOf',
+      write: () => escape(withoutPrototype({ valueOf: () => 7 }), true),
+      expected: "'7'",
+    },
+    {
+      name: 'an object without a prototype that has its own Symbol.toPrimitive',
+      write: () =>
+        escape(withoutPrototype({ [Symbol.toPrimitive]: () => 'prim' }), true),
+      expected: "'prim'",
+    },
+    {
+      name: 'an object without a prototype expanded into its keys',
+      write: () => escape(withoutPrototype({ id: 1 })),
+      expected: '`id` = 1',
+    },
+    {
+      name: 'a JSON object whose toString is not a function expanded into its keys',
+      write: () => escape(JSON.parse('{"toString":"x","a":1}')),
+      expected: "`toString` = 'x', `a` = 1",
+    },
+  ];
+  const ownConversions = [
+    {
+      name: 'toString',
+      value: {
+        toString: (): string => {
+          throw ownError;
+        },
+      },
+    },
+    {
+      name: 'valueOf',
+      value: withoutPrototype({
+        valueOf: (): number => {
+          throw ownError;
+        },
+      }),
+    },
+    {
+      name: 'Symbol.toPrimitive',
+      value: withoutPrototype({
+        [Symbol.toPrimitive]: (): string => {
+          throw ownError;
+        },
+      }),
+    },
+  ];
+
+  for (const { name: position, write } of positions)
+    for (const { name, value } of withoutText)
+      it(`should throw for ${name} ${position}`, () => {
+        assert.throws(() => write(value), noTextToWrite);
+      });
+
+  for (const { name, write, expected } of written)
+    it(`should still write ${name}`, () => {
+      const actual = write();
+
+      assert.strictEqual(actual, expected);
+    });
+
+  for (const { name, value } of ownConversions)
+    it(`should pass on the error thrown by the object's own ${name} unchanged`, () => {
+      assert.throws(
+        () => escape(value, true),
+        (error) => error === ownError
+      );
+    });
 });

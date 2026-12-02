@@ -2,6 +2,7 @@ import type { Expand, SqlMode, SqlValue, Timezone } from '../types.js';
 import { Buffer } from 'buffer';
 import { sqlModeByFlags, toModeFlags } from '../mode-flags.js';
 import {
+  hasNoStringForm,
   hasOwnProperty,
   hasSqlString,
   isDate,
@@ -10,7 +11,7 @@ import {
   isTemporal,
 } from '../value-kinds.js';
 import { writeDate } from './date.js';
-import { escapeId } from './identifier.js';
+import { escapeId, toIdentifier } from './identifier.js';
 import { escapeString, escapeText } from './string.js';
 import { writeTemporal } from './temporal.js';
 
@@ -30,7 +31,7 @@ const writeAssignments = (
       if (typeof value === 'function') continue;
 
       if (sql.length > 0) sql += ', ';
-      sql += escapeId(String(key));
+      sql += escapeId(toIdentifier(key));
       sql += ' = ';
       sql += escapeValue(value, true, timezone, false, modeFlags);
     }
@@ -64,6 +65,23 @@ const rejectNonFiniteNumber = (value: number): never => {
   throw new TypeError(
     `a value is the number ${value}, which has no SQL literal: pass a finite number, or null for no value`
   );
+};
+
+const rejectUnconvertibleValue = (value: object, error: unknown): never => {
+  if (hasNoStringForm(value))
+    throw new TypeError(
+      'a value is an object with no toString method and no text to write: convert it to a string first, such as with JSON.stringify'
+    );
+
+  throw error;
+};
+
+const objectToText = (value: Extract<SqlValue, object>): string => {
+  try {
+    return String(value);
+  } catch (error) {
+    return rejectUnconvertibleValue(value, error);
+  }
 };
 
 export const writeNumber = (value: number): string => {
@@ -154,7 +172,7 @@ export const escapeNonDateObject = (
   )
     return writeNonEmptyAssignments(value, timezone, modeFlags);
 
-  return escapeText(String(value), modeFlags);
+  return escapeText(objectToText(value), modeFlags);
 };
 
 // biome-ignore lint/complexity/useMaxParams: an options object would allocate on every escaped value

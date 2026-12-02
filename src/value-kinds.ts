@@ -1,7 +1,15 @@
-import type { Expand, Raw, SqlValue, TemporalValue } from './types.js';
+import type {
+  Expand,
+  Raw,
+  SqlValue,
+  StringConversions,
+  TemporalValue,
+} from './types.js';
 import { EXPAND_SYMBOL } from './expand-symbol.js';
 
 export const hasOwnProperty = Object.prototype.hasOwnProperty;
+
+const valueOfReturningItself = Object.prototype.valueOf;
 
 export const isRecord = (value: unknown): value is Record<string, SqlValue> =>
   typeof value === 'object' &&
@@ -48,3 +56,20 @@ export const isMark = (value: object): value is Expand =>
   value[EXPAND_SYMBOL] === true &&
   isOwn(value, 'value') &&
   isMarkable(value.value);
+
+/** For an object `String` just failed on, tells whether the failure came from having no method to give text rather than from the object's own code. */
+export const hasNoStringForm = (value: StringConversions): boolean => {
+  try {
+    if (
+      typeof value[Symbol.toPrimitive] === 'function' ||
+      typeof value.toString === 'function'
+    )
+      return false;
+
+    const valueOf = value.valueOf;
+
+    return typeof valueOf !== 'function' || valueOf === valueOfReturningItself;
+  } catch {
+    return false;
+  }
+};

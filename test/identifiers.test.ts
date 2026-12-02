@@ -1,5 +1,6 @@
 import { assert, describe, it } from 'poku';
-import { escapeId, format } from '../src/index.ts';
+import { escape, escapeId, format } from '../src/index.ts';
+import { noNameToQuote } from './__utils__/noNameToQuote.ts';
 
 describe('Identifiers: a name is quoted so it can never break out', () => {
   const identifiers = [
@@ -122,4 +123,96 @@ describe('Identifiers: placeholders and object keys follow the same quoting', ()
       'SELECT `a``b` FROM t'
     );
   });
+});
+
+describe('Identifiers: an object with no string form throws a TypeError that says so', () => {
+  const ownError = new RangeError("the object's own conversion failed");
+  const withoutPrototype = (properties: object): Record<string, unknown> =>
+    Object.assign(Object.create(null), properties);
+  const withValueOf = withoutPrototype({ valueOf: () => 7 });
+  const withoutName: { name: string; value: Record<string, unknown> }[] = [
+    { name: 'an object without a prototype', value: withoutPrototype({}) },
+    {
+      name: 'a JSON object whose toString is not a function',
+      value: JSON.parse('{"toString":"x"}'),
+    },
+  ];
+  const positions: {
+    name: string;
+    write: (value: Record<string, unknown>) => string;
+  }[] = [
+    { name: 'given to escapeId', write: (value) => escapeId(value) },
+    {
+      name: 'in a list given to escapeId',
+      write: (value) => escapeId(['a', value]),
+    },
+    {
+      name: 'bound to an identifier placeholder',
+      write: (value) => format('SELECT ?? FROM t', [value]),
+    },
+    {
+      name: 'as the key of a Map expanded in SET',
+      // @ts-expect-error: testing an object key of a Map at runtime
+      write: (value) => format('UPDATE t SET ?', [new Map([[value, 1]])]),
+    },
+    {
+      name: 'as the key of a Map given to escape',
+      // @ts-expect-error: testing an object key of a Map at runtime
+      write: (value) => escape(new Map([[value, 1]])),
+    },
+  ];
+  const identifiers = [
+    {
+      name: 'an object without a prototype that has its own valueOf',
+      write: () => escapeId(withValueOf),
+      expected: '`7`',
+    },
+    {
+      name: 'an object without a prototype that has its own Symbol.toPrimitive',
+      write: () =>
+        escapeId(withoutPrototype({ [Symbol.toPrimitive]: () => 'prim' })),
+      expected: '`prim`',
+    },
+    {
+      name: 'a Map key without a prototype that has its own valueOf',
+      // @ts-expect-error: testing an object key of a Map at runtime
+      write: () => format('UPDATE t SET ?', [new Map([[withValueOf, 1]])]),
+      expected: 'UPDATE t SET `7` = 1',
+    },
+  ];
+  const throwingToString = {
+    toString: (): string => {
+      throw ownError;
+    },
+  };
+  const ownErrorPositions = [
+    {
+      name: 'an object given to escapeId',
+      write: () => escapeId(throwingToString),
+    },
+    {
+      name: 'a Map key expanded in SET',
+      write: () =>
+        // @ts-expect-error: testing an object key of a Map at runtime
+        format('UPDATE t SET ?', [new Map([[throwingToString, 1]])]),
+    },
+  ];
+
+  for (const { name: position, write } of positions)
+    for (const { name, value } of withoutName)
+      it(`should throw for ${name} ${position}`, () => {
+        assert.throws(() => write(value), noNameToQuote);
+      });
+
+  for (const { name, write, expected } of identifiers)
+    it(`should still quote ${name}`, () => {
+      const actual = write();
+
+      assert.strictEqual(actual, expected);
+    });
+
+  for (const { name, write } of ownErrorPositions)
+    it(`should pass on the error thrown by the toString of ${name} unchanged`, () => {
+      assert.throws(write, (error) => error === ownError);
+    });
 });

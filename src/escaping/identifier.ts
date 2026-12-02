@@ -1,9 +1,30 @@
 import type { SqlValue } from '../types.js';
+import { hasNoStringForm } from '../value-kinds.js';
 
 const regex = {
   backtick: /`/g,
   dot: /\./g,
 } as const;
+
+const rejectUnconvertibleIdentifier = (
+  value: unknown,
+  error: unknown
+): never => {
+  if (typeof value === 'object' && value !== null && hasNoStringForm(value))
+    throw new TypeError(
+      'an identifier is an object with no toString method and no name to quote: pass the name as a string'
+    );
+
+  throw error;
+};
+
+export const toIdentifier = (value: unknown): string => {
+  try {
+    return String(value);
+  } catch (error) {
+    return rejectUnconvertibleIdentifier(value, error);
+  }
+};
 
 export const escapeId = (
   value: SqlValue,
@@ -22,7 +43,7 @@ export const escapeId = (
     return sql;
   }
 
-  const identifier = String(value);
+  const identifier = typeof value === 'string' ? value : toIdentifier(value);
   const quoted =
     identifier.indexOf('`') === -1
       ? identifier
