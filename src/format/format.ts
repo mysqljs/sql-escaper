@@ -8,6 +8,8 @@ import {
   sqlStringsWritten,
   writeNonEmptyAssignments,
   writeNumber,
+  writeObjectAsText,
+  writeObjectUnlessText,
 } from '../escaping/value.js';
 import { rejectCommentDelimiter } from '../executable-comments/conflicts.js';
 import {
@@ -38,6 +40,7 @@ import {
 import {
   createSetAssignmentTest,
   followsLetterOrComma,
+  rejectUnmarkedObjectToSet,
 } from './set-assignment.js';
 
 const regex = {
@@ -68,6 +71,10 @@ export const format = (
   let isSetAssignment: ReturnType<typeof createSetAssignmentTest> | undefined;
   let isJoinedComment: ReturnType<typeof createJoinedCommentTest> | undefined;
   let firstPossibleKeyword = NOT_SEARCHED;
+  // Sharing the Date check's keyword search and assignment test here measured 2% slower on Node.
+  let isObjectInAssignmentList:
+    ReturnType<typeof createSetAssignmentTest> | undefined;
+  let firstKeywordBeforeObject = NOT_SEARCHED;
   let result = '';
   let previousText = '';
   let previousPosition = 0;
@@ -96,11 +103,7 @@ export const format = (
     else if (typeof currentValue === 'number')
       escapedValue = writeNumber(currentValue);
     else if (typeof currentValue === 'bigint') escapedValue = `${currentValue}`;
-    else if (
-      typeof currentValue !== 'object' ||
-      currentValue === null ||
-      stringifyObjects
-    )
+    else if (typeof currentValue !== 'object' || currentValue === null)
       escapedValue = escapeValue(
         currentValue,
         stringifyObjects,
@@ -108,7 +111,45 @@ export const format = (
         true,
         modeFlags
       );
-    else if (!isExpandable(currentValue)) {
+    else if (stringifyObjects) {
+      if (isDate(currentValue))
+        escapedValue = writeDate(currentValue, timezone || 'local', modeFlags);
+      else {
+        const written = writeObjectUnlessText(
+          currentValue,
+          stringifyObjects,
+          timezone,
+          true,
+          modeFlags
+        );
+
+        if (written !== undefined) escapedValue = written;
+        else {
+          if (followsLetterOrComma(sql, chunkIndex, placeholderPosition)) {
+            if (firstKeywordBeforeObject === NOT_SEARCHED)
+              firstKeywordBeforeObject = sql.search(regex.setOrKeyUpdate);
+
+            if (
+              firstKeywordBeforeObject !== -1 &&
+              firstKeywordBeforeObject < placeholderPosition &&
+              isExpandable(currentValue)
+            ) {
+              if (isObjectInAssignmentList === undefined)
+                isObjectInAssignmentList = createSetAssignmentTest(
+                  sql,
+                  modeFlags
+                );
+              if (
+                isObjectInAssignmentList(chunkIndex, placeholderPosition, false)
+              )
+                rejectUnmarkedObjectToSet();
+            }
+          }
+
+          escapedValue = writeObjectAsText(currentValue, modeFlags);
+        }
+      }
+    } else if (!isExpandable(currentValue)) {
       if (isDate(currentValue)) {
         if (followsLetterOrComma(sql, chunkIndex, placeholderPosition)) {
           if (firstPossibleKeyword === NOT_SEARCHED)
