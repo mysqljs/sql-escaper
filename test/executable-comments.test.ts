@@ -338,6 +338,42 @@ describe('Executable comments: a delimiter hidden in the query rejects the place
       position: 18,
     },
     {
+      name: '*/ in a string inside a reversed comment, before a placeholder in the comment',
+      sql: "SELECT /*!!50000 , '*/ ' , ? , '*/' */ , 1",
+      delimiter: '*/',
+      position: 20,
+    },
+    {
+      name: '*/ in a string inside a reversed comment, before a placeholder after the comment',
+      sql: "SELECT 1 /*!!99999 '*/' */, ?",
+      delimiter: '*/',
+      position: 20,
+    },
+    {
+      name: '/* in a string, which a skipped reversed comment nests',
+      sql: "SELECT 1 /*!!99999 '/*' */, ?",
+      delimiter: '/*',
+      position: 20,
+    },
+    {
+      name: '*/ in a string inside a reversed comment with a six-digit version',
+      sql: "SELECT 1 /*!!999999 '*/', ? */",
+      delimiter: '*/',
+      position: 21,
+    },
+    {
+      name: '/* in a string inside a reversed comment nested in another executable comment',
+      sql: "SELECT 1 /*! /*!!99999 '/*' */ , ? */",
+      delimiter: '/*',
+      position: 24,
+    },
+    {
+      name: '*/ in a string inside a comment nested in a reversed one',
+      sql: "SELECT 1 /*!!99999 /*!2 'a*/b' */ , ? */",
+      delimiter: '*/',
+      position: 26,
+    },
+    {
       name: '*/ in a string under noBackslashEscapes',
       sql: "SELECT 1 /*!99999 '*/', ? */",
       sqlMode: noBackslashEscapes,
@@ -470,6 +506,30 @@ describe('Executable comments: a placeholder in the version is rejected', () => 
       sql: 'SELECT 1 /*!40101 /*!9999? */ */',
       values: [9],
       position: 25,
+    },
+    {
+      name: 'a number that completes the version of a reversed comment',
+      sql: "SELECT * FROM users WHERE id = /*!!9999? '*/' + ? */",
+      values: [9, 'a'],
+      position: 39,
+    },
+    {
+      name: 'a number that writes the whole version of a reversed comment',
+      sql: 'SELECT * FROM users WHERE id > 0 /*!!? AND id = 1 */',
+      values: [99999],
+      position: 37,
+    },
+    {
+      name: 'a number that adds a sixth digit to the version of a reversed comment',
+      sql: 'SELECT * FROM users /*!!10000? WHERE id = 1 */',
+      values: [0],
+      position: 29,
+    },
+    {
+      name: 'the version of a reversed comment nested in another executable comment',
+      sql: 'SELECT 1 /*!40101 /*!!9999? */ */',
+      values: [9],
+      position: 26,
     },
   ];
   const bound = [
@@ -804,6 +864,41 @@ describe('Executable comments: a placeholder that a server reads as SQL after a 
       values: ['x'],
       delimiter: '*/',
       position: 23,
+    },
+    {
+      name: 'a value left for a placeholder in a string after the */ it holds, inside a reversed comment',
+      sql: "SELECT 1 /*!!99999 '*/, ? -- ' */",
+      values: ['x'],
+      delimiter: '*/',
+      position: 20,
+    },
+    {
+      name: 'a value for a placeholder that format reads after a reversed comment, when one in a string precedes it',
+      sql: "SELECT /*!!40101 '*/?' */ ?",
+      values: [1],
+      delimiter: '*/',
+      position: 18,
+    },
+    {
+      name: 'a value left for a placeholder after a /* string in a reversed comment, since a server that skips the comment ends it only at a */ in a later string',
+      sql: "SELECT 1 /*!!99999 '/*' */ '*/ ?'",
+      values: ['x'],
+      delimiter: '/*',
+      position: 20,
+    },
+    {
+      name: 'a value left for a placeholder in a string after a reversed comment nested in a running one',
+      sql: "SELECT /*! 1 /*!!99999 '*/, ? -- ' */ */",
+      values: ['x'],
+      delimiter: '*/',
+      position: 24,
+    },
+    {
+      name: 'a value left for a placeholder after a second hidden */, once the first one ended only the nested level of a skipped reversed comment',
+      sql: "SELECT 1 /*!!99999 /*! '*/' '*/?' */ */",
+      values: ['x'],
+      delimiter: '*/',
+      position: 24,
     },
     {
       name: 'a value left for a placeholder in a string under noBackslashEscapes',
@@ -1178,6 +1273,18 @@ describe('MariaDB executable comments: a delimiter hidden in the query rejects t
       position: 23,
     },
     {
+      name: '/* in a string inside a reversed comment, which MariaDB nests when it skips the comment',
+      sql: "SELECT 1 /*M!!999999 '/*' */, ?",
+      delimiter: '/*',
+      position: 22,
+    },
+    {
+      name: '/* in a string inside a reversed comment that */* ends, which MariaDB nests when it skips the comment',
+      sql: "SELECT /*M!!999999 '/*' */* FROM t WHERE id = ?",
+      delimiter: '/*',
+      position: 20,
+    },
+    {
       name: '*/ in a string under noBackslashEscapes',
       sql: "SELECT 1 /*M! '*/', ? */",
       sqlMode: noBackslashEscapes,
@@ -1262,6 +1369,24 @@ describe('MariaDB executable comments: a placeholder in the version is rejected'
       sql: 'SELECT 1 /*M!?0000 + 1 */',
       values: [1],
       position: 13,
+    },
+    {
+      name: 'a number that writes the whole version of a reversed comment',
+      sql: 'SELECT * FROM users WHERE id > 0 /*M!!? AND id = 1 */',
+      values: [110000],
+      position: 38,
+    },
+    {
+      name: 'a number that completes the five-digit version of a reversed comment',
+      sql: 'SELECT 1 /*M!!1000? + 1 */',
+      values: [0],
+      position: 18,
+    },
+    {
+      name: 'a number that adds a sixth digit to the version of a reversed comment',
+      sql: 'SELECT * FROM users /*M!!10000? WHERE id = 1 */',
+      values: [0],
+      position: 30,
     },
   ];
 

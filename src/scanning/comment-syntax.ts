@@ -80,8 +80,17 @@ export const indexOfHiddenCommentDelimiter = (
   return -1;
 };
 
-export const versionStartOf = (sql: string, opener: number): number =>
-  sql.charCodeAt(opener + 2) === charCode.uppercaseM ? opener + 4 : opener + 3;
+// From 13.0, MariaDB runs a /*!! or /*M!! comment only when its own version is lower than the comment's
+export const versionStartOf = (sql: string, opener: number): number => {
+  const markerEnd =
+    sql.charCodeAt(opener + 2) === charCode.uppercaseM
+      ? opener + 4
+      : opener + 3;
+
+  return sql.charCodeAt(markerEnd) === charCode.exclamation
+    ? markerEnd + 1
+    : markerEnd;
+};
 
 export const versionEndOf = (sql: string, opener: number): number =>
   sql.charCodeAt(opener + 2) === charCode.plus
