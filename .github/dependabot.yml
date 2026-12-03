@@ -5,7 +5,6 @@ updates:
     directories:
       - /
       - /benchmark
-      - /judge
     schedule:
       interval: weekly
     versioning-strategy: increase
@@ -20,6 +19,14 @@ updates:
         patterns:
           - typescript
           - '@types/*'
+
+  - package-ecosystem: bun
+    directory: /judge
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
 
   - package-ecosystem: github-actions
     directory: /

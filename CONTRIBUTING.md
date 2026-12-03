@@ -57,16 +57,17 @@ Also, run `npm run build` to compile the project.
 
 ### Real servers
 
-The judge formats generated queries with fixed seeds and runs them on every supported **MySQL** and **MariaDB** version, to check that each server reads every formatted value as a value. **CI** runs it on every pull request and on each push to `main` and `next`. To run it locally, start the servers of the **Judge** workflow, with the same images, ports, and empty root password, then build the project and run:
+The judge formats generated queries with fixed seeds and runs them on every supported **MySQL** and **MariaDB** version, to check that each server reads every formatted value as a value. **CI** runs it on every pull request and on each push to `main` and `next`. To run it locally, install **Bun**, start the servers of the **Judge** workflow, with the same images, ports, and empty root password, then run:
 
 ```sh
-npm run judge
+bun --bun run build:esm
+bun run judge
 ```
 
 To try queries other than those **CI** runs, set `JUDGE_SEED` to replace the seed of every batch, `JUDGE_TEXTS` to replace how many texts each batch generates, or both:
 
 ```sh
-JUDGE_SEED=7 JUDGE_TEXTS=1000 npm run judge
+JUDGE_SEED=7 JUDGE_TEXTS=1000 bun run judge
 ```
 
 ---

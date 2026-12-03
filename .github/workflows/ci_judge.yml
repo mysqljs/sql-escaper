@@ -76,24 +76,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: ➕ Actions - Setup Node.js
-        uses: actions/setup-node@v7
+      - name: ➕ Actions - Setup Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          check-latest: true
-          node-version: lts/*
-
-      - name: ➕ Cache dependencies
-        uses: actions/cache@v6
-        with:
-          path: ~/.npm
-          key: npm-judge-${{ hashFiles('package-lock.json', 'judge/package-lock.json') }}
-          restore-keys: npm-judge-
+          bun-version: 'latest'
 
       - name: 📦 Installing Dependencies
-        run: npm ci
+        run: bun ci
 
       - name: 🚀 Building SQL Escaper
-        run: npm run build
+        run: bun --bun run build:esm
 
       - name: ⚖️ Judging Formatted Values
-        run: npm run judge
+        run: bun run judge
