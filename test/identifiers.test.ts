@@ -219,6 +219,8 @@ describe('Identifiers: a value with no name of its own throws a TypeError that s
   const withoutOwnName: { name: string; value: unknown }[] = [
     { name: 'undefined', value: undefined },
     { name: 'null', value: null },
+    { name: 'the boolean true', value: true },
+    { name: 'the boolean false', value: false },
     { name: 'a Symbol', value: Symbol('a') },
     { name: 'a plain object', value: {} },
     {
@@ -240,7 +242,12 @@ describe('Identifiers: a value with no name of its own throws a TypeError that s
   ];
   const withOwnName: { name: string; value: unknown; expected: string }[] = [
     { name: 'a number', value: 42, expected: '`42`' },
-    { name: 'a boolean', value: true, expected: '`true`' },
+    { name: 'the number zero', value: 0, expected: '`0`' },
+    {
+      name: 'the name true given as a string',
+      value: 'true',
+      expected: '`true`',
+    },
     { name: 'a bigint', value: 10n, expected: '`10`' },
     { name: 'a Buffer', value: Buffer.from('users'), expected: '`users`' },
     {

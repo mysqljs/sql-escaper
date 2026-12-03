@@ -8,7 +8,7 @@ const regex = {
 } as const;
 
 const noOwnName =
-  'an identifier has no name of its own, such as undefined, null, a Symbol, or an object or function whose text is missing, is its source code, or is only its type, like [object Object]: pass the name as a string';
+  'an identifier has no name of its own, such as undefined, null, a boolean, a Symbol, or an object or function whose text is missing, is its source code, or is only its type, like [object Object]: pass the name as a string';
 
 const rejectNoOwnName = (): never => {
   throw new TypeError(noOwnName);
@@ -21,7 +21,12 @@ const objectToIdentifier = (value: object): string => {
 };
 
 export const toIdentifier = (value: unknown): string => {
-  if (value === undefined || value === null || typeof value === 'symbol')
+  if (
+    value === undefined ||
+    value === null ||
+    typeof value === 'boolean' ||
+    typeof value === 'symbol'
+  )
     return rejectNoOwnName();
   if (typeof value === 'object' || typeof value === 'function')
     return objectToIdentifier(value);
