@@ -1,0 +1,98 @@
+name: '⚖️ CI — Judge'
+
+on:
+  push:
+    branches:
+      - 'main'
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  judge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: MySQL and MariaDB
+    permissions:
+      contents: read
+    services:
+      mysql-5-7:
+        image: mysql:5.7.44
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 127.0.0.1:3357:3306
+      mysql-8-0:
+        image: mysql:8.0.46
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 127.0.0.1:3380:3306
+      mysql-8-4:
+        image: mysql:8.4.13
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 127.0.0.1:3384:3306
+      mysql-9-7:
+        image: mysql:9.7.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 127.0.0.1:3390:3306
+      mariadb-10-6:
+        image: mariadb:10.6.28
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+        ports:
+          - 127.0.0.1:3406:3306
+      mariadb-11-8:
+        image: mariadb:11.8.10
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+        ports:
+          - 127.0.0.1:3418:3306
+      mariadb-12-3:
+        image: mariadb:12.3.4
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+        ports:
+          - 127.0.0.1:3423:3306
+      mariadb-13-0:
+        image: mariadb:13.0.2
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+        ports:
+          - 127.0.0.1:3430:3306
+    steps:
+      - name: ➕ Actions - Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: ➕ Actions - Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          check-latest: true
+          node-version: lts/*
+
+      - name: ➕ Cache dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: npm-judge-${{ hashFiles('package-lock.json', 'judge/package-lock.json') }}
+          restore-keys: npm-judge-
+
+      - name: 📦 Installing Dependencies
+        run: npm ci
+
+      - name: 🚀 Building SQL Escaper
+        run: npm run build
+
+      - name: ⚖️ Judging Formatted Values
+        run: npm run judge

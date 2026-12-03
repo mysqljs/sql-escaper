@@ -55,6 +55,14 @@ deno task test:deno
 
 Also, run `npm run build` to compile the project.
 
+### Real servers
+
+The judge formats generated queries with fixed seeds and runs them on every supported **MySQL** and **MariaDB** version, to check that each server reads every formatted value as a value. **CI** runs it on every pull request and on each push to `main`. To run it locally, start the servers of the **Judge** workflow, with the same images, ports, and empty root password, then build the project and run:
+
+```sh
+npm run judge
+```
+
 ---
 
 ### Lint
