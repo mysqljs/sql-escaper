@@ -5,6 +5,7 @@ updates:
     directories:
       - /
       - /benchmark
+      - /judge
     schedule:
       interval: weekly
     versioning-strategy: increase

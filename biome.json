@@ -133,6 +133,19 @@
       }
     },
     {
+      "includes": ["judge/**"],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noAwaitInLoops": "off"
+          },
+          "suspicious": {
+            "noConsole": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["**/test/**"],
       "linter": {
         "rules": {
