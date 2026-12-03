@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.3](https://github.com/mysqljs/sql-escaper/compare/v1.10.2...v1.10.3) (2026-12-03)
+
+
+### Bug Fixes
+
+* **security:** read reversed executable comments as MariaDB 13.0 does ([#130](https://github.com/mysqljs/sql-escaper/issues/130)) ([74b822c](https://github.com/mysqljs/sql-escaper/commit/74b822ce9d1f3047d56d1a082418dacce27c7910))
+
 ## [1.10.2](https://github.com/mysqljs/sql-escaper/compare/v1.10.1...v1.10.2) (2026-12-01)
 
 
