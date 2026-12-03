@@ -1,6 +1,26 @@
 import process from 'node:process';
 import { runBatch } from './batch.js';
 
+const wholeNumber = /^\d+$/;
+
+const readOverride = (name, minimum, maximum) => {
+  // biome-ignore lint/style/noProcessEnv: the environment overrides the seed and number of texts for an ad hoc local run
+  const text = process.env[name];
+
+  if (text === undefined || text === '') return null;
+
+  const value = Number(text);
+
+  if (!wholeNumber.test(text) || value < minimum || value > maximum)
+    throw new RangeError(
+      `${name} must be a whole number from ${minimum} to ${maximum}, not ${JSON.stringify(text)}`
+    );
+
+  return value;
+};
+
+const seed = readOverride('JUDGE_SEED', 0, 2 ** 32 - 1);
+const texts = readOverride('JUDGE_TEXTS', 1, Number.MAX_SAFE_INTEGER);
 const batches = [
   {
     title: 'format and servers in the default mode',
@@ -38,7 +58,11 @@ const batches = [
     canaryKinds: ['quote', 'comment'],
     extraOpeners: ['/*M!!50000', '/*M!!999999', '/*!!!50000', '/*!!5000'],
   },
-];
+].map((batch) => ({
+  ...batch,
+  seed: seed ?? batch.seed,
+  total: texts ?? batch.total,
+}));
 
 const failuresOf = (batch, { sessions, tallies }) =>
   sessions.flatMap(({ name }, index) => {

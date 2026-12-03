@@ -63,6 +63,12 @@ The judge formats generated queries with fixed seeds and runs them on every supp
 npm run judge
 ```
 
+To try queries other than those **CI** runs, set `JUDGE_SEED` to replace the seed of every batch, `JUDGE_TEXTS` to replace how many texts each batch generates, or both:
+
+```sh
+JUDGE_SEED=7 JUDGE_TEXTS=1000 npm run judge
+```
+
 ---
 
 ### Lint
