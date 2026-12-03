@@ -103,6 +103,36 @@ describe('Nested comments: a value after a */ that servers read as the end of di
       position: 23,
     },
     {
+      name: 'a string after nested reversed comments, which lands outside the comments on one server and inside them on another',
+      sql: 'SELECT /*!!40101 1 /*!!40101 2 */ 3 */, ?',
+      values: ['x'],
+      position: 31,
+    },
+    {
+      name: 'a value after a reversed comment nested in a running one, which MySQL runs and MariaDB 13.0 skips',
+      sql: 'SELECT /*! /*!!50000 1 */ 2 */, ?',
+      values: ['x'],
+      position: 23,
+    },
+    {
+      name: 'a value after a reversed comment nested in a MariaDB executable comment',
+      sql: 'SELECT /*M! /*!!50000 1 */ 2 */, ?',
+      values: ['x'],
+      position: 24,
+    },
+    {
+      name: 'a value after a comment nested in a skipped reversed one, whose */ also ends the outer comment on a server that runs it',
+      sql: 'SELECT 3+/*!!99999 /*! x */ 5+ */?*2 WHERE id = ?',
+      values: [[], 'a'],
+      position: 25,
+    },
+    {
+      name: 'a value after an executable comment nested in a reversed one',
+      sql: 'SELECT 1 /*!!99999 /*!2 x */ , ? */, ?',
+      values: ['x', 'y'],
+      position: 26,
+    },
+    {
       name: 'an empty array under noBackslashEscapes',
       sql: 'SELECT /*!40101 1 /*!40101 2 */ 3 */?*2 WHERE id = ?',
       values: [[], injection],
@@ -172,6 +202,13 @@ describe('Nested comments: a skipped versioned comment nests exactly one level',
     assert.throws(
       () => format("SELECT 1 /*!99999 /*! /**/ '/*', ? */", ['x']),
       hiddenCommentDelimiterAt('/*', 28)
+    );
+  });
+
+  it('should reject a /* in a string after the nested level of a skipped reversed comment ends, which opens another level', () => {
+    assert.throws(
+      () => format("SELECT 1 /*!!99999 /*! /**/ '/*', ? */", ['x']),
+      hiddenCommentDelimiterAt('/*', 29)
     );
   });
 });

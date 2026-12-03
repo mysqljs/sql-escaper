@@ -11,6 +11,7 @@ import {
   indexOfHiddenCommentDelimiter,
   opensBlockComment,
   opensDashComment,
+  versionStartOf,
 } from './comment-syntax.js';
 
 // Counts the executable comment and optimizer hint openers that a scan reads as SQL: a */* or /*/ can only hide a placeholder after one
@@ -150,13 +151,13 @@ const plainMariaDbCommentEnd = (
   opener: number,
   modeFlags: number
 ): number => {
-  const contentStart = opener + 4;
+  const versionStart = versionStartOf(sql, opener);
   const isVersioned =
-    skipDigits(sql, contentStart) - contentStart >= COMMENT_VERSION_DIGITS;
+    skipDigits(sql, versionStart) - versionStart >= COMMENT_VERSION_DIGITS;
   const length = sql.length;
   let holdsAmbiguousQuote = false;
 
-  for (let position = contentStart; position < length; position++) {
+  for (let position = versionStart; position < length; position++) {
     const code = sql.charCodeAt(position);
     const nextCode = sql.charCodeAt(position + 1);
 
