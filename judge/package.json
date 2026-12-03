@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@pokujs/docker": "1.0.0",
+    "mysql2": "^3.26.0"
+  }
+}

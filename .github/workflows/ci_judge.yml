@@ -1,0 +1,42 @@
+name: '⚖️ CI — Judge'
+
+on:
+  push:
+    branches:
+      - 'main'
+      - 'next'
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  judge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: MySQL and MariaDB
+    permissions:
+      contents: read
+    steps:
+      - name: ➕ Actions - Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: ➕ Actions - Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 'latest'
+
+      - name: 📦 Installing Dependencies
+        run: bun ci
+
+      - name: 🚀 Building SQL Escaper
+        run: bun --bun run build:esm
+
+      - name: ⚖️ Judging Formatted Values
+        run: bun run judge
