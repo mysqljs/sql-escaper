@@ -1,0 +1,88 @@
+name: sql-escaper-judge
+
+x-healthcheck: &healthcheck
+  start_period: 3m
+  start_interval: 1s
+  interval: 10s
+  timeout: 5s
+  retries: 3
+
+x-mysql: &mysql
+  environment:
+    MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+  tmpfs:
+    - /var/lib/mysql
+  healthcheck:
+    <<: *healthcheck
+    test:
+      - CMD
+      - mysql
+      - --protocol=tcp
+      - --host=127.0.0.1
+      - --user=root
+      - --execute=SELECT 1
+
+x-mariadb: &mariadb
+  environment:
+    MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+  tmpfs:
+    - /var/lib/mysql
+  healthcheck:
+    <<: *healthcheck
+    test:
+      - CMD
+      - mariadb
+      - --protocol=tcp
+      - --host=127.0.0.1
+      - --user=root
+      - --execute=SELECT 1
+
+services:
+  mysql-5-7:
+    <<: *mysql
+    image: mysql:5.7.44
+    platform: linux/amd64
+    ports:
+      - 127.0.0.1:3357:3306
+
+  mysql-8-0:
+    <<: *mysql
+    image: mysql:8.0.46
+    ports:
+      - 127.0.0.1:3380:3306
+
+  mysql-8-4:
+    <<: *mysql
+    image: mysql:8.4.13
+    ports:
+      - 127.0.0.1:3384:3306
+
+  mysql-9-7:
+    <<: *mysql
+    image: mysql:9.7.4
+    ports:
+      - 127.0.0.1:3390:3306
+
+  mariadb-10-6:
+    <<: *mariadb
+    image: mariadb:10.6.28
+    ports:
+      - 127.0.0.1:3406:3306
+
+  mariadb-11-8:
+    <<: *mariadb
+    image: mariadb:11.8.10
+    ports:
+      - 127.0.0.1:3418:3306
+
+  mariadb-12-3:
+    <<: *mariadb
+    image: mariadb:12.3.4
+    ports:
+      - 127.0.0.1:3423:3306
+
+  mariadb-13-0:
+    <<: *mariadb
+    image: mariadb:13.0.2
+    ports:
+      - 127.0.0.1:3430:3306

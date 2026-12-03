@@ -1,5 +1,7 @@
+import { constants } from 'node:os';
 import process from 'node:process';
 import { runBatch } from './batch.js';
+import { removeServers, startServers } from './compose.js';
 
 const wholeNumber = /^\d+$/;
 
@@ -110,14 +112,30 @@ const printBatch = (batch, report, seconds) => {
   for (const finding of findings) console.log(JSON.stringify(finding));
 };
 
+const stopOnSignal = (signal) => {
+  process.exitCode = 128 + constants.signals[signal];
+  removeServers()
+    .catch((error) => console.error(error))
+    .finally(() => process.exit());
+};
+
 const failures = [];
 
-for (const batch of batches) {
-  const start = Date.now();
-  const report = await runBatch(batch);
+process.once('SIGINT', stopOnSignal);
+process.once('SIGTERM', stopOnSignal);
 
-  printBatch(batch, report, Math.round((Date.now() - start) / 1000));
-  failures.push(...failuresOf(batch, report));
+try {
+  await startServers();
+
+  for (const batch of batches) {
+    const start = Date.now();
+    const report = await runBatch(batch);
+
+    printBatch(batch, report, Math.round((Date.now() - start) / 1000));
+    failures.push(...failuresOf(batch, report));
+  }
+} finally {
+  await removeServers();
 }
 
 if (failures.length > 0) {

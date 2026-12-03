@@ -1,11 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { createConnection } from 'mysql2/promise';
 
-const host = '127.0.0.1';
+export const host = '127.0.0.1';
 const readinessTimeout = 180_000;
 const retryInterval = 2000;
 const queryTimeout = 5000;
-const servers = [
+export const servers = [
   { name: 'MySQL 5.7', port: 3357 },
   { name: 'MySQL 8.0', port: 3380 },
   { name: 'MySQL 8.4', port: 3384 },
@@ -30,7 +30,7 @@ const connect = async ({ name, port }, deadline) => {
   }
 
   throw new Error(
-    `${name} accepted no connection on ${host}:${port} within ${readinessTimeout / 1000} seconds: start it there with an empty root password`,
+    `${name} accepted no connection on ${host}:${port} within ${readinessTimeout / 1000} seconds`,
     { cause: lastError }
   );
 };
