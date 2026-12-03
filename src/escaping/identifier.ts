@@ -1,4 +1,5 @@
 import type { SqlValue } from '../types.js';
+import { isDefaultText } from '../value-kinds.js';
 import { toText } from './string.js';
 
 const regex = {
@@ -17,19 +18,15 @@ const objectToIdentifier = (value: object): string => {
     value,
     'an identifier is an object with no toString method and no name to quote: pass the name as a string'
   );
-  const defaultText =
-    typeof value === 'function'
-      ? Function.prototype.toString.call(value)
-      : Object.prototype.toString.call(value);
 
-  return identifier === defaultText ? rejectNoOwnName() : identifier;
+  return isDefaultText(value, identifier) ? rejectNoOwnName() : identifier;
 };
 
 export const toIdentifier = (value: unknown): string => {
-  if (typeof value === 'object' || typeof value === 'function')
-    return value === null ? rejectNoOwnName() : objectToIdentifier(value);
-  if (value === undefined || typeof value === 'symbol')
+  if (value === undefined || value === null || typeof value === 'symbol')
     return rejectNoOwnName();
+  if (typeof value === 'object' || typeof value === 'function')
+    return objectToIdentifier(value);
 
   return String(value);
 };

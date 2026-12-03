@@ -7,6 +7,31 @@ import { noOwnName } from './__utils__/noOwnName.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 import { withoutStringForm } from './__utils__/withoutStringForm.ts';
 
+const positions: { name: string; write: (value: unknown) => string }[] = [
+  // @ts-expect-error: testing values outside SqlValue at runtime
+  { name: 'given to escapeId', write: (value) => escapeId(value) },
+  {
+    name: 'in a list given to escapeId',
+    // @ts-expect-error: testing values outside SqlValue at runtime
+    write: (value) => escapeId(['a', value]),
+  },
+  {
+    name: 'bound to an identifier placeholder',
+    // @ts-expect-error: testing values outside SqlValue at runtime
+    write: (value) => format('SELECT ?? FROM t', [value]),
+  },
+  {
+    name: 'as the key of a Map expanded in SET',
+    // @ts-expect-error: testing a key of a Map that is not a string at runtime
+    write: (value) => format('UPDATE t SET ?', [new Map([[value, 1]])]),
+  },
+  {
+    name: 'as the key of a Map given to escape',
+    // @ts-expect-error: testing a key of a Map that is not a string at runtime
+    write: (value) => escape(new Map([[value, 1]])),
+  },
+];
+
 describe('Identifiers: a name is quoted so it can never break out', () => {
   const identifiers = [
     { name: 'a plain name', value: 'users', expected: '`users`' },
@@ -133,30 +158,6 @@ describe('Identifiers: placeholders and object keys follow the same quoting', ()
 describe('Identifiers: an object with no string form throws a TypeError that says so', () => {
   const ownError = new RangeError("the object's own conversion failed");
   const withValueOf = withoutPrototype({ valueOf: () => 7 });
-  const positions: {
-    name: string;
-    write: (value: Record<string, unknown>) => string;
-  }[] = [
-    { name: 'given to escapeId', write: (value) => escapeId(value) },
-    {
-      name: 'in a list given to escapeId',
-      write: (value) => escapeId(['a', value]),
-    },
-    {
-      name: 'bound to an identifier placeholder',
-      write: (value) => format('SELECT ?? FROM t', [value]),
-    },
-    {
-      name: 'as the key of a Map expanded in SET',
-      // @ts-expect-error: testing an object key of a Map at runtime
-      write: (value) => format('UPDATE t SET ?', [new Map([[value, 1]])]),
-    },
-    {
-      name: 'as the key of a Map given to escape',
-      // @ts-expect-error: testing an object key of a Map at runtime
-      write: (value) => escape(new Map([[value, 1]])),
-    },
-  ];
   const identifiers = [
     {
       name: 'an object without a prototype that has its own valueOf',
@@ -216,30 +217,6 @@ describe('Identifiers: an object with no string form throws a TypeError that say
 describe('Identifiers: a value with no name of its own throws a TypeError that says so', () => {
   class Users {}
 
-  const positions: { name: string; write: (value: unknown) => string }[] = [
-    // @ts-expect-error: testing values outside SqlValue at runtime
-    { name: 'given to escapeId', write: (value) => escapeId(value) },
-    {
-      name: 'in a list given to escapeId',
-      // @ts-expect-error: testing values outside SqlValue at runtime
-      write: (value) => escapeId(['a', value]),
-    },
-    {
-      name: 'bound to an identifier placeholder',
-      // @ts-expect-error: testing values outside SqlValue at runtime
-      write: (value) => format('SELECT ?? FROM t', [value]),
-    },
-    {
-      name: 'as the key of a Map expanded in SET',
-      // @ts-expect-error: testing a key of a Map that is not a string at runtime
-      write: (value) => format('UPDATE t SET ?', [new Map([[value, 1]])]),
-    },
-    {
-      name: 'as the key of a Map given to escape',
-      // @ts-expect-error: testing a key of a Map that is not a string at runtime
-      write: (value) => escape(new Map([[value, 1]])),
-    },
-  ];
   const withoutOwnName: { name: string; value: unknown }[] = [
     { name: 'undefined', value: undefined },
     { name: 'null', value: null },

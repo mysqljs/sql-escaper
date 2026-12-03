@@ -5,6 +5,7 @@ import {
   hasOwnProperty,
   hasSqlString,
   isDate,
+  isDefaultText,
   isMark,
   isRecord,
   isTemporal,
@@ -108,9 +109,7 @@ const writeSqlStringResult = (result: unknown): string => {
 
   const text = toText(result, sqlStringResultNotSql);
 
-  return text === Object.prototype.toString.call(result)
-    ? rejectSqlStringResult()
-    : text;
+  return isDefaultText(result, text) ? rejectSqlStringResult() : text;
 };
 
 export const writeNumber = (value: number): string => {
