@@ -9,6 +9,7 @@ const batches = [
     sqlMode: undefined,
     serversWithoutBackslashEscapes: false,
     canaryKinds: ['quote', 'comment'],
+    extraOpeners: [],
   },
   {
     title: 'noBackslashEscapes on servers with NO_BACKSLASH_ESCAPES',
@@ -17,6 +18,7 @@ const batches = [
     sqlMode: { noBackslashEscapes: true },
     serversWithoutBackslashEscapes: true,
     canaryKinds: ['quote', 'backslash'],
+    extraOpeners: [],
   },
   {
     title: 'noBackslashEscapes on servers in the default mode',
@@ -25,6 +27,16 @@ const batches = [
     sqlMode: { noBackslashEscapes: true },
     serversWithoutBackslashEscapes: false,
     canaryKinds: ['quote', 'backslash'],
+    extraOpeners: [],
+  },
+  {
+    title: 'more reversed comments in the default mode',
+    seed: 15,
+    total: 20_000,
+    sqlMode: undefined,
+    serversWithoutBackslashEscapes: false,
+    canaryKinds: ['quote', 'comment'],
+    extraOpeners: ['/*M!!50000', '/*M!!999999', '/*!!!50000', '/*!!5000'],
   },
 ];
 

@@ -52,7 +52,12 @@ const selectModifiers = [
   '/* ? */',
 ];
 
-export const createTextGenerator = (seed, noBackslashEscapes) => {
+export const createTextGenerator = (
+  seed,
+  noBackslashEscapes,
+  extraOpeners = []
+) => {
+  const openers = commentOpeners.concat(extraOpeners);
   let state = seed;
 
   // The low bits of this linear congruential generator repeat in short cycles.
@@ -111,7 +116,7 @@ export const createTextGenerator = (seed, noBackslashEscapes) => {
       const from = random() % count;
       const to = from + (random() % (count - from));
 
-      segments[from] = pick(commentOpeners) + ' ' + segments[from];
+      segments[from] = pick(openers) + ' ' + segments[from];
       segments[to] += (chance(8) ? '*/' : ' */') + (chance(5) ? '*' : '');
     }
 

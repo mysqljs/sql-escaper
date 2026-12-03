@@ -62,8 +62,13 @@ export const runBatch = async ({
   sqlMode,
   serversWithoutBackslashEscapes,
   canaryKinds,
+  extraOpeners,
 }) => {
-  const nextText = createTextGenerator(seed, sqlMode !== undefined);
+  const nextText = createTextGenerator(
+    seed,
+    sqlMode !== undefined,
+    extraOpeners
+  );
   const sessions = await openSessions(serversWithoutBackslashEscapes);
   const report = {
     sessions,
