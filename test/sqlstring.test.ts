@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import { assert, test } from 'poku';
 import { escape, escapeId, format, objectToValues, raw } from '../src/index.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
+import { noOwnName } from './__utils__/noOwnName.ts';
 
 test('value is quoted', () => {
   assert.strictEqual(escapeId('id'), '`id`');
@@ -17,8 +18,8 @@ test('value can be a number', () => {
   assert.strictEqual(escapeId(42), '`42`');
 });
 
-test('value can be an object', () => {
-  assert.strictEqual(escapeId({}), '`[object Object]`');
+test('value that is a plain object throws', () => {
+  assert.throws(() => escapeId({}), noOwnName);
 });
 
 test('value toString is called', () => {

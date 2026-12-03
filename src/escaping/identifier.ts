@@ -1,4 +1,5 @@
 import type { SqlValue } from '../types.js';
+import { isDefaultText } from '../value-kinds.js';
 import { toText } from './string.js';
 
 const regex = {
@@ -6,11 +7,27 @@ const regex = {
   dot: /\./g,
 } as const;
 
-export const toIdentifier = (value: unknown): string =>
-  toText(
-    value,
-    'an identifier is an object with no toString method and no name to quote: pass the name as a string'
-  );
+const noOwnName =
+  'an identifier has no name of its own, such as undefined, null, a Symbol, or an object or function whose text is missing, is its source code, or is only its type, like [object Object]: pass the name as a string';
+
+const rejectNoOwnName = (): never => {
+  throw new TypeError(noOwnName);
+};
+
+const objectToIdentifier = (value: object): string => {
+  const identifier = toText(value, noOwnName);
+
+  return isDefaultText(value, identifier) ? rejectNoOwnName() : identifier;
+};
+
+export const toIdentifier = (value: unknown): string => {
+  if (value === undefined || value === null || typeof value === 'symbol')
+    return rejectNoOwnName();
+  if (typeof value === 'object' || typeof value === 'function')
+    return objectToIdentifier(value);
+
+  return String(value);
+};
 
 export const escapeId = (
   value: SqlValue,

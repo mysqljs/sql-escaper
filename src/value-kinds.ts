@@ -73,3 +73,9 @@ export const hasNoStringForm = (value: StringConversions): boolean => {
     return false;
   }
 };
+
+export const isDefaultText = (value: object, text: string): boolean =>
+  text ===
+  (typeof value === 'function'
+    ? Function.prototype.toString.call(value)
+    : Object.prototype.toString.call(value));
