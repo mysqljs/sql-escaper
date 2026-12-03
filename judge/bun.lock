@@ -4,11 +4,14 @@
   "workspaces": {
     "": {
       "devDependencies": {
+        "@pokujs/docker": "1.0.0",
         "mysql2": "^3.26.0",
       },
     },
   },
   "packages": {
+    "@pokujs/docker": ["@pokujs/docker@1.0.0", "", {}, "sha512-GBcBHRJEqouPoK42aSuUBz9eEa/eiTPETKoPxwPBDLl+VjDXMJAvgQwNYN2IEaT/HILPe3/+niO6+t4LORBezw=="],
+
     "@types/node": ["@types/node@26.6.11", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ=="],
 
     "aws-ssl-profiles": ["aws-ssl-profiles@1.1.2", "", {}, "sha512-NZKeq9AfyQvEeNlN0zSYAaWrmBffJh3IELMZfRpJVWgrpEbtEpnjvzqBPf+mxoI287JohRDoa+/nsfqqiZmF6g=="],

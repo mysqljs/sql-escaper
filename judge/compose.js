@@ -1,57 +1,26 @@
-import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
+import { docker } from '@pokujs/docker';
 import { host, servers } from './servers.js';
 
-const composeFile = fileURLToPath(new URL('compose.yaml', import.meta.url));
-const removeArguments = ['down', '--volumes', '--remove-orphans'];
-const startArguments = ['up', '--detach', '--wait'];
+const project = docker.compose({
+  file: fileURLToPath(new URL('compose.yaml', import.meta.url)),
+  verbose: true,
+});
 
-let running = null;
+let lastCommand = Promise.resolve(true);
 let removal = null;
 
-const compose = (commandArguments) =>
-  new Promise((resolve, reject) => {
-    const command = `docker compose ${commandArguments[0]}`;
-    // A process group of its own keeps a terminal's Ctrl+C from cutting the removal short.
-    const child = spawn(
-      'docker',
-      ['compose', '--file', composeFile, ...commandArguments],
-      { detached: true, stdio: ['ignore', 'inherit', 'inherit'] }
+const run = async (command, purpose) => {
+  lastCommand = command();
+
+  if (!(await lastCommand))
+    throw new Error(
+      `Docker Compose could not ${purpose}: check that Docker with Compose is installed and running, and read Docker's output above`
     );
-
-    running = child;
-    child.once('error', (error) => {
-      reject(
-        new Error(
-          `${command} could not run (${error.message}): install Docker with Compose`,
-          { cause: error }
-        )
-      );
-    });
-    child.once('close', (code, signal) => {
-      running = null;
-
-      if (code === 0) resolve();
-      else
-        reject(
-          new Error(`${command} failed with ${signal ?? `exit code ${code}`}`)
-        );
-    });
-  });
-
-const interrupt = async () => {
-  const child = running;
-
-  if (child === null) return;
-
-  const closed = new Promise((resolve) => {
-    child.once('close', resolve);
-  });
-
-  child.kill('SIGTERM');
-  await closed;
 };
+
+const remove = () => run(() => project.down(), 'remove the servers');
 
 const isTaken = (port) =>
   new Promise((resolve, reject) => {
@@ -75,17 +44,17 @@ const checkPorts = async () => {
 };
 
 export const removeServers = () => {
-  removal ??= interrupt().then(() => compose(removeArguments));
+  removal ??= lastCommand.then(remove);
 
   return removal;
 };
 
 export const startServers = async () => {
-  await compose(removeArguments);
+  await remove();
   await checkPorts();
 
   if (removal !== null)
     throw new Error('The judge stopped before it started the servers');
 
-  await compose(startArguments);
+  await run(() => project.up(), 'start the servers');
 };
