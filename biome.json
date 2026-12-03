@@ -136,6 +136,9 @@
       "includes": ["judge/**"],
       "linter": {
         "rules": {
+          "correctness": {
+            "noUnresolvedImports": "off"
+          },
           "performance": {
             "noAwaitInLoops": "off"
           },
