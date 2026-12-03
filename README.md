@@ -675,7 +675,7 @@ Validate the shape of structured user input before escaping it, since the escape
 
 #### Executable comments
 
-Executable comments (`/*! */` and `/*M! */`) and optimizer hints (`/*+ */`) are read as SQL, so their placeholders are replaced, even in a `/*M! */`, which **MySQL** always skips. A `/*M! */` that every server ends right before `*`, as in `/*M! STRAIGHT_JOIN */*`, stays the plain comment **MySQL** reads.
+Executable comments (`/*! */` and `/*M! */`) and optimizer hints (`/*+ */`) are read as SQL, so their placeholders are replaced, even in a `/*M! */`, which **MySQL** always skips. This includes the reversed `/*!!NNNNN */` and `/*M!!NNNNN */`, which **MariaDB** 13.0 and later run only when their version is lower than `NNNNN`. A `/*M! */` that every server ends right before `*`, as in `/*M! STRAIGHT_JOIN */*`, stays the plain comment **MySQL** reads.
 
 A server may still skip any of these as a plain comment, so `format` throws a `TypeError` when `*/` or `/*` could end the comment somewhere else: in a value written inside it, `raw` included, or in a string, identifier, or line comment inside it that a placeholder follows. When a value is left over, a placeholder that `format` leaves as it is counts too if a server that skips the comment reads it as SQL.
 
