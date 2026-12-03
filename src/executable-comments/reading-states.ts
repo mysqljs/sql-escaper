@@ -134,7 +134,10 @@ export const openingTransitionOf = (
   )
     return NON_NESTING_COMMENT_OPENS;
 
-  const versionStart = versionStartOf(sql, opener);
+  // MySQL runs /*!! as an executable comment without a version
+  const versionStart = readsMariaDbMarker
+    ? versionStartOf(sql, opener)
+    : opener + 3;
 
   return skipDigits(sql, versionStart) - versionStart >= COMMENT_VERSION_DIGITS
     ? VERSIONED_COMMENT_OPENS
