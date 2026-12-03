@@ -2,7 +2,6 @@ import { Buffer } from 'node:buffer';
 import vm from 'node:vm';
 import { assert, describe, it } from 'poku';
 import { escape, escapeId, expand, format, raw } from '../src/index.ts';
-import { noNameToQuote } from './__utils__/noNameToQuote.ts';
 import { noOwnName } from './__utils__/noOwnName.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 import { withoutStringForm } from './__utils__/withoutStringForm.ts';
@@ -198,7 +197,7 @@ describe('Identifiers: an object with no string form throws a TypeError that say
   for (const { name: position, write } of positions)
     for (const { name, value } of withoutStringForm)
       it(`should throw for ${name} ${position}`, () => {
-        assert.throws(() => write(value), noNameToQuote);
+        assert.throws(() => write(value), noOwnName);
       });
 
   for (const { name, write, expected } of identifiers)

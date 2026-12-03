@@ -336,7 +336,7 @@ escapeId(['a', 'b', 't.c']);
 // => '`a`, `b`, `t`.`c`'
 ```
 
-A value with no name of its own throws a `TypeError` instead of being quoted as a name like `` `undefined` `` or `` `[object Object]` ``: `undefined`, `null`, a `Symbol`, or a function or object without a `toString` method of its own, such as a plain object, a `Map`, or an [`expand`](#expand) mark. Any other value is quoted as its text, like a number or an object with its own `toString`. The same holds for each item of an array, for `??` in [`format`](#format), and for the keys of a `Map` expanded into `key = value` pairs:
+A value with no name of its own throws a `TypeError` instead of being quoted as a name like `` `undefined` `` or `` `[object Object]` ``: `undefined`, `null`, a `Symbol`, or an object or function whose text is missing, is its source code, or is only its type, as it is for a plain object, a `Map`, or an [`expand`](#expand) mark. Any other value is quoted as its text, like a number or an object with its own `toString` or `Symbol.toPrimitive`. The same holds for each item of an array, for `??` in [`format`](#format), and for the keys of a `Map` expanded into `key = value` pairs:
 
 ```js
 escapeId(42);
