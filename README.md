@@ -204,7 +204,7 @@ escape({ toSqlString: () => 'NOW()' }, true);
 // => 'NOW()'
 ```
 
-A result that cannot be written as SQL, such as `undefined`, `NaN`, a date, a `Symbol`, a function, or an object without a `toString` method of its own, like a plain object or a `Promise`, throws a `TypeError`:
+A result that cannot be written as SQL, such as `undefined`, `NaN`, a date, a `Symbol`, a function, or an object whose text is missing or is only its type, like a plain object or a `Promise`, throws a `TypeError`:
 
 ```js
 escape({ toSqlString: async () => 'NOW()' }, true); // throws TypeError
