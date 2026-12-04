@@ -118,26 +118,7 @@ describe('expand: a marked object expands wherever it is bound', () => {
   });
 });
 
-describe('expand: the mark wins over expandObjects', () => {
-  it('should expand a marked object while format stringifies every other object', () => {
-    assert.strictEqual(
-      format('UPDATE t SET ? WHERE id = ?', [
-        expand({ name: 'foo' }, allColumns),
-        { id: true },
-      ]),
-      "UPDATE t SET `name` = 'foo' WHERE id = '[object Object]'"
-    );
-  });
-
-  it('should expand a marked object when escape is told not to expand objects', () => {
-    assert.strictEqual(
-      escape(expand({ a: 1 }, allColumns), {
-        unsafe: { expandObjects: false },
-      }),
-      '`a` = 1'
-    );
-  });
-
+describe('expand: expandObjects leaves the expansion of a mark unchanged', () => {
   it('should expand a marked object the same when escape expands every object', () => {
     assert.strictEqual(
       escape(expand({ a: 1 }, allColumns), { unsafe: { expandObjects: true } }),

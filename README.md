@@ -565,8 +565,6 @@ escape(expand({ id: 1 }, { columns: ['id'] }));
 // => '`id` = 1'
 ```
 
-- An object with no column to set also throws a `TypeError` instead of producing an empty clause.
-
 A marked object produces the same text it produces in a `SET` clause. Only the marked value expands, so other objects in the statement stay quoted strings, and a mark nested inside an array, a `Set`, an object, or a `Map` is stringified like any nested object:
 
 ```js

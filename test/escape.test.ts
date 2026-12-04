@@ -13,8 +13,16 @@ describe("Can't bypass via object injection using escape directly", () => {
   const value = { password: 1 };
   const expected = "'[object Object]'";
 
-  it('should stringify object by default', () => {
-    assert.strictEqual(escape(value), expected);
+  it('should stringify object when expandObjects is left out or undefined', () => {
+    const leftOut = escape(value);
+    const undefinedUse = escape(value, {
+      unsafe: { expandObjects: undefined },
+    });
+    const emptyUnsafe = escape(value, { unsafe: {} });
+
+    assert.strictEqual(leftOut, expected);
+    assert.strictEqual(undefinedUse, expected);
+    assert.strictEqual(emptyUnsafe, expected);
   });
 
   it('should stringify object when expandObjects is false', () => {
@@ -65,18 +73,6 @@ describe('Object expansion when expandObjects is true', () => {
       () => escape(value, options),
       notBoolean('unsafe.expandObjects', 'null')
     );
-  });
-
-  it('should stringify object when expandObjects is left out or undefined', () => {
-    const leftOut = escape(value);
-    const undefinedUse = escape(value, {
-      unsafe: { expandObjects: undefined },
-    });
-    const emptyUnsafe = escape(value, { unsafe: {} });
-
-    assert.strictEqual(leftOut, "'[object Object]'");
-    assert.strictEqual(undefinedUse, "'[object Object]'");
-    assert.strictEqual(emptyUnsafe, "'[object Object]'");
   });
 });
 
