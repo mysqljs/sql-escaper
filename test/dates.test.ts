@@ -54,11 +54,7 @@ describe('Dates: refused where format expects an assignment list', () => {
       it(`should refuse ${name} in ${list}, where it has no column to set`, () => {
         assert.throws(() => format(sql, [make()]), listBufferOrDateToSet);
         assert.throws(
-          () => format(sql, [make()], { stringifyObjects: false }),
-          listBufferOrDateToSet
-        );
-        assert.throws(
-          () => format(sql, [make()], { stringifyObjects: true }),
+          () => format(sql, [make()], { unsafe: { expandObjects: true } }),
           listBufferOrDateToSet
         );
       });
@@ -112,11 +108,10 @@ describe('Dates: written as a value everywhere else', () => {
   for (const { name, sql, expected } of valuePositions)
     it(`should write a Date ${name}`, () => {
       const unset = format(sql, [makeDate()], {
-        stringifyObjects: false,
+        unsafe: { expandObjects: true },
         timezone: 'Z',
       });
       const stringified = format(sql, [makeDate()], {
-        stringifyObjects: true,
         timezone: 'Z',
       });
 
@@ -128,16 +123,16 @@ describe('Dates: written as a value everywhere else', () => {
     const list = format(
       'SELECT * FROM t WHERE d IN (?)',
       [[makeDate(), makeDate()]],
-      { stringifyObjects: false, timezone: 'Z' }
+      { unsafe: { expandObjects: true }, timezone: 'Z' }
     );
     const rows = format('INSERT INTO t (id, d) VALUES ?', [[[1, makeDate()]]], {
-      stringifyObjects: false,
+      unsafe: { expandObjects: true },
       timezone: 'Z',
     });
     const set = format(
       'SELECT * FROM t WHERE d IN (?)',
       [new Set([makeDate()])],
-      { stringifyObjects: false, timezone: 'Z' }
+      { unsafe: { expandObjects: true }, timezone: 'Z' }
     );
 
     assert.strictEqual(
@@ -156,17 +151,17 @@ describe('Dates: written as a value everywhere else', () => {
 
   it('should write a Date held in a field of an object expanded in SET', () => {
     const object = format('UPDATE t SET ?', [{ d: makeDate() }], {
-      stringifyObjects: false,
+      unsafe: { expandObjects: true },
       timezone: 'Z',
     });
     const map = format('UPDATE t SET ?', [new Map([['d', makeDate()]])], {
-      stringifyObjects: false,
+      unsafe: { expandObjects: true },
       timezone: 'Z',
     });
     const mark = format(
       'SELECT * FROM t WHERE ?',
-      [expand({ d: makeDate() })],
-      { stringifyObjects: false, timezone: 'Z' }
+      [expand({ d: makeDate() }, { unsafe: { allColumns: true } })],
+      { unsafe: { expandObjects: true }, timezone: 'Z' }
     );
 
     assert.strictEqual(object, "UPDATE t SET `d` = '2026-11-29 10:20:30.004'");
@@ -179,11 +174,10 @@ describe('Dates: written as a value everywhere else', () => {
 
   it('should write a Date given to escape, which has no position', () => {
     const nullish = escape(makeDate(), {
-      stringifyObjects: undefined,
+      unsafe: { expandObjects: true },
       timezone: 'Z',
     });
     const unset = escape(makeDate(), {
-      stringifyObjects: false,
       timezone: 'Z',
     });
 
@@ -211,14 +205,14 @@ describe('Dates: written as a datetime whether objects are stringified or not', 
   ];
 
   for (const { name, sql, values, expected } of queries) {
-    it(`should format a Date in ${name} as a datetime string, not as [object Object], when stringifyObjects is false`, () => {
-      const actual = format(sql, values, { stringifyObjects: false });
+    it(`should format a Date in ${name} as a datetime string, not as [object Object], when expandObjects is true`, () => {
+      const actual = format(sql, values, { unsafe: { expandObjects: true } });
 
       assert.strictEqual(actual, expected);
     });
 
-    it(`should format a Date in ${name} as a datetime string, not as [object Object], when stringifyObjects is true`, () => {
-      const actual = format(sql, values, { stringifyObjects: true });
+    it(`should format a Date in ${name} as a datetime string, not as [object Object], by default`, () => {
+      const actual = format(sql, values);
 
       assert.strictEqual(actual, expected);
     });
@@ -234,7 +228,7 @@ describe('Dates: a query with a quote that NO_BACKSLASH_ESCAPES rejects', () => 
         format(
           "UPDATE t SET a = 1 WHERE b IN (1, ?) AND c = a/?*2 AND d = 'x\\' '",
           [makeDate(), raw('')],
-          { stringifyObjects: false, timezone: 'Z', sqlMode }
+          { unsafe: { expandObjects: true }, timezone: 'Z', sqlMode }
         ),
       joinedCommentAt(47)
     );
@@ -246,7 +240,7 @@ describe('Dates: a query with a quote that NO_BACKSLASH_ESCAPES rejects', () => 
     assert.throws(
       () =>
         format(sql, [makeDate(), raw('')], {
-          stringifyObjects: false,
+          unsafe: { expandObjects: true },
           timezone: 'Z',
           sqlMode,
         }),
@@ -255,7 +249,7 @@ describe('Dates: a query with a quote that NO_BACKSLASH_ESCAPES rejects', () => 
     assert.throws(
       () =>
         format(sql, [{}, raw('')], {
-          stringifyObjects: false,
+          unsafe: { expandObjects: true },
           timezone: 'Z',
           sqlMode,
         }),

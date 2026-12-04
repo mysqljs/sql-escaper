@@ -162,7 +162,7 @@ export const writeBoundAssignments = (
   return sql;
 };
 
-/** Turns every own key of the object into a column. For an object the code did not build, limit the columns with `escape(expand(object, columns))` instead. */
+/** Turns every own key of the object into a column. For an object the code did not build, limit the columns with `escape(expand(object, { columns }))` instead. */
 export const objectToValues: (
   object: Record<string, SqlValue> | Map<string, SqlValue>,
   options?: ValueOptions
@@ -220,7 +220,7 @@ export const arrayToList: (
 export const writeObjectAsText = (value: object, modeFlags: number): string =>
   escapeText(objectToText(value), modeFlags);
 
-/** Writes an object that has a form other than text, or returns `undefined`. An unmarked object expands only at the top level of an `escape` call that leaves `stringifyObjects` out. */
+/** Writes an object that has a form other than text, or returns `undefined`. An unmarked object expands only at the top level of an `escape` call with `unsafe.expandObjects`. */
 export const writeObjectUnlessText = (
   value: Extract<SqlValue, object>,
   topLevel: boolean,
@@ -241,7 +241,7 @@ export const writeObjectUnlessText = (
   if (!topLevel) return undefined;
   if (isMark(value)) return writeNonEmptyAssignments(value.value, modeFlags);
   if (
-    (modeFlags & optionFlag.stringifyObjectsGiven) === 0 &&
+    (modeFlags & optionFlag.expandObjects) !== 0 &&
     (isRecord(value) || value instanceof Map)
   )
     return writeNonEmptyAssignments(value, modeFlags);
@@ -314,7 +314,7 @@ export const escapeValue = (
   }
 };
 
-/** Escapes a value for use in SQL: a string as a quoted literal, a list as comma-separated values, and an object as `key = value` pairs or a quoted string, as `stringifyObjects` sets. */
+/** Escapes a value for use in SQL: a string as a quoted literal, a list as comma-separated values, an object marked with `expand` as `key = value` pairs, and any other object as a quoted string. */
 export const escape: (value: SqlValue, options?: EscapeOptions) => string = (
   value,
   options,

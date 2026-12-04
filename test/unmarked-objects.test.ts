@@ -1,6 +1,6 @@
-import type { SqlValue } from '../src/index.ts';
+import type { ExpandOptions, SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
-import { format as _format, expand, raw } from '../src/index.ts';
+import { expand, format, raw } from '../src/index.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 
@@ -13,10 +13,9 @@ class Price {
 }
 
 const price: { amount: number } = new Price();
-const format = (sql: string, values?: SqlValue) =>
-  _format(sql, values, { stringifyObjects: true });
+const allColumns: ExpandOptions = { unsafe: { allColumns: true } };
 
-describe('stringifyObjects as true: an object bound where a value is expected stays one quoted string', () => {
+describe('Unmarked objects: an object bound where a value is expected stays one quoted string', () => {
   it('should not generate a SQL fragment for object { email: 1 }', () => {
     const query = format('SELECT * FROM users WHERE email = ?', [{ email: 1 }]);
 
@@ -45,7 +44,7 @@ describe('stringifyObjects as true: an object bound where a value is expected st
   });
 });
 
-describe('stringifyObjects as true: an object not marked to expand is refused where format expects an assignment list', () => {
+describe('Unmarked objects: an object not marked to expand is refused where format expects an assignment list', () => {
   const assignmentLists: {
     name: string;
     sql: string;
@@ -81,7 +80,7 @@ describe('stringifyObjects as true: an object not marked to expand is refused wh
     {
       name: 'a SET clause after a marked object',
       sql: 'UPDATE users SET ?, ?',
-      values: (value) => [expand({ name: 'foo' }), value],
+      values: (value) => [expand({ name: 'foo' }, allColumns), value],
     },
     {
       name: 'an ON DUPLICATE KEY UPDATE clause',
@@ -116,18 +115,18 @@ describe('stringifyObjects as true: an object not marked to expand is refused wh
       });
 });
 
-describe('stringifyObjects as true: a marked object or raw SQL keeps its text where format expects an assignment list', () => {
+describe('Unmarked objects: a marked object or raw SQL keeps its text where format expects an assignment list', () => {
   const queries = [
     {
       name: 'an object marked with expand in an UPDATE SET clause',
       sql: 'UPDATE users SET ?',
-      values: [expand({ name: 'foo' })],
+      values: [expand({ name: 'foo' }, allColumns)],
       expected: "UPDATE users SET `name` = 'foo'",
     },
     {
       name: 'a Map marked with expand in an ON DUPLICATE KEY UPDATE clause',
       sql: 'INSERT INTO users (id) VALUES (1) ON DUPLICATE KEY UPDATE ?',
-      values: [expand(new Map([['role', 'admin']]))],
+      values: [expand(new Map([['role', 'admin']]), allColumns)],
       expected:
         "INSERT INTO users (id) VALUES (1) ON DUPLICATE KEY UPDATE `role` = 'admin'",
     },
@@ -153,7 +152,7 @@ describe('stringifyObjects as true: a marked object or raw SQL keeps its text wh
     });
 });
 
-describe('stringifyObjects as true: an object outside an assignment list stays one quoted string', () => {
+describe('Unmarked objects: an object outside an assignment list stays one quoted string', () => {
   const queries = [
     {
       name: 'an object on the right-hand side of an assignment',
@@ -221,18 +220,18 @@ describe('stringifyObjects as true: an object outside an assignment list stays o
     });
 });
 
-describe('stringifyObjects as true: an object after the assignment list ends stays one quoted string', () => {
+describe('Unmarked objects: an object after the assignment list ends stays one quoted string', () => {
   const queries = [
     {
       name: 'both SET and WHERE clauses',
       sql: 'UPDATE users SET ? WHERE id = ?',
-      values: [expand({ name: 'foo' }), { id: 1 }],
+      values: [expand({ name: 'foo' }, allColumns), { id: 1 }],
       expected: "UPDATE users SET `name` = 'foo' WHERE id = '[object Object]'",
     },
     {
       name: 'WHERE with multiple conditions after SET',
       sql: 'UPDATE users SET ? WHERE id = ? AND role = ?',
-      values: [expand({ name: 'bar' }), { id: 1 }, 'admin'],
+      values: [expand({ name: 'bar' }, allColumns), { id: 1 }, 'admin'],
       expected:
         "UPDATE users SET `name` = 'bar' WHERE id = '[object Object]' AND role = 'admin'",
     },
@@ -242,7 +241,7 @@ describe('stringifyObjects as true: an object after the assignment list ends sta
        SET ?
        WHERE status = ?`,
       values: [
-        expand({ name: 'foo', email: 'bar@test.com' }),
+        expand({ name: 'foo', email: 'bar@test.com' }, allColumns),
         { status: 'active' },
       ],
       expected: `UPDATE users
@@ -252,14 +251,14 @@ describe('stringifyObjects as true: an object after the assignment list ends sta
     {
       name: 'a subquery after SET',
       sql: 'UPDATE users SET ? WHERE id IN (SELECT user_id FROM roles WHERE role = ?)',
-      values: [expand({ active: true }), { role: 'admin' }],
+      values: [expand({ active: true }, allColumns), { role: 'admin' }],
       expected:
         "UPDATE users SET `active` = true WHERE id IN (SELECT user_id FROM roles WHERE role = '[object Object]')",
     },
     {
       name: 'WHERE with ORDER BY/LIMIT after SET',
       sql: 'UPDATE users SET ? WHERE active = ? ORDER BY id LIMIT ?',
-      values: [expand({ name: 'test' }), { active: true }, 10],
+      values: [expand({ name: 'test' }, allColumns), { active: true }, 10],
       expected:
         "UPDATE users SET `name` = 'test' WHERE active = '[object Object]' ORDER BY id LIMIT 10",
     },
@@ -273,7 +272,7 @@ describe('stringifyObjects as true: an object after the assignment list ends sta
     });
 });
 
-describe('stringifyObjects as true: an object compared with a column named SET stays one quoted string', () => {
+describe('Unmarked objects: an object compared with a column named SET stays one quoted string', () => {
   const queries = [
     {
       name: 'an object after a string compared with SET',

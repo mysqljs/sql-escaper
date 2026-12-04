@@ -110,7 +110,7 @@ const writeQuery = (
     else if (typeof currentValue === 'bigint') escapedValue = `${currentValue}`;
     else if (typeof currentValue !== 'object' || currentValue === null)
       escapedValue = escapeValue(currentValue, true, modeFlags);
-    else if ((modeFlags & optionFlag.stringifyObjects) !== 0) {
+    else if ((modeFlags & optionFlag.expandObjects) === 0) {
       const assignmentsBefore = assignmentsWritten;
       const written = isDate(currentValue)
         ? writeDate(currentValue, modeFlags)
@@ -192,7 +192,7 @@ const writeQuery = (
               : before;
           const previousLower = toLower(previousCode);
 
-          // Sharing this test with the stringifyObjects branch as one function measured 3% slower on Node for a list in IN (?).
+          // Sharing this test with the branch that writes unmarked objects as text, as one function, measured 3% slower on Node for a list in IN (?).
           if (
             previousCode === charCode.comma ||
             previousCode <= charCode.space ||

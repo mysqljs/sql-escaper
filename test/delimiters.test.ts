@@ -137,7 +137,7 @@ describe('Delimiters: a value that holds semicolons, quotes, or line breaks stay
 
   for (const { name, sql, values, expected } of texts)
     it(`should write ${name} as one escaped string`, () => {
-      const actual = format(sql, values);
+      const actual = format(sql, values, { unsafe: { expandObjects: true } });
 
       assert.strictEqual(actual, expected);
     });

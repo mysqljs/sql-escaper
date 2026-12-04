@@ -38,7 +38,7 @@ export const escapeOptions: AcceptedOptions = {
     optionName.timezone |
     optionName.sqlMode |
     optionName.unsafe,
-  list: 'stringifyObjects, timezone, sqlMode, and unsafe',
+  list: 'timezone, sqlMode, and unsafe',
   example: "{ timezone: 'Z' }",
 };
 
@@ -62,8 +62,14 @@ export const escapeIdOptions: AcceptedOptions = {
 
 const preparableOptions: AcceptedOptions = {
   names: escapeOptions.names | escapeIdOptions.names,
-  list: 'stringifyObjects, timezone, sqlMode, unsafe, and forbidQualified',
+  list: 'timezone, sqlMode, unsafe, and forbidQualified',
   example: "{ timezone: 'Z' }",
+};
+
+const expandOptions: AcceptedOptions = {
+  names: 0,
+  list: 'columns and unsafe',
+  example: "{ columns: ['name', 'email'] }",
 };
 
 let lastTimezone = 'Z';
@@ -97,6 +103,14 @@ const rejectUnknownOption = (
       `${name} is not an option: set it inside sqlMode, such as { sqlMode: { ${name}: true } }, as the migration guide shows: ${migrationGuide}`
     );
 
+  if (
+    (accepted.names & optionName.stringifyObjects) !== 0 &&
+    name === 'stringifyObjects'
+  )
+    throw new TypeError(
+      `stringifyObjects is not an option: an object not marked with expand() is written as a quoted string, as stringifyObjects: true wrote it, so leave the option out and mark each object to expand with expand(), or pass unsafe: { expandObjects: true } to keep expanding unmarked objects, as the migration guide shows: ${migrationGuide}`
+    );
+
   throw new TypeError(
     `${name} is not an option: the options are ${accepted.list}`
   );
@@ -110,20 +124,17 @@ const rejectNotObject = (path: string, value: unknown): never => {
   throw new TypeError(`${path} must be an object, received ${typeOf(value)}`);
 };
 
+const rejectUnknownUnsafeUse = (name: string, uses: string): never => {
+  throw new TypeError(
+    `unsafe.${name} is not an unsafe use: the unsafe uses are ${uses}`
+  );
+};
+
 const readBoolean = (path: string, value: unknown, flag: number): number => {
   if (value === true) return flag;
   if (value === false || value === undefined) return 0;
 
   return rejectNotBoolean(path, value);
-};
-
-const readStringifyObjects = (value: unknown): number => {
-  if (value === undefined) return 0;
-  if (value === false) return optionFlag.stringifyObjectsGiven;
-  if (value === true)
-    return optionFlag.stringifyObjects | optionFlag.stringifyObjectsGiven;
-
-  return rejectNotBoolean('stringifyObjects', value);
 };
 
 const parseTimezone = (timezone: string): number => {
@@ -192,13 +203,22 @@ const readUnsafe = (value: unknown): number => {
   if (!isOptionsObject(value)) return rejectNotObject('unsafe', value);
 
   const names = Object.getOwnPropertyNames(value);
+  const length = names.length;
+  let flags = 0;
 
-  if (names.length > 0)
-    throw new TypeError(
-      `unsafe.${names[0]} is not an unsafe use: there is none to turn on, so leave unsafe out`
-    );
+  for (let index = 0; index < length; index++) {
+    const name = names[index]!;
 
-  return 0;
+    if (name === 'expandObjects')
+      flags |= readBoolean(
+        'unsafe.expandObjects',
+        value.expandObjects,
+        optionFlag.expandObjects
+      );
+    else rejectUnknownUnsafeUse(name, 'expandObjects');
+  }
+
+  return flags;
 };
 
 const readOption = (
@@ -216,10 +236,6 @@ const readOption = (
     case 'sqlMode':
       if ((names & optionName.sqlMode) !== 0)
         return readSqlMode(options.sqlMode);
-      break;
-    case 'stringifyObjects':
-      if ((names & optionName.stringifyObjects) !== 0)
-        return readStringifyObjects(options.stringifyObjects);
       break;
     case 'unsafe':
       if ((names & optionName.unsafe) !== 0) return readUnsafe(options.unsafe);
@@ -290,6 +306,88 @@ export const readOptions = (
   }
 
   return readOwnOptions(options, accepted);
+};
+
+const rejectNotColumnList = (received: string): never => {
+  throw new TypeError(
+    `columns must be an array of strings, received ${received}`
+  );
+};
+
+// Returns a copy, each name read once: expand writes the names checked here, never what the given array yields later
+const readColumns = (value: unknown): readonly string[] | undefined => {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return rejectNotColumnList(typeOf(value));
+
+  const given: readonly unknown[] = value;
+  const length = given.length;
+  const columns = new Array<string>(length);
+
+  for (let index = 0; index < length; index++) {
+    const column = given[index];
+
+    if (typeof column !== 'string')
+      return rejectNotColumnList(`${typeOf(column)} at index ${index}`);
+
+    columns[index] = column;
+  }
+
+  return columns;
+};
+
+const readAllColumns = (value: unknown): boolean => {
+  if (value === undefined) return false;
+  if (!isOptionsObject(value)) return rejectNotObject('unsafe', value);
+
+  const names = Object.getOwnPropertyNames(value);
+  const length = names.length;
+  let allColumns = false;
+
+  for (let index = 0; index < length; index++) {
+    const name = names[index]!;
+
+    if (name === 'allColumns')
+      allColumns = readBoolean('unsafe.allColumns', value.allColumns, 1) === 1;
+    else rejectUnknownUnsafeUse(name, 'allColumns');
+  }
+
+  return allColumns;
+};
+
+const rejectNoColumns = (): never => {
+  throw new TypeError(
+    `argument options must name the columns to expand, such as ${expandOptions.example}, or ask for every own key with unsafe: { allColumns: true }, as the migration guide shows: ${migrationGuide}`
+  );
+};
+
+/** Returns the columns `expand` may write, or `undefined` for every own key of the value. */
+export const readExpandOptions = (
+  options: unknown
+): readonly string[] | undefined => {
+  if (options === undefined) return rejectNoColumns();
+  if (!isOptionsObject(options))
+    return rejectNotOptions(options, expandOptions);
+
+  const names = Object.getOwnPropertyNames(options);
+  const length = names.length;
+  let columns: readonly string[] | undefined;
+  let allColumns = false;
+
+  for (let index = 0; index < length; index++) {
+    const name = names[index]!;
+
+    if (name === 'columns') columns = readColumns(options.columns);
+    else if (name === 'unsafe') allColumns = readAllColumns(options.unsafe);
+    else rejectUnknownOption(name, expandOptions);
+  }
+
+  if (!allColumns) return columns === undefined ? rejectNoColumns() : columns;
+  if (columns !== undefined)
+    throw new TypeError(
+      'argument options has both columns and unsafe.allColumns, which choose the keys to expand in two ways: pass only columns'
+    );
+
+  return undefined;
 };
 
 const keepSetting = (_name: string, value: unknown): unknown => value;

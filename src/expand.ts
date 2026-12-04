@@ -1,5 +1,6 @@
-import type { Expand, SqlValue } from './types.js';
+import type { Expand, ExpandOptions, SqlValue } from './types.js';
 import { EXPAND_SYMBOL } from './expand-symbol.js';
+import { readExpandOptions } from './options.js';
 import {
   hasOwnProperty,
   isExpandable,
@@ -7,17 +8,6 @@ import {
   isMarkable,
   isTemporal,
 } from './value-kinds.js';
-
-const isColumnList = (columns: unknown): columns is readonly string[] => {
-  if (!Array.isArray(columns)) return false;
-
-  const length = columns.length;
-
-  for (let index = 0; index < length; index++)
-    if (typeof columns[index] !== 'string') return false;
-
-  return true;
-};
 
 const pickColumns = (
   value: Expand['value'],
@@ -38,17 +28,17 @@ const pickColumns = (
   return picked;
 };
 
+/** Marks an object or a `Map` to expand into `key = value` pairs wherever `format` or `escape` writes it, limited to the keys `columns` names. */
 export const expand = (
   value: Record<string, unknown> | Map<string, SqlValue>,
-  columns?: readonly string[]
+  options: ExpandOptions
 ): Expand => {
   if (!isMarkable(value) || isTemporal(value))
     throw new TypeError('argument value must be an object or a Map');
 
-  if (columns === undefined) return { [EXPAND_SYMBOL]: true, value };
+  const columns = readExpandOptions(options);
 
-  if (!isColumnList(columns))
-    throw new TypeError('argument columns must be an array of strings');
+  if (columns === undefined) return { [EXPAND_SYMBOL]: true, value };
 
   return { [EXPAND_SYMBOL]: true, value: pickColumns(value, columns) };
 };

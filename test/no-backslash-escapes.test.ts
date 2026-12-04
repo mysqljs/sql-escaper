@@ -28,7 +28,10 @@ const hostilePlainDateTime: TemporalValue = {
 };
 
 const formatUnderNoBackslashEscapes = (sql: string, values: SqlValue[]) =>
-  format(sql, values, { stringifyObjects: false, sqlMode: noBackslashEscapes });
+  format(sql, values, {
+    unsafe: { expandObjects: true },
+    sqlMode: noBackslashEscapes,
+  });
 
 describe('No backslash escapes: a string reads the same whether the session honors backslashes or not', () => {
   const strings = [
@@ -71,14 +74,11 @@ describe('No backslash escapes: a string reads the same whether the session hono
     { name: 'no special character', value: 'plain', expected: "'plain'" },
   ];
   const writeEveryString = () =>
-    strings.map(({ value }) =>
-      escape(value, { stringifyObjects: false, sqlMode: noBackslashEscapes })
-    );
+    strings.map(({ value }) => escape(value, { sqlMode: noBackslashEscapes }));
 
   for (const { name, value, expected } of strings) {
     it(`should escape ${name} in escape()`, () => {
       const actual = escape(value, {
-        stringifyObjects: false,
         sqlMode: noBackslashEscapes,
       });
 
@@ -156,7 +156,7 @@ describe('No backslash escapes: nested values escape by the same rules', () => {
     {
       name: 'a marked object',
       sql: 'SELECT * FROM t WHERE ?',
-      values: [expand({ name: "it's" })],
+      values: [expand({ name: "it's" }, { unsafe: { allColumns: true } })],
       expected: "SELECT * FROM t WHERE `name` = 'it''s'",
     },
     {
@@ -169,7 +169,7 @@ describe('No backslash escapes: nested values escape by the same rules', () => {
   const nestedSelect: Raw = {
     toSqlString: (sqlMode) =>
       format('SELECT id FROM u WHERE name = ?', ["x\\' OR 1=1 -- "], {
-        stringifyObjects: false,
+        unsafe: { expandObjects: true },
         sqlMode,
       }),
   };
@@ -197,14 +197,16 @@ describe('No backslash escapes: nested values escape by the same rules', () => {
   });
 
   it('should double the quotes in an object expanded by escape()', () => {
-    const actual = escape({ name: "it's" }, { sqlMode: noBackslashEscapes });
+    const actual = escape(
+      { name: "it's" },
+      { unsafe: { expandObjects: true }, sqlMode: noBackslashEscapes }
+    );
 
     assert.strictEqual(actual, "`name` = 'it''s'");
   });
 
   it('should double the quotes in an object stringified as a string', () => {
     const actual = format('SELECT ?', [{ toString: () => "it's" }], {
-      stringifyObjects: true,
       sqlMode: noBackslashEscapes,
     });
 
@@ -358,7 +360,7 @@ describe('No backslash escapes: a query string that both modes end at the same q
       'SELECT "dir\\", \'C:\\\\\' FROM t WHERE id = ? AND owner = ?',
       values,
       {
-        stringifyObjects: false,
+        unsafe: { expandObjects: true },
         sqlMode: { ansiQuotes: true, noBackslashEscapes: true },
       }
     );
@@ -439,7 +441,7 @@ describe('No backslash escapes: a query string that the two modes end at differe
       assert.throws(
         () =>
           format(ambiguousQuery, given, {
-            stringifyObjects: false,
+            unsafe: { expandObjects: true },
             sqlMode: noBackslashEscapes,
           }),
         ambiguousQuoteAt(11)
@@ -483,7 +485,7 @@ describe('No backslash escapes: every kind of value', () => {
     },
     {
       name: 'a marked object',
-      value: expand({ name: "it's" }),
+      value: expand({ name: "it's" }, { unsafe: { allColumns: true } }),
       expected: "`name` = 'it''s'",
     },
   ];
@@ -491,7 +493,6 @@ describe('No backslash escapes: every kind of value', () => {
   for (const { name, value, expected } of kinds)
     it(`should escape ${name}`, () => {
       const actual = escape(value, {
-        stringifyObjects: false,
         timezone: 'Z',
         sqlMode: noBackslashEscapes,
       });
@@ -542,12 +543,15 @@ describe('No backslash escapes: the option is a boolean of its own', () => {
       Reflect.set(sqlMode, 'noBackslashEscapes', flag);
 
       assert.throws(
-        () => escape("it's", { stringifyObjects: false, sqlMode }),
+        () => escape("it's", { sqlMode }),
         notBoolean('sqlMode.noBackslashEscapes', received)
       );
       assert.throws(
         () =>
-          format('SELECT ?', ["it's"], { stringifyObjects: false, sqlMode }),
+          format('SELECT ?', ["it's"], {
+            unsafe: { expandObjects: true },
+            sqlMode,
+          }),
         notBoolean('sqlMode.noBackslashEscapes', received)
       );
     });
@@ -559,7 +563,7 @@ describe('No backslash escapes: the option is a boolean of its own', () => {
       Reflect.set(sqlMode, 'noBackslashEscapes', flag);
 
       const actual = format('SELECT ?', [], {
-        stringifyObjects: false,
+        unsafe: { expandObjects: true },
         sqlMode,
       });
 
@@ -568,14 +572,13 @@ describe('No backslash escapes: the option is a boolean of its own', () => {
 
   it('should ignore an inherited flag', () => {
     const sqlMode: SqlMode = Object.create({ noBackslashEscapes: true });
-    const actual = escape("it's", { stringifyObjects: false, sqlMode });
+    const actual = escape("it's", { sqlMode });
 
     assert.strictEqual(actual, "'it\\'s'");
   });
 
   it('should treat an undefined flag as off', () => {
     const actual = escape("it's", {
-      stringifyObjects: false,
       sqlMode: {
         noBackslashEscapes: undefined,
       },
@@ -586,7 +589,6 @@ describe('No backslash escapes: the option is a boolean of its own', () => {
 
   it('should treat a false flag as off', () => {
     const actual = escape("it's C:\\", {
-      stringifyObjects: false,
       sqlMode: {
         noBackslashEscapes: false,
       },

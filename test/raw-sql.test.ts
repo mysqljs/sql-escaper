@@ -12,20 +12,20 @@ const positions: {
 }[] = [
   {
     name: 'given to escape',
-    write: (value) => escape(value, { stringifyObjects: true }),
+    write: (value) => escape(value),
     around: (written) => written,
+  },
+  {
+    name: 'in a value position of format with expandObjects',
+    write: (value) =>
+      format('SELECT * FROM t WHERE a = ?', [value], {
+        unsafe: { expandObjects: true },
+      }),
+    around: (written) => `SELECT * FROM t WHERE a = ${written}`,
   },
   {
     name: 'in a value position of format',
     write: (value) => format('SELECT * FROM t WHERE a = ?', [value]),
-    around: (written) => `SELECT * FROM t WHERE a = ${written}`,
-  },
-  {
-    name: 'in a value position of format with stringifyObjects',
-    write: (value) =>
-      format('SELECT * FROM t WHERE a = ?', [value], {
-        stringifyObjects: true,
-      }),
     around: (written) => `SELECT * FROM t WHERE a = ${written}`,
   },
   {
@@ -35,20 +35,26 @@ const positions: {
   },
   {
     name: 'as the value of an expanded object',
-    write: (value) => format('UPDATE t SET ?', [{ a: value }]),
+    write: (value) =>
+      format('UPDATE t SET ?', [{ a: value }], {
+        unsafe: { expandObjects: true },
+      }),
     around: (written) => `UPDATE t SET \`a\` = ${written}`,
   },
   {
     name: 'as the value of an expanded Map',
-    write: (value) => format('UPDATE t SET ?', [new Map([['a', value]])]),
+    write: (value) =>
+      format('UPDATE t SET ?', [new Map([['a', value]])], {
+        unsafe: { expandObjects: true },
+      }),
     around: (written) => `UPDATE t SET \`a\` = ${written}`,
   },
   {
     name: 'as the value of an expand mark',
     write: (value) =>
-      format('SELECT * FROM t WHERE ?', [expand({ a: value })], {
-        stringifyObjects: true,
-      }),
+      format('SELECT * FROM t WHERE ?', [
+        expand({ a: value }, { unsafe: { allColumns: true } }),
+      ]),
     around: (written) => `SELECT * FROM t WHERE \`a\` = ${written}`,
   },
 ];
@@ -67,7 +73,7 @@ describe('Raw SQL: the passthrough stays narrow', () => {
       format(
         'INSERT INTO logs (created_at) VALUES (?)',
         [{ toSqlString: () => 'NOW()' }],
-        { stringifyObjects: false }
+        { unsafe: { expandObjects: true } }
       ),
       'INSERT INTO logs (created_at) VALUES (NOW())'
     );
@@ -78,7 +84,7 @@ describe('Raw SQL: the passthrough stays narrow', () => {
       format(
         'INSERT INTO logs (created_at) VALUES (?)',
         [{ toSqlString: 'NOW()' }],
-        { stringifyObjects: false }
+        { unsafe: { expandObjects: true } }
       ),
       "INSERT INTO logs (created_at) VALUES ('[object Object]')"
     );

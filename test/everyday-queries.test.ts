@@ -1,4 +1,4 @@
-import type { SqlValue } from '../src/index.ts';
+import type { EscapeOptions, SqlValue } from '../src/index.ts';
 import type { NonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { Buffer } from 'node:buffer';
 import { assert, describe, it } from 'poku';
@@ -14,6 +14,9 @@ import {
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
+import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
+
+const expandObjects: EscapeOptions = { unsafe: { expandObjects: true } };
 
 describe('Everyday queries: each value takes its placeholder in order, escaped by its type', () => {
   const queries = [
@@ -58,7 +61,7 @@ describe('Everyday queries: each value takes its placeholder in order, escaped b
        WHERE email = ?
          AND active = ?`,
       ['admin@example.com', true],
-      { stringifyObjects: false }
+      { unsafe: { expandObjects: true } }
     );
 
     assert.strictEqual(
@@ -76,7 +79,7 @@ describe('Everyday queries: each value takes its placeholder in order, escaped b
        WHERE id IN (SELECT user_id FROM orders WHERE total > ?)
          AND status = ?`,
       [100, 'active'],
-      { stringifyObjects: false }
+      { unsafe: { expandObjects: true } }
     );
 
     assert.strictEqual(
@@ -201,7 +204,7 @@ describe('Everyday queries: a dynamic table and an object expand in one UPDATE',
 
   for (const { name, sql, values, expected } of queries)
     it(`should quote the table and expand ${name}`, () => {
-      const actual = format(sql, values);
+      const actual = format(sql, values, expandObjects);
 
       assert.strictEqual(actual, expected);
     });
@@ -331,7 +334,7 @@ describe('Everyday queries: ON DUPLICATE KEY UPDATE expands an object, raw value
 
   for (const { name, sql, values, expected } of queries)
     it(`should expand ${name}`, () => {
-      const actual = format(sql, values);
+      const actual = format(sql, values, expandObjects);
 
       assert.strictEqual(actual, expected);
     });
@@ -349,7 +352,7 @@ describe('Everyday queries: ON DUPLICATE KEY UPDATE expands an object, raw value
     const sql = format(
       'INSERT INTO column SET ? ON DUPLICATE KEY UPDATE ?',
       [lesson, changes],
-      { stringifyObjects: false }
+      { unsafe: { expandObjects: true } }
     );
 
     assert.strictEqual(
@@ -359,23 +362,27 @@ describe('Everyday queries: ON DUPLICATE KEY UPDATE expands an object, raw value
   });
 });
 
-describe('Everyday queries: without stringifyObjects, an object in SET expands as mysqljs/mysql expands it', () => {
-  it('should expand an object when format receives no third argument', () => {
-    const sql = format('UPDATE t SET ?', [{ a: 1, b: 'x' }]);
+describe('Everyday queries: with expandObjects, an object in SET expands as mysqljs/mysql expands it', () => {
+  it('should expand an object when format receives expandObjects', () => {
+    const sql = format('UPDATE t SET ?', [{ a: 1, b: 'x' }], expandObjects);
 
     assert.strictEqual(sql, "UPDATE t SET `a` = 1, `b` = 'x'");
   });
 
-  it('should expand an object when format receives an undefined stringifyObjects', () => {
-    const sql = format('UPDATE t SET ?', [{ foo: 'bar' }], {
-      stringifyObjects: undefined,
-    });
+  it('should refuse an unmarked object in SET when format receives no options, and expand an object marked with its columns', () => {
+    const marked = format('UPDATE t SET ?', [
+      expand({ foo: 'bar', role: 'admin' }, { columns: ['foo'] }),
+    ]);
 
-    assert.strictEqual(sql, "UPDATE t SET `foo` = 'bar'");
+    assert.throws(
+      () => format('UPDATE t SET ?', [{ foo: 'bar' }]),
+      unmarkedObjectToSet
+    );
+    assert.strictEqual(marked, "UPDATE t SET `foo` = 'bar'");
   });
 
-  it('should expand an object when escape receives an undefined stringifyObjects', () => {
-    const result = escape({ a: 1 }, { stringifyObjects: undefined });
+  it('should expand an object when escape receives expandObjects', () => {
+    const result = escape({ a: 1 }, expandObjects);
 
     assert.strictEqual(result, '`a` = 1');
   });
@@ -501,7 +508,7 @@ describe('Everyday queries: a Uint8Array is written as a hex literal', () => {
 
   for (const { name, sql, values, expected } of queries)
     it(`should write ${name}`, () => {
-      const actual = format(sql, values, { stringifyObjects: false });
+      const actual = format(sql, values, { unsafe: { expandObjects: true } });
 
       assert.strictEqual(actual, expected);
     });
@@ -553,21 +560,15 @@ describe('Everyday queries: a list or a buffer is refused where format expects a
       it(`should refuse ${name} in ${list}, where it sets no column`, () => {
         assert.throws(() => format(sql, [make()]), listBufferOrDateToSet);
         assert.throws(
-          () => format(sql, [make()], { stringifyObjects: false }),
-          listBufferOrDateToSet
-        );
-        assert.throws(
-          () => format(sql, [make()], { stringifyObjects: true }),
+          () => format(sql, [make()], expandObjects),
           listBufferOrDateToSet
         );
       });
 
   it('should write a list of raw SQL in an assignment list, whose text may set the columns', () => {
     const values = [[raw('a = 1'), raw('b = NOW()')]];
-    const unset = format('UPDATE t SET ?', values);
-    const stringified = format('UPDATE t SET ?', values, {
-      stringifyObjects: true,
-    });
+    const unset = format('UPDATE t SET ?', values, expandObjects);
+    const stringified = format('UPDATE t SET ?', values);
 
     assert.strictEqual(unset, 'UPDATE t SET a = 1, b = NOW()');
     assert.strictEqual(stringified, 'UPDATE t SET a = 1, b = NOW()');
@@ -658,8 +659,8 @@ describe('Everyday queries: a list or a buffer stays a value outside an assignme
 
   for (const { name, sql, values, expected } of queries)
     it(`should write ${name}`, () => {
-      const unset = format(sql, values);
-      const stringified = format(sql, values, { stringifyObjects: true });
+      const unset = format(sql, values, expandObjects);
+      const stringified = format(sql, values);
 
       assert.strictEqual(unset, expected);
       assert.strictEqual(stringified, expected);
@@ -710,7 +711,7 @@ describe('Everyday queries: an empty array of values leaves the query as written
 
   for (const { name, sql } of queries)
     it(`should return ${name} as written`, () => {
-      const actual = format(sql, [], { stringifyObjects: false });
+      const actual = format(sql, [], { unsafe: { expandObjects: true } });
 
       assert.strictEqual(actual, sql);
     });
@@ -755,7 +756,7 @@ describe('Everyday queries: identifier and value placeholders in one query take 
        FROM users
        WHERE ?? = ?`,
       ['name', 'email', 'test@example.com'],
-      { stringifyObjects: false }
+      { unsafe: { expandObjects: true } }
     );
 
     assert.strictEqual(
@@ -789,7 +790,10 @@ describe('Everyday queries: a Date is written in the time zone given to format',
 
   for (const { timezone, date, expected } of dates)
     it(`should write a Date in the ${timezone} time zone`, () => {
-      const actual = format(sql, [date], { stringifyObjects: false, timezone });
+      const actual = format(sql, [date], {
+        unsafe: { expandObjects: true },
+        timezone,
+      });
 
       assert.strictEqual(actual, expected);
     });
@@ -831,20 +835,24 @@ describe('Everyday queries: edge numbers and the empty string are written as the
       },
       {
         name: 'an object expanded in SET',
-        write: (number) => format('UPDATE t SET ?', [{ id: 1, a: number }]),
+        write: (number) =>
+          format('UPDATE t SET ?', [{ id: 1, a: number }], expandObjects),
       },
       {
         name: 'a Map expanded in SET',
-        write: (number) => format('UPDATE t SET ?', [new Map([['a', number]])]),
+        write: (number) =>
+          format('UPDATE t SET ?', [new Map([['a', number]])], expandObjects),
       },
       {
         name: 'an expand mark',
         write: (number) =>
-          format('SELECT * FROM t WHERE ?', [expand({ a: number })]),
+          format('SELECT * FROM t WHERE ?', [
+            expand({ a: number }, { unsafe: { allColumns: true } }),
+          ]),
       },
       {
         name: 'an object given to escape',
-        write: (number) => escape({ a: number }),
+        write: (number) => escape({ a: number }, expandObjects),
       },
       { name: 'arrayToList', write: (number) => arrayToList([1, number]) },
       {
@@ -871,8 +879,9 @@ describe('Everyday queries: edge numbers and the empty string are written as the
     },
     {
       name: 'NaN as a Map key as a column',
-      // @ts-expect-error: testing a number key of a Map at runtime
-      write: () => format('UPDATE t SET ?', [new Map([[Number.NaN, 1]])]),
+      write: () =>
+        // @ts-expect-error: testing a number key of a Map at runtime
+        format('UPDATE t SET ?', [new Map([[Number.NaN, 1]])], expandObjects),
       expected: 'UPDATE t SET `NaN` = 1',
     },
   ];
@@ -963,14 +972,14 @@ describe('Everyday queries: a BigInt is written as its digits', () => {
     },
     {
       name: 'a BigInt expanded in SET',
-      write: () => format('UPDATE t SET ?', [{ a: BigInt(10) }]),
+      write: () => format('UPDATE t SET ?', [{ a: BigInt(10) }], expandObjects),
       expected: 'UPDATE t SET `a` = 10',
     },
   ];
 
   for (const { name, sql, values, expected } of queries)
     it(`should format ${name} as its digits`, () => {
-      const actual = format(sql, values, { stringifyObjects: false });
+      const actual = format(sql, values, { unsafe: { expandObjects: true } });
 
       assert.strictEqual(actual, expected);
     });
@@ -1032,7 +1041,7 @@ describe('Everyday queries: a null field of an expanded object is written as NUL
 
   for (const { name, sql, values, expected } of queries)
     it(`should write a null field as NULL in ${name}`, () => {
-      const actual = format(sql, values);
+      const actual = format(sql, values, expandObjects);
 
       assert.strictEqual(actual, expected);
     });
@@ -1115,7 +1124,7 @@ describe('Everyday queries: booleans are written as true and false', () => {
 
   for (const { name, sql, values, expected } of queries)
     it(`should write booleans in ${name}`, () => {
-      const actual = format(sql, values);
+      const actual = format(sql, values, expandObjects);
 
       assert.strictEqual(actual, expected);
     });
@@ -1233,12 +1242,15 @@ describe('Everyday queries: a Set binds like an array and a Map like an object',
 
   for (const { name, sql, values, expected } of queries)
     it(`should write ${name}`, () => {
-      const actual = format(sql, values);
+      const actual = format(sql, values, expandObjects);
 
       assert.strictEqual(actual, expected);
     });
 
   it('should refuse an empty Map in SET, which has no column to set', () => {
-    assert.throws(() => format('UPDATE t SET ?', [new Map()]), noColumnToSet);
+    assert.throws(
+      () => format('UPDATE t SET ?', [new Map()], expandObjects),
+      noColumnToSet
+    );
   });
 });
