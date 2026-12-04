@@ -50,8 +50,18 @@ export type SqlMode = {
   noBackslashEscapes?: boolean;
 };
 
-/** Every use the package does not recommend is asked for here, by name. None can be turned on, so any name throws a `TypeError`. */
-export type UnsafeUses = Readonly<Record<string, never>>;
+/** Every use the package does not recommend is asked for here, by name. An unknown name throws a `TypeError`. */
+export type UnsafeUses = {
+  /**
+   * Expands an object not marked with `expand` into `key = value` pairs: `escape` expands it, and `format` expands it where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects those pairs and writes it as a quoted string elsewhere.
+   *
+   * **Unsafe:** the object's keys become column names, so an object built from a request lets the client choose which columns the query changes. Mark each object to expand with `expand(value, { columns })` instead, which expands only the columns your code names.
+   *
+   * @deprecated A bridge for code written for 1.x, removed in a later major version: mark each object to expand with `expand(value, { columns })`.
+   * @see https://github.com/mysqljs/sql-escaper#expandobjects
+   */
+  expandObjects?: boolean;
+};
 
 /**
  * How `escape` and `format` write values.
@@ -61,14 +71,6 @@ export type UnsafeUses = Readonly<Record<string, never>>;
  * @see https://github.com/mysqljs/sql-escaper#options
  */
 export type EscapeOptions = {
-  /**
-   * Writes an object not marked with `expand` as a quoted string instead of `key = value` pairs.
-   *
-   * Left out, `escape` expands such an object, and `format` expands it in a `SET` or `ON DUPLICATE KEY UPDATE` clause, as it also does when this option is `false`. Its keys then become column names, so an object built from a request lets the client choose which columns the query changes: set this option to `true`, and mark each object to expand with `expand` and the columns it may set.
-   *
-   * @see https://github.com/mysqljs/sql-escaper#objects
-   */
-  stringifyObjects?: boolean;
   /** The timezone dates are written in: `'local'` (the default), `'Z'`, or an offset such as `'+02:00'`. */
   timezone?: Timezone;
   /** The SQL mode of the server that runs the query. */
@@ -83,13 +85,45 @@ export type EscapeIdOptions = {
   forbidQualified?: boolean;
 };
 
+/** The unsafe use `expand` takes, asked for by name. An unknown name throws a `TypeError`. */
+export type ExpandUnsafeUses = {
+  /**
+   * Expands every own key of the value instead of only the keys `columns` names.
+   *
+   * **Unsafe:** every key becomes a column name, so a value built from a request lets the client choose which columns the query reads or changes.
+   *
+   * @deprecated Name the columns to expand with `columns` instead.
+   * @see https://github.com/mysqljs/sql-escaper#allcolumns
+   */
+  allColumns: true;
+};
+
+/**
+ * Which keys of the value `expand` turns into columns: the ones `columns` names, or every own key with `unsafe: { allColumns: true }`. Giving neither or both throws a `TypeError`.
+ *
+ * It is read as strictly as the options of `escape`: only own properties count, and a value of the wrong type or an unknown name throws a `TypeError`.
+ *
+ * @see https://github.com/mysqljs/sql-escaper#expand
+ */
+export type ExpandOptions =
+  | {
+      /** The keys that become columns, in this order. A key the value lacks, or only inherits, is left out instead of set to `NULL`. */
+      columns: readonly string[];
+      /** Every use the package does not recommend is asked for here, by name. */
+      unsafe?: { [Name in keyof ExpandUnsafeUses]?: false };
+    }
+  | {
+      columns?: undefined;
+      unsafe: ExpandUnsafeUses;
+    };
+
 /** How `arrayToList`, `objectToValues`, `dateToString`, and `temporalToString` write values. */
 export type ValueOptions = Pick<EscapeOptions, 'timezone' | 'sqlMode'>;
 
 /** Any object received as options, before its settings are read. */
 export type OptionsObject = Readonly<Record<PropertyKey, unknown>>;
 
-/** Which options a function takes, how its errors list them, and an example of its options object. */
+/** Which options a function takes and which removed ones it rejects by name, how its errors list the options, and an example of its options object. */
 export type AcceptedOptions = {
   readonly names: number;
   readonly list: string;

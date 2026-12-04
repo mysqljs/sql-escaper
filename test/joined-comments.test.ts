@@ -9,7 +9,7 @@ describe('Joined comments: a value that forms /* or -- with the characters aroun
     name: string;
     sql: string;
     values: SqlValue[];
-    stringifyObjects?: boolean;
+    objectsAsText?: boolean;
     sqlMode?: SqlMode;
     position: number;
   }[] = [
@@ -131,7 +131,7 @@ describe('Joined comments: a value that forms /* or -- with the characters aroun
       name: 'raw text when objects are stringified',
       sql: 'SELECT a/?*2',
       values: [raw('')],
-      stringifyObjects: true,
+      objectsAsText: true,
       position: 9,
     },
     {
@@ -199,17 +199,14 @@ describe('Joined comments: a value that forms /* or -- with the characters aroun
     },
   ];
 
-  for (const {
-    name,
-    sql,
-    values,
-    stringifyObjects,
-    sqlMode,
-    position,
-  } of cases)
+  for (const { name, sql, values, objectsAsText, sqlMode, position } of cases)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, values, { stringifyObjects, sqlMode }),
+        () =>
+          format(sql, values, {
+            unsafe: { expandObjects: objectsAsText !== true },
+            sqlMode,
+          }),
         joinedCommentAt(position)
       );
     });

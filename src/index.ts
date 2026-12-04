@@ -7,6 +7,8 @@ export type {
   EscapeIdOptions,
   EscapeOptions,
   Expand,
+  ExpandOptions,
+  ExpandUnsafeUses,
   PositionalQuery,
   PreparedOptions,
   Raw,

@@ -20,12 +20,14 @@ const seen = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
 
 ### format
 
+See [Objects](#objects) for `stringifyObjects`:
+
 ```js
 // 1.x
 format(sql, values, stringifyObjects, timezone, sqlMode);
 
 // 2.0
-format(sql, values, { stringifyObjects, timezone, sqlMode });
+format(sql, values, { timezone, sqlMode });
 ```
 
 ```js
@@ -39,11 +41,11 @@ format(
 );
 
 // 2.0
-format('UPDATE users SET ? WHERE id = ?', [{ name: "it's", seen }, 1], {
-  stringifyObjects: false,
-  timezone: 'Z',
-  sqlMode: { noBackslashEscapes: true },
-});
+format(
+  'UPDATE users SET ? WHERE id = ?',
+  [expand({ name: "it's", seen }, { columns: ['name', 'seen'] }), 1],
+  { timezone: 'Z', sqlMode: { noBackslashEscapes: true } }
+);
 
 // => "UPDATE users SET `name` = 'it''s', `seen` = '2026-01-02 03:04:05.000' WHERE id = 1"
 ```
@@ -72,12 +74,14 @@ const author = {
 
 ### escape
 
+See [Objects](#objects) for `stringifyObjects`:
+
 ```js
 // 1.x
 escape(value, stringifyObjects, timezone, sqlMode);
 
 // 2.0
-escape(value, { stringifyObjects, timezone, sqlMode });
+escape(value, { timezone, sqlMode });
 ```
 
 ```js
@@ -85,11 +89,7 @@ escape(value, { stringifyObjects, timezone, sqlMode });
 escape(seen, true, '+02:00', { noBackslashEscapes: true });
 
 // 2.0
-escape(seen, {
-  stringifyObjects: true,
-  timezone: '+02:00',
-  sqlMode: { noBackslashEscapes: true },
-});
+escape(seen, { timezone: '+02:00', sqlMode: { noBackslashEscapes: true } });
 
 // => "'2026-01-02 05:04:05.000'"
 ```
@@ -241,11 +241,135 @@ escapeId(['app.users', 'app.posts']);
 // => ["'it\\'s'", "'[object Object]'"]
 
 // 2.0
-["it's", { id: 1 }].map((value) => escape(value, { stringifyObjects: true }));
+["it's", { id: 1 }].map((value) => escape(value));
 // => ["'it\\'s'", "'[object Object]'"]
 
-escape(["it's", { id: 1 }], { stringifyObjects: true });
+escape(["it's", { id: 1 }]);
 // => "'it\\'s', '[object Object]'"
+```
+
+---
+
+## Objects
+
+**2.0** expands only an object or a `Map` marked with [`expand`](https://github.com/mysqljs/sql-escaper#expand) into `key = value` pairs, and writes any other object as a quoted string, as `stringifyObjects: true` did. `stringifyObjects` is no longer an option, so passing it throws a `TypeError` that links to this guide.
+
+To keep the expansion of an unmarked object while the code moves to `expand`, pass the unsafe use [`expandObjects`](https://github.com/mysqljs/sql-escaper#expandobjects). It is deprecated and goes away in a later major version.
+
+### stringifyObjects: true
+
+Leave it out. **1.x** read any truthy value, such as `1`, as `true`:
+
+```js
+// 1.x
+escape({ id: 1 }, true);
+format('SELECT * FROM t WHERE a = ?', [{ id: 1 }], 1);
+
+// 2.0
+escape({ id: 1 });
+format('SELECT * FROM t WHERE a = ?', [{ id: 1 }]);
+
+// => "'[object Object]'"
+// => "SELECT * FROM t WHERE a = '[object Object]'"
+```
+
+### format with stringifyObjects left out or false
+
+Where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects `key = value` pairs, **1.x** expanded an unmarked object, which now throws a `TypeError`. Mark it with `expand` and the columns it may set. **1.x** read `null` and any other falsy value, such as `0` or `''`, as `false`:
+
+```js
+// 1.x
+format('UPDATE users SET ? WHERE id = ?', [{ name: 'Ana' }, 1]);
+format('UPDATE users SET ? WHERE id = ?', [{ name: 'Ana' }, 1], false);
+
+// 2.0
+format('UPDATE users SET ? WHERE id = ?', [
+  expand({ name: 'Ana' }, { columns: ['name'] }),
+  1,
+]);
+
+// => "UPDATE users SET `name` = 'Ana' WHERE id = 1"
+```
+
+To keep expanding the unmarked object, pass `unsafe: { expandObjects: true }`:
+
+```js
+// 2.0
+format('UPDATE users SET ? WHERE id = ?', [{ name: 'Ana' }, 1], {
+  unsafe: { expandObjects: true },
+});
+
+// => "UPDATE users SET `name` = 'Ana' WHERE id = 1"
+```
+
+Anywhere else, an unmarked object is still written as a quoted string.
+
+### escape with stringifyObjects left out
+
+**1.x** expanded an unmarked object, which is now written as a quoted string. Mark it with `expand` and the columns it may set. **1.x** read `null` as left out:
+
+```js
+// 1.x
+escape({ name: 'Ana' });
+escape({ name: 'Ana' }, null);
+
+// 2.0
+escape(expand({ name: 'Ana' }, { columns: ['name'] }));
+
+// => "`name` = 'Ana'"
+```
+
+To keep expanding the unmarked object, pass `unsafe: { expandObjects: true }`:
+
+```js
+// 2.0
+escape({ name: 'Ana' }, { unsafe: { expandObjects: true } });
+
+// => "`name` = 'Ana'"
+```
+
+### escape with stringifyObjects false
+
+Leave it out. **1.x** read any other falsy value, such as `0` or `''`, as `false`:
+
+```js
+// 1.x
+escape({ id: 1 }, false);
+escape({ id: 1 }, 0);
+
+// 2.0
+escape({ id: 1 });
+
+// => "'[object Object]'"
+```
+
+### expand
+
+Pass the columns in an options object:
+
+```js
+// 1.x
+escape(expand({ name: 'Ana', role: 'admin' }, ['name']));
+
+// 2.0
+escape(expand({ name: 'Ana', role: 'admin' }, { columns: ['name'] }));
+
+// => "`name` = 'Ana'"
+```
+
+Without the columns, **1.x** expanded every own key, and **2.0** throws a `TypeError`. Pass the columns, or `unsafe: { allColumns: true }` to keep expanding every own key:
+
+```js
+// 1.x
+escape(expand({ name: 'Ana', role: 'admin' }));
+
+// 2.0
+escape(expand({ name: 'Ana', role: 'admin' }, { columns: ['name', 'role'] }));
+escape(
+  expand({ name: 'Ana', role: 'admin' }, { unsafe: { allColumns: true } })
+);
+
+// => "`name` = 'Ana', `role` = 'admin'"
 ```
 
 ---
@@ -253,46 +377,6 @@ escape(["it's", { id: 1 }], { stringifyObjects: true });
 ## Strict options
 
 Each option is read on every call, or once by `createOptions`, and only from the object's own properties. A value of the wrong type throws a `TypeError`, and so does an unknown name, inside `sqlMode` too. These are the strict forms of what **1.x** read leniently. The exceptions are `format` with no values or an empty array, and `toPositional` on a query without a placeholder, which only check that the options are an object, without reading them.
-
-### stringifyObjects
-
-Leave it out instead of `null`, pass `false` instead of `0` or `''`, and `true` instead of another truthy value, such as `1`:
-
-```js
-// 1.x
-escape({ id: 1 }, null);
-format('UPDATE t SET ?', [{ id: 1 }], null);
-
-// 2.0
-escape({ id: 1 });
-format('UPDATE t SET ?', [{ id: 1 }]);
-
-// => '`id` = 1'
-// => 'UPDATE t SET `id` = 1'
-```
-
-```js
-// 1.x
-escape({ id: 1 }, 0);
-format('UPDATE t SET ?', [{ id: 1 }], '');
-
-// 2.0
-escape({ id: 1 }, { stringifyObjects: false });
-format('UPDATE t SET ?', [{ id: 1 }], { stringifyObjects: false });
-
-// => "'[object Object]'"
-// => 'UPDATE t SET `id` = 1'
-```
-
-```js
-// 1.x
-escape({ id: 1 }, 1);
-
-// 2.0
-escape({ id: 1 }, { stringifyObjects: true });
-
-// => "'[object Object]'"
-```
 
 ### timezone
 

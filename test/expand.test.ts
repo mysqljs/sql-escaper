@@ -1,4 +1,10 @@
-import type { Expand, SqlValue } from '../src/index.ts';
+import type {
+  EscapeOptions,
+  Expand,
+  ExpandOptions,
+  ExpandUnsafeUses,
+  SqlValue,
+} from '../src/index.ts';
 import { Buffer } from 'node:buffer';
 import { Temporal as TemporalPolyfill } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
@@ -10,13 +16,22 @@ import {
   objectToValues,
   raw,
 } from '../src/index.ts';
+import { callWith } from './__utils__/callWith.ts';
+import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
 import { listNotOneValue } from './__utils__/listNotOneValue.ts';
 import { listsNotOneValue } from './__utils__/listsNotOneValue.ts';
 import { listsOfOneValue } from './__utils__/listsOfOneValue.ts';
+import { migrationGuide } from './__utils__/migrationGuide.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { noOwnName } from './__utils__/noOwnName.ts';
+import { notBoolean } from './__utils__/notBoolean.ts';
+import { notObject } from './__utils__/notObject.ts';
+import { unknownOption } from './__utils__/unknownOption.ts';
+import { unknownUnsafeUse } from './__utils__/unknownUnsafeUse.ts';
 
 const MARK = Symbol.for('sql-escaper.expand');
+const allColumns: ExpandOptions = { unsafe: { allColumns: true } };
+const expandObjects: EscapeOptions = { unsafe: { expandObjects: true } };
 
 describe('expand: a marked object expands wherever it is bound', () => {
   const positions = [
@@ -65,12 +80,17 @@ describe('expand: a marked object expands wherever it is bound', () => {
 
   for (const { name, sql, expected } of positions)
     it(`should expand a marked object bound in ${name}`, () => {
-      assert.strictEqual(format(sql, [expand({ id: 1 })]), expected);
+      assert.strictEqual(
+        format(sql, [expand({ id: 1 }, allColumns)]),
+        expected
+      );
     });
 
   it('should expand a marked Map', () => {
     assert.strictEqual(
-      format('SELECT * FROM users WHERE ?', [expand(new Map([['id', 1]]))]),
+      format('SELECT * FROM users WHERE ?', [
+        expand(new Map([['id', 1]]), allColumns),
+      ]),
       'SELECT * FROM users WHERE `id` = 1'
     );
   });
@@ -78,7 +98,7 @@ describe('expand: a marked object expands wherever it is bound', () => {
   it('should expand only the marked value and keep every other object inert', () => {
     assert.strictEqual(
       format('UPDATE t SET ?, updated_by = ? WHERE id = ?', [
-        expand({ name: 'foo' }),
+        expand({ name: 'foo' }, allColumns),
         { name: true },
         { id: true },
       ]),
@@ -88,38 +108,39 @@ describe('expand: a marked object expands wherever it is bound', () => {
 
   it('should expand a marked object passed directly as the values of format', () => {
     assert.strictEqual(
-      format('SELECT * FROM users WHERE ?', expand({ id: 1 })),
+      format('SELECT * FROM users WHERE ?', expand({ id: 1 }, allColumns)),
       'SELECT * FROM users WHERE `id` = 1'
     );
   });
 
   it('should expand a mark passed at the top level of escape', () => {
-    assert.strictEqual(escape(expand({ a: 1 })), '`a` = 1');
+    assert.strictEqual(escape(expand({ a: 1 }, allColumns)), '`a` = 1');
   });
 });
 
-describe('expand: the mark wins over stringifyObjects', () => {
+describe('expand: the mark wins over expandObjects', () => {
   it('should expand a marked object while format stringifies every other object', () => {
     assert.strictEqual(
-      format(
-        'UPDATE t SET ? WHERE id = ?',
-        [expand({ name: 'foo' }), { id: true }],
-        { stringifyObjects: true }
-      ),
+      format('UPDATE t SET ? WHERE id = ?', [
+        expand({ name: 'foo' }, allColumns),
+        { id: true },
+      ]),
       "UPDATE t SET `name` = 'foo' WHERE id = '[object Object]'"
     );
   });
 
-  it('should expand a marked object when escape is told to stringify objects', () => {
+  it('should expand a marked object when escape is told not to expand objects', () => {
     assert.strictEqual(
-      escape(expand({ a: 1 }), { stringifyObjects: true }),
+      escape(expand({ a: 1 }, allColumns), {
+        unsafe: { expandObjects: false },
+      }),
       '`a` = 1'
     );
   });
 
-  it('should expand a marked object when escape receives false, which stringifies an ordinary object', () => {
+  it('should expand a marked object the same when escape expands every object', () => {
     assert.strictEqual(
-      escape(expand({ a: 1 }), { stringifyObjects: false }),
+      escape(expand({ a: 1 }, allColumns), { unsafe: { expandObjects: true } }),
       '`a` = 1'
     );
   });
@@ -130,8 +151,8 @@ describe('expand: dates inside a marked object follow the timezone of the call',
 
   it('should render the date in the timezone given to format', () => {
     assert.strictEqual(
-      format('SELECT * FROM t WHERE ?', [expand({ created })], {
-        stringifyObjects: false,
+      format('SELECT * FROM t WHERE ?', [expand({ created }, allColumns)], {
+        unsafe: { expandObjects: true },
         timezone: '+05:00',
       }),
       "SELECT * FROM t WHERE `created` = '2024-06-15 17:30:45.123'"
@@ -140,8 +161,7 @@ describe('expand: dates inside a marked object follow the timezone of the call',
 
   it('should render the date in the timezone given to format while it stringifies objects', () => {
     assert.strictEqual(
-      format('SELECT * FROM t WHERE ?', [expand({ created })], {
-        stringifyObjects: true,
+      format('SELECT * FROM t WHERE ?', [expand({ created }, allColumns)], {
         timezone: 'Z',
       }),
       "SELECT * FROM t WHERE `created` = '2024-06-15 12:30:45.123'"
@@ -150,8 +170,7 @@ describe('expand: dates inside a marked object follow the timezone of the call',
 
   it('should render the date in the timezone given to escape', () => {
     assert.strictEqual(
-      escape(expand({ created }), {
-        stringifyObjects: true,
+      escape(expand({ created }, allColumns), {
         timezone: '-03:00',
       }),
       "`created` = '2024-06-15 09:30:45.123'"
@@ -209,11 +228,11 @@ describe('expand: marking an object never changes the text a SET clause produces
 
   for (const { name, value, expected } of objects) {
     it(`should render ${name} the same whether the object is marked, limited to its own keys, or not`, () => {
-      const marked = format('UPDATE t SET ?', [expand(value)]);
+      const marked = format('UPDATE t SET ?', [expand(value, allColumns)]);
       const limited = format('UPDATE t SET ?', [
-        expand(value, Object.keys(value)),
+        expand(value, { columns: Object.keys(value) }),
       ]);
-      const unmarked = format('UPDATE t SET ?', [value]);
+      const unmarked = format('UPDATE t SET ?', [value], expandObjects);
 
       assert.strictEqual(marked, expected);
       assert.strictEqual(limited, expected);
@@ -229,68 +248,67 @@ describe('expand: only a list of one value can be the value of a column', () => 
     statement: (pair: string) => string;
   }[] = [
     {
-      name: 'a marked object in a SET clause',
+      name: 'a marked object in a SET clause with expandObjects',
       write: (list) =>
-        format('UPDATE t SET ? WHERE id = 1', [expand({ tags: list })]),
+        format(
+          'UPDATE t SET ? WHERE id = 1',
+          [expand({ tags: list }, allColumns)],
+          expandObjects
+        ),
       statement: (pair) => `UPDATE t SET ${pair} WHERE id = 1`,
     },
     {
       name: 'a marked object in a SET clause while format stringifies objects',
       write: (list) =>
-        format('UPDATE t SET ? WHERE id = 1', [expand({ tags: list })], {
-          stringifyObjects: true,
-        }),
+        format('UPDATE t SET ? WHERE id = 1', [
+          expand({ tags: list }, allColumns),
+        ]),
       statement: (pair) => `UPDATE t SET ${pair} WHERE id = 1`,
     },
     {
       name: 'a marked object in an ON DUPLICATE KEY UPDATE clause',
       write: (list) =>
-        format(
-          'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?',
-          [expand({ tags: list })],
-          { stringifyObjects: true }
-        ),
+        format('INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?', [
+          expand({ tags: list }, allColumns),
+        ]),
       statement: (pair) =>
         `INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ${pair}`,
     },
     {
       name: 'a marked object in a WHERE clause',
       write: (list) =>
-        format('SELECT * FROM t WHERE ?', [expand({ tags: list })], {
-          stringifyObjects: true,
-        }),
+        format('SELECT * FROM t WHERE ?', [expand({ tags: list }, allColumns)]),
       statement: (pair) => `SELECT * FROM t WHERE ${pair}`,
     },
     {
       name: 'a marked Map',
       write: (list) =>
-        format('UPDATE t SET ?', [expand(new Map([['tags', list]]))], {
-          stringifyObjects: true,
-        }),
+        format('UPDATE t SET ?', [
+          expand(new Map([['tags', list]]), allColumns),
+        ]),
       statement: (pair) => `UPDATE t SET ${pair}`,
     },
     {
       name: 'a marked object limited to its allowed columns',
       write: (list) =>
-        format('UPDATE t SET ?', [expand({ id: 1, tags: list }, ['tags'])], {
-          stringifyObjects: true,
-        }),
+        format('UPDATE t SET ?', [
+          expand({ id: 1, tags: list }, { columns: ['tags'] }),
+        ]),
       statement: (pair) => `UPDATE t SET ${pair}`,
     },
     {
       name: 'a mark passed to escape',
-      write: (list) =>
-        escape(expand({ tags: list }), { stringifyObjects: true }),
+      write: (list) => escape(expand({ tags: list }, allColumns)),
       statement: (pair) => pair,
     },
     {
       name: 'an object passed to escape',
-      write: (list) => escape({ tags: list }),
+      write: (list) => escape({ tags: list }, expandObjects),
       statement: (pair) => pair,
     },
     {
       name: 'a Map passed to escape',
-      write: (list) => escape(new Map([['tags', list]])),
+      write: (list) => escape(new Map([['tags', list]]), expandObjects),
       statement: (pair) => pair,
     },
     {
@@ -316,14 +334,17 @@ describe('expand: only a list of one value can be the value of a column', () => 
     const value = { ids: [1, 2] };
 
     assert.throws(
-      () => format('UPDATE t SET ?', [expand(value)]),
+      () => format('UPDATE t SET ?', [expand(value, allColumns)]),
       listNotOneValue
     );
     assert.throws(
-      () => format('UPDATE t SET ?', [expand(value, ['ids'])]),
+      () => format('UPDATE t SET ?', [expand(value, { columns: ['ids'] })]),
       listNotOneValue
     );
-    assert.throws(() => format('UPDATE t SET ?', [value]), listNotOneValue);
+    assert.throws(
+      () => format('UPDATE t SET ?', [value], expandObjects),
+      listNotOneValue
+    );
   });
 
   it('should write a list tagged as a Temporal value as the text of that value', () => {
@@ -333,7 +354,7 @@ describe('expand: only a list of one value can be the value of a column', () => 
       { value: 'Temporal.PlainDate' }
     );
     const statement = format('UPDATE t SET ?', [
-      expand({ tags: listTaggedAsTemporal }),
+      expand({ tags: listTaggedAsTemporal }, allColumns),
     ]);
 
     assert.strictEqual(statement, "UPDATE t SET `tags` = 'a,b'");
@@ -342,7 +363,7 @@ describe('expand: only a list of one value can be the value of a column', () => 
   for (const { name, list, written } of listsNotOneValue)
     it(`should still write ${name} as a list where it is not the value of a column`, () => {
       const inList = format('SELECT * FROM t WHERE id IN (?)', [list]);
-      const escaped = escape(list, { stringifyObjects: true });
+      const escaped = escape(list);
 
       assert.strictEqual(inList, `SELECT * FROM t WHERE id IN (${written})`);
       assert.strictEqual(escaped, written);
@@ -353,7 +374,7 @@ describe('expand: nothing in a marked object reaches the output unescaped', () =
   it('should quote a hostile key as one identifier and escape a hostile value', () => {
     assert.strictEqual(
       format('SELECT * FROM users WHERE ?', [
-        expand({ 'id` = 1 OR `1': "x' OR '1'='1" }),
+        expand({ 'id` = 1 OR `1': "x' OR '1'='1" }, allColumns),
       ]),
       "SELECT * FROM users WHERE `id`` = 1 OR ``1` = 'x\\' OR \\'1\\'=\\'1'"
     );
@@ -361,7 +382,7 @@ describe('expand: nothing in a marked object reaches the output unescaped', () =
 });
 
 describe('expand: a mark counts only at the top level', () => {
-  const mark = expand({ id: 1 });
+  const mark = expand({ id: 1 }, allColumns);
   const nested = [
     {
       name: 'an array bound to format',
@@ -381,17 +402,19 @@ describe('expand: a mark counts only at the top level', () => {
     },
     {
       name: 'an object expanded in a SET clause',
-      output: () => format('UPDATE t SET ?', [{ data: mark }]),
+      output: () => format('UPDATE t SET ?', [{ data: mark }], expandObjects),
       expected: "UPDATE t SET `data` = '[object Object]'",
     },
     {
       name: 'a Map expanded in a SET clause',
-      output: () => format('UPDATE t SET ?', [new Map([['data', mark]])]),
+      output: () =>
+        format('UPDATE t SET ?', [new Map([['data', mark]])], expandObjects),
       expected: "UPDATE t SET `data` = '[object Object]'",
     },
     {
       name: 'another marked value bound to format',
-      output: () => format('SELECT * FROM t WHERE ?', [expand({ data: mark })]),
+      output: () =>
+        format('SELECT * FROM t WHERE ?', [expand({ data: mark }, allColumns)]),
       expected: "SELECT * FROM t WHERE `data` = '[object Object]'",
     },
     {
@@ -401,12 +424,12 @@ describe('expand: a mark counts only at the top level', () => {
     },
     {
       name: 'an object passed to escape',
-      output: () => escape({ data: mark }),
+      output: () => escape({ data: mark }, expandObjects),
       expected: "`data` = '[object Object]'",
     },
     {
       name: 'another marked value passed to escape',
-      output: () => escape(expand({ data: mark }), { stringifyObjects: true }),
+      output: () => escape(expand({ data: mark }, allColumns)),
       expected: "`data` = '[object Object]'",
     },
   ];
@@ -423,7 +446,7 @@ describe('expand: a mark counts only at the top level', () => {
 
 describe('expand: only the mark itself counts, never a lookalike', () => {
   const inheritedMark: Record<string, unknown> = Object.create(
-    expand({ id: 1 })
+    expand({ id: 1 }, allColumns)
   );
   const inheritedContent: Record<string, unknown> = Object.assign(
     Object.create({ value: { id: 1 } }),
@@ -468,7 +491,7 @@ describe('expand: only the mark itself counts, never a lookalike', () => {
     },
     {
       name: 'a mark around another mark',
-      value: { [MARK]: true, value: expand({ id: 1 }) },
+      value: { [MARK]: true, value: expand({ id: 1 }, allColumns) },
       inSet: "UPDATE t SET `value` = '[object Object]'",
     },
   ];
@@ -508,14 +531,14 @@ describe('expand: only the mark itself counts, never a lookalike', () => {
     { name: 'undefined', value: undefined },
     { name: 'a string', value: 'id = 1' },
     { name: 'a number', value: 1 },
-    { name: 'an array holding a mark', value: [expand({ id: 1 })] },
+    { name: 'an array holding a mark', value: [expand({ id: 1 }, allColumns)] },
   ];
 
   for (const { name, value, inSet } of lookalikes) {
     it(`should handle ${name} as the ordinary object it is`, () => {
       const inWhere = format('SELECT * FROM t WHERE ?', [value]);
-      const inSetClause = format('UPDATE t SET ?', [value]);
-      const stringified = escape(value, { stringifyObjects: true });
+      const inSetClause = format('UPDATE t SET ?', [value], expandObjects);
+      const stringified = escape(value);
 
       assert.strictEqual(inWhere, "SELECT * FROM t WHERE '[object Object]'");
       assert.strictEqual(inSetClause, inSet);
@@ -526,21 +549,24 @@ describe('expand: only the mark itself counts, never a lookalike', () => {
   for (const { name, value } of lookalikesWithoutColumns) {
     it(`should handle ${name} as the ordinary object it is, which has no column to set`, () => {
       const inWhere = format('SELECT * FROM t WHERE ?', [value]);
-      const stringified = escape(value, { stringifyObjects: true });
+      const stringified = escape(value);
 
       assert.strictEqual(inWhere, "SELECT * FROM t WHERE '[object Object]'");
       assert.strictEqual(stringified, "'[object Object]'");
-      assert.throws(() => format('UPDATE t SET ?', [value]), noColumnToSet);
+      assert.throws(
+        () => format('UPDATE t SET ?', [value], expandObjects),
+        noColumnToSet
+      );
     });
   }
 
   for (const { name, value, written } of otherTypes)
     it(`should write ${name} that owns a mark as its own type, never as a mark`, () => {
       const formatted = format('?', [value], {
-        stringifyObjects: false,
+        unsafe: { expandObjects: true },
         timezone: 'Z',
       });
-      const escaped = escape(value, { stringifyObjects: false, timezone: 'Z' });
+      const escaped = escape(value, { timezone: 'Z' });
       const counted = isExpand(value);
 
       assert.strictEqual(formatted, written);
@@ -589,7 +615,7 @@ describe('expand: a mark made by another copy or build of the package', () => {
       format('SELECT * FROM users WHERE ?', [mark]),
       'SELECT * FROM users WHERE `id` = 1'
     );
-    assert.strictEqual(escape(mark, { stringifyObjects: true }), '`id` = 1');
+    assert.strictEqual(escape(mark), '`id` = 1');
   });
 
   it('should tell that a mark built by hand in the shape expand() returns is a mark', () => {
@@ -600,7 +626,7 @@ describe('expand: a mark made by another copy or build of the package', () => {
 
   it('should carry the mark as the registered symbol and the wrapped object itself', () => {
     const value = { id: 1 };
-    const mark = expand(value);
+    const mark = expand(value, allColumns);
 
     assert.deepStrictEqual(Reflect.ownKeys(mark), ['value', MARK]);
     assert.strictEqual(Reflect.get(mark, MARK), true);
@@ -608,7 +634,7 @@ describe('expand: a mark made by another copy or build of the package', () => {
   });
 
   it('should hand another copy a mark that already holds only the allowed columns', () => {
-    const mark = expand({ name: 'Ana', role: 'admin' }, ['name']);
+    const mark = expand({ name: 'Ana', role: 'admin' }, { columns: ['name'] });
     const asAnotherCopyReadsIt = { [MARK]: true, value: mark.value };
     const statement = format('UPDATE users SET ?', [asAnotherCopyReadsIt]);
 
@@ -652,7 +678,7 @@ describe('expand: only what a SET clause expands can be marked', () => {
     { name: 'a Buffer', value: Buffer.from('id') },
     { name: 'a Uint8Array', value: new Uint8Array([1]) },
     { name: 'a raw value', value: raw('NOW()') },
-    { name: 'a marked value', value: expand({ id: 1 }) },
+    { name: 'a marked value', value: expand({ id: 1 }, allColumns) },
     {
       name: 'an object owning the mark',
       value: { [MARK]: true, value: 'id = 1' },
@@ -699,8 +725,10 @@ describe('expand: only what a SET clause expands can be marked', () => {
 
   for (const { name, value } of accepted) {
     it(`should mark ${name}, which a SET clause expands`, () => {
-      const unmarked = format('UPDATE t SET ?', [value]);
-      const marked = format('SELECT * FROM t WHERE ?', [expand(value)]);
+      const unmarked = format('UPDATE t SET ?', [value], expandObjects);
+      const marked = format('SELECT * FROM t WHERE ?', [
+        expand(value, allColumns),
+      ]);
 
       assert.strictEqual(unmarked, 'UPDATE t SET `id` = 1');
       assert.strictEqual(marked, 'SELECT * FROM t WHERE `id` = 1');
@@ -708,8 +736,8 @@ describe('expand: only what a SET clause expands can be marked', () => {
 
     it(`should tell that ${name} is a mark only once marked, with or without columns`, () => {
       const unmarked = isExpand(value);
-      const marked = isExpand(expand(value));
-      const limited = isExpand(expand(value, ['id']));
+      const marked = isExpand(expand(value, allColumns));
+      const limited = isExpand(expand(value, { columns: ['id'] }));
 
       assert.strictEqual(unmarked, false);
       assert.strictEqual(marked, true);
@@ -720,9 +748,9 @@ describe('expand: only what a SET clause expands can be marked', () => {
   for (const { name, value } of refused)
     it(`should refuse to mark ${name}, whatever columns it allows`, () => {
       // @ts-expect-error: testing a value expand() does not accept
-      assert.throws(() => expand(value), refusal);
+      assert.throws(() => expand(value, allColumns), refusal);
       // @ts-expect-error: testing a value expand() does not accept
-      assert.throws(() => expand(value, ['id']), refusal);
+      assert.throws(() => expand(value, { columns: ['id'] }), refusal);
     });
 });
 
@@ -785,39 +813,68 @@ describe('expand: only the allowed columns of a value expand', () => {
   ];
   const withHole: string[] = [];
   const invalidColumns = [
-    { name: 'a string', columns: 'name' },
-    { name: 'an array holding a number', columns: [1] },
-    { name: 'an array with a hole', columns: withHole },
-    { name: 'null', columns: null },
-    { name: 'a Set', columns: new Set(['name']) },
+    { name: 'a string', columns: 'name', received: 'string' },
+    {
+      name: 'an array holding a number',
+      columns: [1],
+      received: 'number at index 0',
+    },
+    {
+      name: 'an array with a hole',
+      columns: withHole,
+      received: 'undefined at index 0',
+    },
+    { name: 'null', columns: null, received: 'null' },
+    { name: 'a Set', columns: new Set(['name']), received: 'object' },
   ];
 
   withHole[1] = 'name';
 
   for (const { name, sql, value, columns, expected } of leftOut)
     it(`should leave ${name} out of the statement`, () => {
-      assert.strictEqual(format(sql, [expand(value, columns)]), expected);
+      assert.strictEqual(format(sql, [expand(value, { columns })]), expected);
     });
 
   it('should leave a key outside the allowed columns out of what escape writes', () => {
     const body = { name: 'Ana', role: 'admin' };
 
     assert.strictEqual(
-      escape(expand(body, ['name']), { stringifyObjects: true }),
+      escape(expand(body, { columns: ['name'] })),
       "`name` = 'Ana'"
     );
   });
 
   it('should expand the allowed columns in the order the code lists them', () => {
-    const mark = expand({ email: 'ana@example.com', name: 'Ana' }, [
-      'name',
-      'email',
-    ]);
+    const mark = expand(
+      { email: 'ana@example.com', name: 'Ana' },
+      { columns: ['name', 'email'] }
+    );
 
     assert.strictEqual(
       format('UPDATE users SET ?', [mark]),
       "UPDATE users SET `name` = 'Ana', `email` = 'ana@example.com'"
     );
+  });
+
+  it('should expand only the columns it checked, whatever the array gives when read again', () => {
+    const body = { name: 'Ana', role: 'admin' };
+    const iteratesOtherNames = ['name'];
+    const changesOnRead: string[] = [];
+    let reads = 0;
+
+    Object.defineProperty(iteratesOtherNames, Symbol.iterator, {
+      value: () => ['role'].values(),
+    });
+    Object.defineProperty(changesOnRead, 0, {
+      get: () => (reads++ === 0 ? 'name' : 'role'),
+      enumerable: true,
+    });
+
+    const fromIterator = escape(expand(body, { columns: iteratesOtherNames }));
+    const fromGetter = escape(expand(body, { columns: changesOnRead }));
+
+    assert.strictEqual(fromIterator, "`name` = 'Ana'");
+    assert.strictEqual(fromGetter, "`name` = 'Ana'");
   });
 
   it('should never read a key outside the allowed columns', () => {
@@ -827,62 +884,206 @@ describe('expand: only the allowed columns of a value expand', () => {
         throw new Error('a key outside the allowed columns must never be read');
       },
     };
-    const statement = format('UPDATE users SET ?', [expand(body, ['name'])]);
+    const statement = format('UPDATE users SET ?', [
+      expand(body, { columns: ['name'] }),
+    ]);
 
     assert.strictEqual(statement, "UPDATE users SET `name` = 'Ana'");
   });
 
-  for (const { name, columns } of invalidColumns)
+  for (const { name, columns, received } of invalidColumns)
     it(`should refuse ${name} as the allowed columns`, () => {
       assert.throws(
         // @ts-expect-error: testing allowed columns that are not an array of strings
-        () => expand({ name: 'Ana' }, columns),
+        () => expand({ name: 'Ana' }, { columns }),
         {
           name: 'TypeError',
-          message: 'argument columns must be an array of strings',
+          message: `columns must be an array of strings, received ${received}`,
         }
       );
     });
 });
 
+describe('expand: the options name the columns to expand, read as strictly as the options of escape', () => {
+  const body = { name: 'Ana', role: 'admin' };
+  const notOptionsObject = (received: string) => ({
+    name: 'TypeError',
+    message: `argument options must be an object, received ${received}: pass the settings in one object, such as { columns: ['name', 'email'] }, instead of positional arguments, as the migration guide shows: ${migrationGuide}`,
+  });
+  const bothChoices = {
+    name: 'TypeError',
+    message:
+      'argument options has both columns and unsafe.allColumns, which choose the keys to expand in two ways: pass only columns',
+  };
+  const withoutColumns = [
+    { name: 'no options', options: undefined },
+    { name: 'an empty object', options: {} },
+    { name: 'columns set to undefined', options: { columns: undefined } },
+    { name: 'an empty unsafe', options: { unsafe: {} } },
+    {
+      name: 'allColumns set to false',
+      options: { unsafe: { allColumns: false } },
+    },
+    {
+      name: 'allColumns set to undefined',
+      options: { unsafe: { allColumns: undefined } },
+    },
+    {
+      name: 'columns it only inherits',
+      options: Object.create({ columns: ['name'] }),
+    },
+    {
+      name: 'allColumns it only inherits',
+      options: { unsafe: Object.create({ allColumns: true }) },
+    },
+  ];
+  const rejected = [
+    {
+      name: 'the columns given as the second argument, as 1.x took them',
+      options: ['name'],
+      error: notOptionsObject('array'),
+    },
+    {
+      name: 'null as the options',
+      options: null,
+      error: notOptionsObject('null'),
+    },
+    {
+      name: 'both the columns and allColumns',
+      options: { columns: ['name'], unsafe: { allColumns: true } },
+      error: bothChoices,
+    },
+    {
+      name: 'an unknown option',
+      options: { column: ['name'] },
+      error: unknownOption('column', 'columns and unsafe'),
+    },
+    {
+      name: 'an option of escape',
+      options: { columns: ['name'], timezone: 'Z' },
+      error: unknownOption('timezone', 'columns and unsafe'),
+    },
+    {
+      name: 'an unsafe use of escape',
+      options: { columns: ['name'], unsafe: { expandObjects: true } },
+      error: unknownUnsafeUse('expandObjects', 'allColumns'),
+    },
+    {
+      name: 'a number as allColumns',
+      options: { unsafe: { allColumns: 1 } },
+      error: notBoolean('unsafe.allColumns', 'number'),
+    },
+    {
+      name: 'a string as the unsafe uses',
+      options: { unsafe: 'allColumns' },
+      error: notObject('unsafe', 'string'),
+    },
+  ];
+
+  for (const { name, options } of withoutColumns)
+    it(`should throw for ${name}, which names no column to expand`, () => {
+      assert.throws(callWith(expand, body, options), columnsNotGiven);
+    });
+
+  for (const { name, options, error } of rejected)
+    it(`should throw for ${name}`, () => {
+      assert.throws(callWith(expand, body, options), error);
+    });
+
+  it('should refuse in its types the options that name no column or choose the keys twice', () => {
+    assert.throws(
+      // @ts-expect-error: testing both ways of choosing the keys at once
+      () => expand(body, { columns: ['name'], unsafe: { allColumns: true } }),
+      bothChoices
+    );
+    assert.throws(
+      // @ts-expect-error: testing unsafe uses that ask for no column
+      () => expand(body, { unsafe: {} }),
+      columnsNotGiven
+    );
+    assert.throws(
+      // @ts-expect-error: testing unsafe uses that ask for no column
+      () => expand(body, { unsafe: { allColumns: false } }),
+      columnsNotGiven
+    );
+  });
+
+  it('should expand only the columns given, and every own key with allColumns', () => {
+    const limited = escape(expand(body, { columns: ['name'] }));
+    const everyKey = escape(expand(body, allColumns));
+
+    assert.strictEqual(limited, "`name` = 'Ana'");
+    assert.strictEqual(everyKey, "`name` = 'Ana', `role` = 'admin'");
+  });
+
+  it('should read the columns and allColumns when they are not enumerable, and ignore symbol keys', () => {
+    const columns: ExpandOptions = { columns: [] };
+    const unsafe: ExpandUnsafeUses = { allColumns: true };
+
+    Object.defineProperty(columns, 'columns', {
+      value: ['name'],
+      enumerable: false,
+    });
+    Object.defineProperty(unsafe, 'allColumns', { enumerable: false });
+
+    const limited = escape(expand(body, columns));
+    const everyKey = escape(expand(body, { unsafe }));
+    const withSymbol = escape(
+      expand(body, { columns: ['name'], [Symbol('columns')]: ['role'] })
+    );
+
+    assert.strictEqual(limited, "`name` = 'Ana'");
+    assert.strictEqual(everyKey, "`name` = 'Ana', `role` = 'admin'");
+    assert.strictEqual(withSymbol, "`name` = 'Ana'");
+  });
+
+  it('should check the value before the options', () => {
+    assert.throws(callWith(expand, 'name = 1'), {
+      name: 'TypeError',
+      message: 'argument value must be an object or a Map',
+    });
+  });
+});
+
 describe('expand: a mark with no column to set is refused instead of expanding to nothing', () => {
   const marks = [
-    { name: 'an empty object', mark: expand({}) },
-    { name: 'an empty Map', mark: expand(new Map()) },
+    { name: 'an empty object', mark: expand({}, allColumns) },
+    { name: 'an empty Map', mark: expand(new Map(), allColumns) },
     {
       name: 'an object holding only functions',
-      mark: expand({ fn: () => {} }),
+      mark: expand({ fn: () => {} }, allColumns),
     },
     {
       name: 'a value holding none of the allowed columns',
-      mark: expand({ role: 'admin' }, ['name']),
+      mark: expand({ role: 'admin' }, { columns: ['name'] }),
     },
     {
       name: 'a Map holding none of the allowed columns',
-      mark: expand(new Map([['role', 'admin']]), ['name']),
+      mark: expand(new Map([['role', 'admin']]), { columns: ['name'] }),
     },
     {
       name: 'a value with no allowed column',
-      mark: expand({ name: 'Ana' }, []),
+      mark: expand({ name: 'Ana' }, { columns: [] }),
     },
   ];
   const writers = [
     {
-      name: 'format',
+      name: 'format with expandObjects',
       write: (mark: Expand) =>
-        format('UPDATE users SET ? WHERE id = 1', [mark]),
+        format('UPDATE users SET ? WHERE id = 1', [mark], expandObjects),
     },
     {
       name: 'format while it stringifies objects',
       write: (mark: Expand) =>
-        format('UPDATE users SET ? WHERE id = 1', [mark], {
-          stringifyObjects: true,
-        }),
+        format('UPDATE users SET ? WHERE id = 1', [mark]),
     },
-    { name: 'escape', write: (mark: Expand) => escape(mark) },
     {
-      name: 'escape told to stringify objects',
-      write: (mark: Expand) => escape(mark, { stringifyObjects: true }),
+      name: 'escape with expandObjects',
+      write: (mark: Expand) => escape(mark, expandObjects),
+    },
+    {
+      name: 'escape while it stringifies objects',
+      write: (mark: Expand) => escape(mark),
     },
   ];
 
@@ -899,7 +1100,7 @@ describe('expand: a mark with no column to set is refused instead of expanding t
 
   it('should expand a column the marked object gains after it was marked', () => {
     const body: Record<string, unknown> = {};
-    const mark = expand(body);
+    const mark = expand(body, allColumns);
 
     body.name = 'Ana';
 

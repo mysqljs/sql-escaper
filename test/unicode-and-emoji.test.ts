@@ -419,7 +419,7 @@ describe('Unicode: text outside ASCII is written as given', () => {
 
   for (const { name, sql, values, expected } of texts)
     it(`should write ${name} as given`, () => {
-      const actual = format(sql, values);
+      const actual = format(sql, values, { unsafe: { expandObjects: true } });
 
       assert.strictEqual(actual, expected);
     });

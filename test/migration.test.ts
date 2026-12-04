@@ -5,11 +5,15 @@ import {
   dateToString,
   escape,
   escapeId,
+  expand,
   format,
   objectToValues,
   temporalToString,
   toPositional,
 } from '../src/index.ts';
+import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
+import { stringifyObjectsRemoved } from './__utils__/stringifyObjectsRemoved.ts';
+import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
 
 const seen = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
 const noBackslashEscapes = { noBackslashEscapes: true };
@@ -19,8 +23,8 @@ describe('Migrating from 1.x: the settings of each call move into one options ob
   it('should write with format what format(sql, values, stringifyObjects, timezone, sqlMode) wrote', () => {
     const actual = format(
       'UPDATE users SET ? WHERE id = ?',
-      [{ name: "it's", seen }, 1],
-      { stringifyObjects: false, timezone: 'Z', sqlMode: noBackslashEscapes }
+      [expand({ name: "it's", seen }, { columns: ['name', 'seen'] }), 1],
+      { timezone: 'Z', sqlMode: noBackslashEscapes }
     );
 
     assert.strictEqual(
@@ -48,7 +52,6 @@ describe('Migrating from 1.x: the settings of each call move into one options ob
 
   it('should write with escape what escape(value, stringifyObjects, timezone, sqlMode) wrote', () => {
     const actual = escape(seen, {
-      stringifyObjects: true,
       timezone: '+02:00',
       sqlMode: noBackslashEscapes,
     });
@@ -110,10 +113,8 @@ describe('Migrating from 1.x: a function passed straight to map receives the ind
   it('should quote and escape each item with the call wrapped, or the whole list at once', () => {
     const quoted = names.map((name) => escapeId(name));
     const quotedList = escapeId(names);
-    const escaped = values.map((value) =>
-      escape(value, { stringifyObjects: true })
-    );
-    const escapedList = escape(values, { stringifyObjects: true });
+    const escaped = values.map((value) => escape(value));
+    const escapedList = escape(values);
 
     assert.deepStrictEqual(quoted, ['`app`.`users`', '`app`.`posts`']);
     assert.strictEqual(quotedList, '`app`.`users`, `app`.`posts`');
@@ -122,31 +123,92 @@ describe('Migrating from 1.x: a function passed straight to map receives the ind
   });
 });
 
-describe('Migrating from 1.x: a setting 1.x read leniently has a strict form that writes the same SQL', () => {
-  it('should expand with stringifyObjects left out what a null stringifyObjects expanded', () => {
-    const escaped = escape({ id: 1 });
-    const formatted = format('UPDATE t SET ?', [{ id: 1 }]);
-
-    assert.strictEqual(escaped, '`id` = 1');
-    assert.strictEqual(formatted, 'UPDATE t SET `id` = 1');
+describe('Migrating from 1.x: only a marked object expands, and the unsafe use expandObjects keeps the expansion of an unmarked one', () => {
+  it('should throw for stringifyObjects, pointing to the migration guide', () => {
+    assert.throws(
+      // @ts-expect-error: testing the option 2.0 removed
+      () => escape({ id: 1 }, { stringifyObjects: true }),
+      stringifyObjectsRemoved
+    );
+    assert.throws(
+      // @ts-expect-error: testing the option 2.0 removed
+      () => format('UPDATE t SET ?', [{ id: 1 }], { stringifyObjects: false }),
+      stringifyObjectsRemoved
+    );
   });
 
-  it('should write with a false stringifyObjects what 0 or an empty string wrote', () => {
-    const escaped = escape({ id: 1 }, { stringifyObjects: false });
-    const formatted = format('UPDATE t SET ?', [{ id: 1 }], {
-      stringifyObjects: false,
-    });
+  it('should write with the options left out what stringifyObjects: true, or another truthy value, wrote', () => {
+    const escaped = escape({ id: 1 });
+    const formatted = format('SELECT * FROM t WHERE a = ?', [{ id: 1 }]);
 
     assert.strictEqual(escaped, "'[object Object]'");
-    assert.strictEqual(formatted, 'UPDATE t SET `id` = 1');
+    assert.strictEqual(
+      formatted,
+      "SELECT * FROM t WHERE a = '[object Object]'"
+    );
   });
 
-  it('should write with a true stringifyObjects what another truthy value wrote', () => {
-    const actual = escape({ id: 1 }, { stringifyObjects: true });
+  it('should expand in format an object marked with its columns as stringifyObjects left out or false expanded the unmarked object in SET', () => {
+    const actual = format('UPDATE users SET ? WHERE id = ?', [
+      expand({ name: 'Ana' }, { columns: ['name'] }),
+      1,
+    ]);
+
+    assert.strictEqual(actual, "UPDATE users SET `name` = 'Ana' WHERE id = 1");
+    assert.throws(
+      () => format('UPDATE users SET ? WHERE id = ?', [{ name: 'Ana' }, 1]),
+      unmarkedObjectToSet
+    );
+  });
+
+  it('should expand in format the unmarked object in SET with expandObjects, as stringifyObjects left out or false did', () => {
+    const actual = format(
+      'UPDATE users SET ? WHERE id = ?',
+      [{ name: 'Ana' }, 1],
+      { unsafe: { expandObjects: true } }
+    );
+
+    assert.strictEqual(actual, "UPDATE users SET `name` = 'Ana' WHERE id = 1");
+  });
+
+  it('should expand in escape an object marked with its columns, or the unmarked object with expandObjects, as stringifyObjects left out or null did', () => {
+    const marked = escape(expand({ name: 'Ana' }, { columns: ['name'] }));
+    const bridged = escape(
+      { name: 'Ana' },
+      { unsafe: { expandObjects: true } }
+    );
+
+    assert.strictEqual(marked, "`name` = 'Ana'");
+    assert.strictEqual(bridged, "`name` = 'Ana'");
+  });
+
+  it('should write with escape and the options left out what stringifyObjects: false, 0, or an empty string wrote', () => {
+    const actual = escape({ id: 1 });
 
     assert.strictEqual(actual, "'[object Object]'");
   });
 
+  it('should expand with the columns in an options object what expand(value, columns) expanded', () => {
+    const actual = escape(
+      expand({ name: 'Ana', role: 'admin' }, { columns: ['name'] })
+    );
+
+    assert.strictEqual(actual, "`name` = 'Ana'");
+  });
+
+  it('should expand with every column named, or with allColumns, what expand(value) expanded, which now throws', () => {
+    const value = { name: 'Ana', role: 'admin' };
+    const named = escape(expand(value, { columns: ['name', 'role'] }));
+    const everyKey = escape(expand(value, { unsafe: { allColumns: true } }));
+
+    assert.strictEqual(named, "`name` = 'Ana', `role` = 'admin'");
+    assert.strictEqual(everyKey, "`name` = 'Ana', `role` = 'admin'");
+    // @ts-expect-error: testing the 1.x call without the columns
+    assert.throws(() => expand(value), columnsNotGiven);
+  });
+});
+
+describe('Migrating from 1.x: a setting 1.x read leniently has a strict form that writes the same SQL', () => {
   it('should write with the timezone left out what a timezone that is not a string wrote, which now throws, even with no date to write', () => {
     const date = new Date(2026, 0, 2, 3, 4, 5);
     const localTime = escape(date);

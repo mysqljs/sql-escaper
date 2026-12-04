@@ -12,10 +12,9 @@ export const scanFlag = {
   reportAmbiguousCommentEnd: 16,
 } as const;
 
-/** Not SQL modes either: the options of the call. `stringifyObjectsGiven` is set when `stringifyObjects` is `true` or `false`, and `utcOffset` writes dates at the offset held in the bits from `negativeOffset` up instead of local time. */
+/** Not SQL modes either: the options of the call. `utcOffset` writes dates at the offset held in the bits from `negativeOffset` up instead of local time. */
 export const optionFlag = {
-  stringifyObjects: 32,
-  stringifyObjectsGiven: 64,
+  expandObjects: 32,
   utcOffset: 128,
   negativeOffset: 256,
   forbidQualified: 1 << 23,

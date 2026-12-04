@@ -75,11 +75,16 @@ format('SELECT * FROM ?? WHERE id = ?', ['users', 42]);
 // => 'SELECT * FROM `users` WHERE id = 42'
 
 format('INSERT INTO users SET ?', [
-  expand({ name: 'foo', email: 'bar@test.com' }, ['name', 'email']),
+  expand(
+    { name: 'foo', email: 'bar@test.com' },
+    { columns: ['name', 'email'] }
+  ),
 ]);
 // => "INSERT INTO users SET `name` = 'foo', `email` = 'bar@test.com'"
 
-format('SELECT * FROM users WHERE ?', [expand({ id: 42 })]);
+format('SELECT * FROM users WHERE ?', [
+  expand({ id: 42 }, { columns: ['id'] }),
+]);
 // => 'SELECT * FROM users WHERE `id` = 42'
 
 escape(raw('NOW()'));
@@ -102,17 +107,15 @@ const { escape, escapeId, expand, format, raw } = require('sql-escaper');
 
 ```ts
 type EscapeOptions = {
-  stringifyObjects?: boolean;
   timezone?: Timezone;
   sqlMode?: SqlMode;
   unsafe?: UnsafeUses;
 };
 ```
 
-- `stringifyObjects`: writes an object not marked with [`expand`](#expand) as a string, as [Objects](#objects) and [Objects in SET clauses](#objects-in-set-clauses) describe.
 - `timezone`: the timezone [dates](#dates) are written in, `'local'` by default.
 - `sqlMode`: the [SQL mode](#sql-mode) of the server.
-- `unsafe`: every use the package does not recommend is asked for here, by name. None exists, so any name throws a `TypeError`.
+- `unsafe`: every use the package does not recommend is asked for here, by name, as [Unsafe uses](#unsafe-uses) describes.
 
 `escapeId` takes only `forbidQualified`, and `toPositional` only `sqlMode`.
 
@@ -135,7 +138,6 @@ createOptions(options: EscapeIdOptions): PreparedOptions<EscapeIdOptions>
 
 ```js
 const options = createOptions({
-  stringifyObjects: true,
   timezone: 'Z',
   sqlMode: { noBackslashEscapes: true },
 });
@@ -224,10 +226,10 @@ escape(Buffer.from([0, 1, 254, 255]));
 
 #### Objects
 
-When `stringifyObjects` is `true` **(recommended)** or `false`, objects are stringified instead of being expanded into `key = value` pairs, unless marked with [`expand`](#expand):
+An object not marked with [`expand`](#expand) is written as a quoted string, so an object that reaches a value, such as a request body parsed from JSON, cannot reshape the query:
 
 ```js
-escape({ a: 'b' }, { stringifyObjects: true });
+escape({ a: 'b' });
 // => "'[object Object]'"
 ```
 
@@ -246,65 +248,30 @@ A result that cannot be written as SQL, such as `undefined`, `NaN`, a date, a `S
 escape({ toSqlString: async () => 'NOW()' }); // throws TypeError
 ```
 
-Without `stringifyObjects`, plain objects are converted to `key = value` pairs **(discouraged)**:
+An object marked with [`expand`](#expand) is converted to `key = value` pairs, limited to the columns it names:
 
 ```js
-escape({ a: 'b', c: 'd' });
+escape(expand({ a: 'b', c: 'd' }, { columns: ['a', 'c'] }));
 // => "`a` = 'b', `c` = 'd'"
 ```
 
-Function properties in objects are ignored **(discouraged)**, and an object left without a `key = value` pair throws a `TypeError`:
+Function properties in a marked object are ignored **(discouraged)**, and a marked object left without a `key = value` pair throws a `TypeError`:
 
 ```js
-escape({ a: 'b', c: () => {} });
+escape(expand({ a: 'b', c: () => {} }, { columns: ['a', 'c'] }));
 // => "`a` = 'b'"
 
-escape({ c: () => {} }); // throws TypeError
+escape(expand({ c: () => {} }, { columns: ['c'] })); // throws TypeError
 ```
 
 A key holding an array or a `Set` sets its column to the list's only value, and an empty list or one with several values throws a `TypeError`:
 
 ```js
-escape({ tags: ['a'] });
+escape(expand({ tags: ['a'] }, { columns: ['tags'] }));
 // => "`tags` = 'a'"
 
-escape({ tags: ['a', 'b'] }); // throws TypeError
+escape(expand({ tags: ['a', 'b'] }, { columns: ['tags'] })); // throws TypeError
 ```
-
-> [!CAUTION]
->
-> Without `stringifyObjects`, an object reaching `escape` where a value is expected reshapes the query:
->
-> ```js
-> const userInput = { id: true }; // e.g. JSON.parse('{"id":true}')
->
-> /** Unsafe 🔓 (value position) */
-> 'DELETE FROM entries WHERE id = ' + escape(userInput);
-> // => "DELETE FROM entries WHERE id = `id` = true"
-> // `id` = `id` is always true, so every row is deleted ❗️
->
-> /** Valid ✅ (SET assignment) */
-> 'UPDATE users SET ' + escape({ name: 'foo', role: 'admin' });
-> // => "UPDATE users SET `name` = 'foo', `role` = 'admin'"
-> ```
-
-> [!TIP]
->
-> Instead, `format` expands an object only where it is safe (e.g., a `SET` assignment) or marked with [**`expand`**](#expand), and stringifies it everywhere else, so the same input cannot reshape the query:
->
-> ```js
-> const userInput = { id: true }; // e.g. JSON.parse('{"id":true}')
->
-> /** Unsafe 🔐 (value position) */
-> format('DELETE FROM entries WHERE id = ?', [userInput]);
-> // => "DELETE FROM entries WHERE id = '[object Object]'"
-> // stringified to an inert value
->
-> /** Valid ✅ (SET assignment) */
-> format('UPDATE users SET ?', [{ name: 'foo', role: 'admin' }]);
-> // => "UPDATE users SET `name` = 'foo', `role` = 'admin'"
-> // expanded on purpose
-> ```
 
 #### Arrays
 
@@ -416,41 +383,52 @@ format('SELECT ??');
 
 #### Objects in SET clauses
 
-> [!WARNING]
->
-> The keys of an object expanded here become column names, so a request body bound as it arrives lets the client choose which columns the query changes. Set `stringifyObjects` to `true` so that only marked objects expand, and mark such an object with the columns it may expand through [`expand`](#expand).
-
-When `stringifyObjects` is left out or `false`, objects used in `SET` or `ON DUPLICATE KEY UPDATE` contexts are expanded into `key = value` pairs [as `escape` expands them](#objects):
+In `SET` or `ON DUPLICATE KEY UPDATE` contexts, an object marked with [`expand`](#expand) is expanded into `key = value` pairs [as `escape` expands it](#objects):
 
 ```js
-format('UPDATE users SET ?', [{ name: 'foo', email: 'bar@test.com' }]);
+format('UPDATE users SET ?', [
+  expand(
+    { name: 'foo', email: 'bar@test.com' },
+    { columns: ['name', 'email'] }
+  ),
+]);
 // => "UPDATE users SET `name` = 'foo', `email` = 'bar@test.com'"
 
 format(
   'INSERT INTO users (name, email) VALUES (?, ?) ON DUPLICATE KEY UPDATE ?',
-  ['foo', 'bar@test.com', { name: 'foo', email: 'bar@test.com' }]
+  [
+    'foo',
+    'bar@test.com',
+    expand(
+      { name: 'foo', email: 'bar@test.com' },
+      { columns: ['name', 'email'] }
+    ),
+  ]
 );
 // => "INSERT INTO users (name, email) VALUES ('foo', 'bar@test.com') ON DUPLICATE KEY UPDATE `name` = 'foo', `email` = 'bar@test.com'"
 ```
 
-When `stringifyObjects` is `true`, only objects marked with [`expand`](#expand) are expanded in these contexts, and an unmarked object or `Map` throws a `TypeError` instead of producing a query the server rejects. Whatever `stringifyObjects` is, an array, a `Set`, a `Buffer`, a `Uint8Array`, a `Date`, or a `Temporal` value throws a `TypeError` there too, since it has no `key = value` pair to expand. Only an array or a `Set` that holds [`raw`](#raw) SQL is written as it is, since the raw SQL may set the columns:
+An unmarked object or `Map` throws a `TypeError` there instead of producing a query the server rejects. An array, a `Set`, a `Buffer`, a `Uint8Array`, a `Date`, or a `Temporal` value throws a `TypeError` too, since it has no `key = value` pair to expand. Only an array or a `Set` that holds [`raw`](#raw) SQL is written as it is, since the raw SQL may set the columns:
 
 ```js
-format('UPDATE users SET ?', [{ name: 'foo' }], { stringifyObjects: true }); // throws TypeError
+format('UPDATE users SET ?', [{ name: 'foo' }]); // throws TypeError
 format('UPDATE users SET ?', [['foo', 'bar@test.com']]); // throws TypeError
-format('UPDATE users SET ?', [new Date()], { stringifyObjects: true }); // throws TypeError
+format('UPDATE users SET ?', [new Date()]); // throws TypeError
 ```
 
 #### Maps in SET clauses
 
-Maps are treated like plain objects, preserving insertion order:
+A marked `Map` is expanded like a plain object:
 
 ```js
 format('UPDATE users SET ?', [
-  new Map([
-    ['name', 'foo'],
-    ['email', 'bar@test.com'],
-  ]),
+  expand(
+    new Map([
+      ['name', 'foo'],
+      ['email', 'bar@test.com'],
+    ]),
+    { columns: ['name', 'email'] }
+  ),
 ]);
 // => "UPDATE users SET `name` = 'foo', `email` = 'bar@test.com'"
 ```
@@ -522,7 +500,7 @@ escape(raw('NOW()'));
 Inside an expanded object, raw values are preserved **(discouraged)**:
 
 ```js
-escape({ id: raw('LAST_INSERT_ID()') });
+escape(expand({ id: raw('LAST_INSERT_ID()') }, { columns: ['id'] }));
 // => '`id` = LAST_INSERT_ID()'
 ```
 
@@ -536,66 +514,78 @@ raw(42); // throws TypeError
 
 ### expand
 
-Marks an object or a `Map` to be expanded into `key = value` pairs in any position of the statement, regardless of the `stringifyObjects` value.
+Marks an object or a `Map` to be expanded into `key = value` pairs in any position of the statement, limited to the columns it names.
 
 ```ts
-expand(value: Record<string, unknown> | Map<string, SqlValue>, columns?: readonly string[]): Expand
+expand(value: Record<string, unknown> | Map<string, SqlValue>, options: ExpandOptions): Expand
 ```
+
+```ts
+type ExpandOptions =
+  | { columns: readonly string[]; unsafe?: { allColumns?: false } }
+  | { unsafe: { allColumns: true } };
+```
+
+- `columns`: the keys that become columns, in this order. Only the value's own keys that it names expand, and a column the value lacks is left out instead of set to `NULL`, so a value holding none of them [throws a `TypeError`](#objects).
+- `unsafe`: [`allColumns`](#allcolumns) expands every own key instead.
+
+Giving neither `columns` nor `unsafe: { allColumns: true }`, or both, throws a `TypeError`. The options are read as strictly as [those of `escape`](#options).
 
 > [!WARNING]
 >
-> The keys of a marked object become column names. For an object your code did not build, such as a request body, pass the columns it may expand, or the client chooses which columns the query reads or changes:
+> The keys of a marked object become column names. For an object your code did not build, such as a request body, name only the columns it may set, or the client chooses which columns the query reads or changes:
 >
 > ```js
 > const body = { name: 'foo', role: 'admin' }; // e.g. a request body
 >
 > format('UPDATE users SET ? WHERE id = ?', [
->   expand(body, ['name', 'email']),
+>   expand(body, { columns: ['name', 'email'] }),
 >   1,
 > ]);
 > // => "UPDATE users SET `name` = 'foo' WHERE id = 1"
 > ```
->
-> Only the value's own keys that the list names expand, in the order it names them, and an allowed column the value lacks is left out instead of set to `NULL`, so a value holding none of them [throws a `TypeError`](#objects).
 
 ```js
 format('SELECT ?? FROM ?? WHERE ? AND status IN (?) LIMIT ?', [
   ['id', 'name'],
   'users',
-  expand({ role: 'admin' }),
+  expand({ role: 'admin' }, { columns: ['role'] }),
   ['active', 'pending'],
   10,
 ]);
 // => "SELECT `id`, `name` FROM `users` WHERE `role` = 'admin' AND status IN ('active', 'pending') LIMIT 10"
 
-format(
-  'UPDATE users SET ? WHERE id = ?',
-  [expand({ name: 'foo' }), { id: true }],
-  { stringifyObjects: true }
-);
+format('UPDATE users SET ? WHERE id = ?', [
+  expand({ name: 'foo' }, { columns: ['name'] }),
+  { id: true },
+]);
 // => "UPDATE users SET `name` = 'foo' WHERE id = '[object Object]'"
 
-escape(expand({ id: 1 }), { stringifyObjects: true });
+escape(expand({ id: 1 }, { columns: ['id'] }));
 // => '`id` = 1'
 ```
 
 - An object with no column to set also throws a `TypeError` instead of producing an empty clause.
 
-A marked object produces the same text it produces in a `SET` clause. Only the marked value expands, so other objects in the statement keep the default behavior, and a mark nested inside an array, a `Set`, an object, or a `Map` is stringified like any nested object:
+A marked object produces the same text it produces in a `SET` clause. Only the marked value expands, so other objects in the statement stay quoted strings, and a mark nested inside an array, a `Set`, an object, or a `Map` is stringified like any nested object:
 
 ```js
-format('SELECT * FROM users WHERE id IN (?)', [[expand({ id: 1 })]]);
+format('SELECT * FROM users WHERE id IN (?)', [
+  [expand({ id: 1 }, { columns: ['id'] })],
+]);
 // => "SELECT * FROM users WHERE id IN ('[object Object]')"
 ```
 
-Only accepts an object or a `Map`, with the allowed columns as an array of strings:
+Only accepts an object or a `Map`, with the allowed columns as an array of strings in the options:
 
 ```js
-expand('id = 1'); // throws TypeError
-expand([{ id: 1 }]); // throws TypeError
-expand(Temporal.PlainDate.from('2012-05-07')); // throws TypeError
-expand(raw('NOW()')); // throws TypeError
-expand({ id: 1 }, 'id'); // throws TypeError
+expand('id = 1', { columns: ['id'] }); // throws TypeError
+expand([{ id: 1 }], { columns: ['id'] }); // throws TypeError
+expand(Temporal.PlainDate.from('2012-05-07'), { columns: ['id'] }); // throws TypeError
+expand(raw('NOW()'), { columns: ['id'] }); // throws TypeError
+expand({ id: 1 }, { columns: 'id' }); // throws TypeError
+expand({ id: 1 }, ['id']); // throws TypeError
+expand({ id: 1 }); // throws TypeError
 ```
 
 - A value marked by one copy of **SQL Escaper** (for example, your own dependency) expands in another (for example, the one **MySQL2** uses), limited to the columns given when it was marked.
@@ -611,7 +601,7 @@ isExpand(value: unknown): value is Expand
 ```
 
 ```js
-isExpand(expand({ id: 1 }));
+isExpand(expand({ id: 1 }, { columns: ['id'] }));
 // => true
 
 isExpand({ id: 1 });
@@ -652,6 +642,60 @@ With `noBackslashEscapes` set in the [SQL mode](#sql-mode), a quote after an odd
 
 ---
 
+### Unsafe uses
+
+A use the package does not recommend is turned on by name, inside the `unsafe` option of a call that takes it, and an unknown name throws a `TypeError`. Each one writes what **1.x** wrote, with a risk the default avoids.
+
+#### expandObjects
+
+`escape`, `format`, and `createOptions` take `unsafe: { expandObjects: true }`, which expands an object not marked with [`expand`](#expand) into `key = value` pairs. `escape` expands it, and `format` expands it where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects those pairs and writes it as a quoted string elsewhere:
+
+```js
+const options = { unsafe: { expandObjects: true } };
+
+format('UPDATE users SET ?', [{ name: 'foo', email: 'bar@test.com' }], options);
+// => "UPDATE users SET `name` = 'foo', `email` = 'bar@test.com'"
+
+format('SELECT * FROM users WHERE id = ?', [{ id: true }], options);
+// => "SELECT * FROM users WHERE id = '[object Object]'"
+
+escape({ name: 'foo' }, options);
+// => "`name` = 'foo'"
+```
+
+> [!CAUTION]
+>
+> The object's keys become column names, so an object built from a request lets the client choose which columns the query changes. With `escape`, an object that reaches a value also reshapes the query:
+>
+> ```js
+> const userInput = { id: true }; // e.g. JSON.parse('{"id":true}')
+>
+> 'DELETE FROM entries WHERE id = ' + escape(userInput, options);
+> // => "DELETE FROM entries WHERE id = `id` = true"
+> // `id` = `id` is always true, so every row is deleted ❗️
+> ```
+>
+> Mark each object to expand with [`expand`](#expand) and the columns it may set instead.
+
+It is deprecated: it keeps the output of code written for **1.x** while that code moves to `expand`, and it goes away in a later major version.
+
+#### allColumns
+
+`expand` takes `unsafe: { allColumns: true }` in place of `columns`, which expands every own key of the value:
+
+```js
+escape(
+  expand({ name: 'foo', role: 'admin' }, { unsafe: { allColumns: true } })
+);
+// => "`name` = 'foo', `role` = 'admin'"
+```
+
+> [!CAUTION]
+>
+> Every key becomes a column name, so a value built from a request lets the client choose which columns the query reads or changes. Name the columns to expand with `columns` instead.
+
+---
+
 ### TypeScript
 
 You can import the available types:
@@ -661,6 +705,8 @@ import type {
   EscapeIdOptions,
   EscapeOptions,
   Expand,
+  ExpandOptions,
+  ExpandUnsafeUses,
   PositionalQuery,
   PreparedOptions,
   Raw,
@@ -722,7 +768,9 @@ SQL has no literal for `NaN`, `Infinity`, or `-Infinity`. Written as they are, *
 
 ```js
 format('SELECT * FROM t LIMIT ?', [Number('abc')]); // throws TypeError
-format('UPDATE t SET ?', [JSON.parse('{"a": 1e999}')]); // throws TypeError
+format('UPDATE t SET ?', [
+  expand(JSON.parse('{"a": 1e999}'), { columns: ['a'] }),
+]); // throws TypeError
 ```
 
 Pass a finite number instead, or `null` for no value.

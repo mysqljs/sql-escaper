@@ -63,7 +63,7 @@ describe('Executable comments: a value that would end or nest the comment is rej
     {
       name: 'an object marked by expand',
       sql: 'SELECT 1 /*!99999 , ? */',
-      values: [expand({ name: breakout })],
+      values: [expand({ name: breakout }, { unsafe: { allColumns: true } })],
       position: 20,
     },
     {
@@ -140,7 +140,7 @@ describe('Executable comments: a value that would end or nest the comment is rej
   for (const { name, sql, values, sqlMode, position } of cases)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, values, { stringifyObjects: false, sqlMode }),
+        () => format(sql, values, { unsafe: { expandObjects: true }, sqlMode }),
         commentDelimiterAt(position)
       );
     });
@@ -239,7 +239,10 @@ describe('Executable comments: values that keep the comment intact are bound', (
 
   for (const { name, sql, values, sqlMode, expected } of cases)
     it(`should bind ${name}`, () => {
-      const actual = format(sql, values, { stringifyObjects: false, sqlMode });
+      const actual = format(sql, values, {
+        unsafe: { expandObjects: true },
+        sqlMode,
+      });
 
       assert.strictEqual(actual, expected);
     });
@@ -392,7 +395,7 @@ describe('Executable comments: a delimiter hidden in the query rejects the place
   for (const { name, sql, sqlMode, delimiter, position } of cases)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, ['x'], { stringifyObjects: false, sqlMode }),
+        () => format(sql, ['x'], { unsafe: { expandObjects: true }, sqlMode }),
         hiddenCommentDelimiterAt(delimiter, position)
       );
     });
@@ -961,7 +964,7 @@ describe('Executable comments: a placeholder that a server reads as SQL after a 
   for (const { name, sql, values, sqlMode, delimiter, position } of rejected)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, values, { stringifyObjects: false, sqlMode }),
+        () => format(sql, values, { unsafe: { expandObjects: true }, sqlMode }),
         hiddenCommentDelimiterAt(delimiter, position)
       );
     });
@@ -1040,7 +1043,7 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
       assert.throws(
         () =>
           format(sql, values, {
-            stringifyObjects: false,
+            unsafe: { expandObjects: true },
             sqlMode: noBackslashEscapes,
           }),
         overlappingCommentEndAt(position)
@@ -1135,7 +1138,10 @@ describe('MariaDB executable comments: the placeholders inside are replaced', ()
 
   for (const { name, sql, values, sqlMode, expected } of cases)
     it(`should bind ${name}`, () => {
-      const actual = format(sql, values, { stringifyObjects: false, sqlMode });
+      const actual = format(sql, values, {
+        unsafe: { expandObjects: true },
+        sqlMode,
+      });
 
       assert.strictEqual(actual, expected);
     });
@@ -1224,7 +1230,7 @@ describe('MariaDB executable comments: a value that would end or nest the commen
   for (const { name, sql, values, sqlMode, position } of cases)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, values, { stringifyObjects: false, sqlMode }),
+        () => format(sql, values, { unsafe: { expandObjects: true }, sqlMode }),
         commentDelimiterAt(position)
       );
     });
@@ -1311,7 +1317,7 @@ describe('MariaDB executable comments: a delimiter hidden in the query rejects t
   for (const { name, sql, sqlMode, delimiter, position } of cases)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, ['x'], { stringifyObjects: false, sqlMode }),
+        () => format(sql, ['x'], { unsafe: { expandObjects: true }, sqlMode }),
         hiddenCommentDelimiterAt(delimiter, position)
       );
     });

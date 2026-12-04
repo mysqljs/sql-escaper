@@ -29,11 +29,9 @@ type Outcome =
 
 const date = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
 const instant = Temporal.Instant.from('2026-01-02T03:04:05Z');
-const escapeOptions = 'stringifyObjects, timezone, sqlMode, and unsafe';
-const allOptions =
-  'stringifyObjects, timezone, sqlMode, unsafe, and forbidQualified';
+const escapeOptions = 'timezone, sqlMode, and unsafe';
+const allOptions = 'timezone, sqlMode, unsafe, and forbidQualified';
 const choices: Readonly<Record<string, readonly unknown[]>> = {
-  stringifyObjects: [false, true],
   timezone: ['local', 'Z', '-05:30'],
   sqlMode: [
     {},
@@ -42,7 +40,7 @@ const choices: Readonly<Record<string, readonly unknown[]>> = {
     { ansiQuotes: true, noBackslashEscapes: true },
     { ansiQuotes: false, noBackslashEscapes: undefined },
   ],
-  unsafe: [{}],
+  unsafe: [{}, { expandObjects: true }, { expandObjects: false }],
   forbidQualified: [false, true],
 };
 const combinations = Object.entries(choices).reduce<Record<string, unknown>[]>(
@@ -171,14 +169,14 @@ describe('createOptions: the options are read once, when it is called, as strict
       error: unknownSqlMode('sqlMode'),
     },
     {
-      name: 'a name inside unsafe',
-      options: { unsafe: { expandObjects: true } },
-      error: unknownUnsafeUse('expandObjects'),
+      name: 'an unknown name inside unsafe',
+      options: { unsafe: { allColumns: true } },
+      error: unknownUnsafeUse('allColumns', 'expandObjects'),
     },
     {
-      name: 'a number as stringifyObjects',
-      options: { stringifyObjects: 1 },
-      error: notBoolean('stringifyObjects', 'number'),
+      name: 'a number as expandObjects',
+      options: { unsafe: { expandObjects: 1 } },
+      error: notBoolean('unsafe.expandObjects', 'number'),
     },
     {
       name: 'a string as forbidQualified',
@@ -279,8 +277,12 @@ describe('createOptions: a function throws for an option it does not take, as fo
       unknownOption('timezone', 'sqlMode')
     );
     assert.throws(
-      callWith(arrayToList, [date], createOptions({ stringifyObjects: true })),
-      unknownOption('stringifyObjects', 'timezone and sqlMode')
+      callWith(
+        arrayToList,
+        [date],
+        createOptions({ unsafe: { expandObjects: true } })
+      ),
+      unknownOption('unsafe', 'timezone and sqlMode')
     );
     assert.throws(
       callWith(escape, date, createOptions({ forbidQualified: true })),
@@ -289,11 +291,11 @@ describe('createOptions: a function throws for an option it does not take, as fo
   });
 
   it('should name the first option it does not take, in the order they were given', () => {
-    const prepared = createOptions({
+    const prepared = callWith(createOptions, {
       timezone: 'Z',
       unsafe: {},
-      stringifyObjects: true,
-    });
+      forbidQualified: true,
+    })();
 
     assert.throws(
       callWith(arrayToList, [date], prepared),
@@ -320,12 +322,13 @@ describe('createOptions: a function throws for an option it does not take, as fo
 describe('createOptions: later changes to the object passed in change nothing', () => {
   it('should keep the settings when the object passed in changes', () => {
     const sqlMode: SqlMode = { noBackslashEscapes: false };
-    const source: EscapeOptions = { sqlMode, timezone: 'Z' };
+    const unsafe = { expandObjects: true };
+    const source: EscapeOptions = { sqlMode, timezone: 'Z', unsafe };
     const prepared = createOptions(source);
 
     sqlMode.noBackslashEscapes = true;
     source.timezone = '+02:00';
-    source.stringifyObjects = true;
+    unsafe.expandObjects = false;
 
     const text = escape("it's", prepared);
     const written = escape(date, prepared);
@@ -407,11 +410,11 @@ describe('createOptions: a prepared object cannot be changed', () => {
     const prepared = createOptions({
       timezone: 'Z',
       sqlMode: { noBackslashEscapes: true },
-      unsafe: {},
+      unsafe: { expandObjects: true },
     });
     const held = objectsHeldBy(prepared);
     const changes = held.flatMap((target) => [
-      Reflect.set(target, 'stringifyObjects', true),
+      Reflect.set(target, 'expandObjects', true),
       Reflect.set(target, 'ansiQuotes', true),
       Reflect.setPrototypeOf(target, { timezone: '+02:00' }),
       ...Reflect.ownKeys(target).flatMap((key) => [

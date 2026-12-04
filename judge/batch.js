@@ -9,7 +9,10 @@ const findingsKept = 10;
 
 const tryFormat = (template, values, sqlMode) => {
   try {
-    return format(template, values, { stringifyObjects: false, sqlMode });
+    return format(template, values, {
+      unsafe: { expandObjects: true },
+      sqlMode,
+    });
   } catch (error) {
     if (error instanceof TypeError) return null;
 

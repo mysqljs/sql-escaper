@@ -11,9 +11,9 @@ import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 import { withoutStringForm } from './__utils__/withoutStringForm.ts';
 
 const format = (sql: string, values?: SqlValue) =>
-  _format(sql, values, { stringifyObjects: false });
+  _format(sql, values, { unsafe: { expandObjects: true } });
 
-describe('stringifyObjects as false: an object bound where a value is expected stays one quoted string', () => {
+describe('expandObjects: an object bound where a value is expected stays one quoted string', () => {
   it('should generate a safe query for a legitimate string', () => {
     const query = format('SELECT * FROM users WHERE email = ?', [
       'admin@example.com',
@@ -103,7 +103,7 @@ describe('stringifyObjects as false: an object bound where a value is expected s
   });
 });
 
-describe('stringifyObjects as false: an object in an assignment list expands into key = value pairs', () => {
+describe('expandObjects: an object in an assignment list expands into key = value pairs', () => {
   const queries = [
     {
       name: 'an UPDATE SET clause',
@@ -182,7 +182,7 @@ describe('stringifyObjects as false: an object in an assignment list expands int
   });
 });
 
-describe('stringifyObjects as false: whitespace the server skips reads like a space around an assignment list', () => {
+describe('expandObjects: whitespace the server skips reads like a space around an assignment list', () => {
   const whitespaces = [
     { name: 'a space', character: ' ' },
     { name: 'a tab', character: '\t' },
@@ -228,7 +228,7 @@ describe('stringifyObjects as false: whitespace the server skips reads like a sp
     });
 });
 
-describe('stringifyObjects as false: an object with no column to set is refused only in an assignment list', () => {
+describe('expandObjects: an object with no column to set is refused only in an assignment list', () => {
   const assignmentLists = [
     {
       name: 'an empty object in an UPDATE SET clause',
@@ -269,7 +269,7 @@ describe('stringifyObjects as false: an object with no column to set is refused 
   });
 });
 
-describe('stringifyObjects as false: only a list of one value can be the value of a column in an assignment list', () => {
+describe('expandObjects: only a list of one value can be the value of a column in an assignment list', () => {
   const positions: {
     name: string;
     sql: string;
@@ -344,7 +344,7 @@ describe('stringifyObjects as false: only a list of one value can be the value o
     });
 });
 
-describe('stringifyObjects as false: an object expands at a later position of the assignment list', () => {
+describe('expandObjects: an object expands at a later position of the assignment list', () => {
   it('should expand an object after a function call in the SET list (issue #4126)', () => {
     const query = format(
       'UPDATE t SET modified = UTC_TIMESTAMP(), ? WHERE id = ?',
@@ -411,7 +411,7 @@ describe('stringifyObjects as false: an object expands at a later position of th
   });
 });
 
-describe('stringifyObjects as false: an object at a value position of the assignment list stays one quoted string', () => {
+describe('expandObjects: an object at a value position of the assignment list stays one quoted string', () => {
   it('should stringify an object on the right-hand side of an assignment', () => {
     const query = format('UPDATE t SET a = ?', [{ x: 1 }]);
 
@@ -464,7 +464,7 @@ describe('stringifyObjects as false: an object at a value position of the assign
   });
 });
 
-describe('stringifyObjects as false: an object after the assignment list ends stays one quoted string', () => {
+describe('expandObjects: an object after the assignment list ends stays one quoted string', () => {
   const queries = [
     {
       name: 'a WHERE clause after UPDATE SET',
@@ -527,7 +527,7 @@ describe('stringifyObjects as false: an object after the assignment list ends st
   });
 });
 
-describe('stringifyObjects as false: an object compared with a column named SET stays one quoted string', () => {
+describe('expandObjects: an object compared with a column named SET stays one quoted string', () => {
   const queries = [
     {
       name: 'an object after a string compared with SET',
@@ -552,7 +552,7 @@ describe('stringifyObjects as false: an object compared with a column named SET 
     });
 });
 
-describe('stringifyObjects as false: only a keyword the server reads opens an assignment list', () => {
+describe('expandObjects: only a keyword the server reads opens an assignment list', () => {
   const contexts = [
     {
       name: 'single-quoted string',
@@ -710,7 +710,7 @@ describe('stringifyObjects as false: only a keyword the server reads opens an as
     });
 });
 
-describe('stringifyObjects as false: an object expands after the nearest SET of a multi-statement query', () => {
+describe('expandObjects: an object expands after the nearest SET of a multi-statement query', () => {
   const queries = [
     {
       name: 'SET ? in a later statement preceded by SET @var (issue #26)',
@@ -790,7 +790,7 @@ describe('stringifyObjects as false: an object expands after the nearest SET of 
   });
 });
 
-describe('stringifyObjects as false: an object outside every SET clause of a multi-statement query stays one quoted string', () => {
+describe('expandObjects: an object outside every SET clause of a multi-statement query stays one quoted string', () => {
   const queries = [
     {
       name: 'an object in WHERE after a prior SET statement',
@@ -827,7 +827,7 @@ describe('stringifyObjects as false: an object outside every SET clause of a mul
     });
 });
 
-describe('stringifyObjects as false: an object after ON DUPLICATE KEY UPDATE expands in a multi-statement query', () => {
+describe('expandObjects: an object after ON DUPLICATE KEY UPDATE expands in a multi-statement query', () => {
   const queries = [
     {
       name: 'the object after ON DUPLICATE KEY UPDATE preceded by a session SET',
@@ -853,7 +853,7 @@ describe('stringifyObjects as false: an object after ON DUPLICATE KEY UPDATE exp
     });
 });
 
-describe('stringifyObjects as false: a Map and a Set follow the nearest SET of a multi-statement query', () => {
+describe('expandObjects: a Map and a Set follow the nearest SET of a multi-statement query', () => {
   const queries: {
     name: string;
     sql: string;
@@ -900,7 +900,7 @@ describe('stringifyObjects as false: a Map and a Set follow the nearest SET of a
   });
 });
 
-describe('stringifyObjects as false: a value that reads SET stays inert and fully escaped', () => {
+describe('expandObjects: a value that reads SET stays inert and fully escaped', () => {
   const queries = [
     {
       name: 'a value containing SET',
@@ -943,13 +943,13 @@ describe('stringifyObjects as false: a value that reads SET stays inert and full
     });
 });
 
-describe('stringifyObjects as false: each nested format call finds its own SET clause', () => {
+describe('expandObjects: each nested format call finds its own SET clause', () => {
   it('should keep expanding the outer SET list after a value formats a statement without SET', () => {
     const subquery = {
       toSqlString: () =>
-        _format('SELECT ? FROM s WHERE k IN ?', ['x', { c: 3 }]),
+        format('SELECT ? FROM s WHERE k IN ?', ['x', { c: 3 }]),
     };
-    const actual = _format('UPDATE t SET ?, note = (?), ?', [
+    const actual = format('UPDATE t SET ?, note = (?), ?', [
       { a: 1 },
       subquery,
       { b: 2 },
@@ -963,9 +963,9 @@ describe('stringifyObjects as false: each nested format call finds its own SET c
 
   it('should keep an outer object inert after a value formats a statement with SET', () => {
     const assignment = {
-      toSqlString: () => _format('UPDATE u SET ?', [{ c: 3 }]),
+      toSqlString: () => format('UPDATE u SET ?', [{ c: 3 }]),
     };
-    const actual = _format('SELECT (?), ?', [assignment, { id: true }]);
+    const actual = format('SELECT (?), ?', [assignment, { id: true }]);
 
     assert.strictEqual(
       actual,
@@ -974,7 +974,7 @@ describe('stringifyObjects as false: each nested format call finds its own SET c
   });
 });
 
-describe('stringifyObjects as false: an object with no string form throws a TypeError that says so, wherever it stays a value', () => {
+describe('expandObjects: an object with no string form throws a TypeError that says so, wherever it stays a value', () => {
   const ownError = new RangeError("the object's own conversion failed");
   const positions: {
     name: string;
@@ -1009,7 +1009,9 @@ describe('stringifyObjects as false: an object with no string form throws a Type
     {
       name: 'as the value of an expand mark',
       sql: 'SELECT * FROM t WHERE ?',
-      values: (value) => [expand({ a: value })],
+      values: (value) => [
+        expand({ a: value }, { unsafe: { allColumns: true } }),
+      ],
     },
   ];
   const queries = [

@@ -1,3 +1,4 @@
+import type { EscapeOptions } from '../src/index.ts';
 import { Buffer } from 'node:buffer';
 import vm from 'node:vm';
 import { assert, describe, it } from 'poku';
@@ -6,6 +7,7 @@ import { noOwnName } from './__utils__/noOwnName.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 import { withoutStringForm } from './__utils__/withoutStringForm.ts';
 
+const expandObjects: EscapeOptions = { unsafe: { expandObjects: true } };
 const positions: { name: string; write: (value: unknown) => string }[] = [
   // @ts-expect-error: testing values outside SqlValue at runtime
   { name: 'given to escapeId', write: (value) => escapeId(value) },
@@ -21,13 +23,14 @@ const positions: { name: string; write: (value: unknown) => string }[] = [
   },
   {
     name: 'as the key of a Map expanded in SET',
-    // @ts-expect-error: testing a key of a Map that is not a string at runtime
-    write: (value) => format('UPDATE t SET ?', [new Map([[value, 1]])]),
+    write: (value) =>
+      // @ts-expect-error: testing a key of a Map that is not a string at runtime
+      format('UPDATE t SET ?', [new Map([[value, 1]])], expandObjects),
   },
   {
     name: 'as the key of a Map given to escape',
     // @ts-expect-error: testing a key of a Map that is not a string at runtime
-    write: (value) => escape(new Map([[value, 1]])),
+    write: (value) => escape(new Map([[value, 1]]), expandObjects),
   },
 ];
 
@@ -134,21 +137,23 @@ describe('Identifiers: placeholders and object keys follow the same quoting', ()
 
   it('should quote a JSON path with a backtick used as a SET key', () => {
     assert.strictEqual(
-      format('UPDATE t SET ?', [{ "da`ta->'$.a'": 1 }]),
+      format('UPDATE t SET ?', [{ "da`ta->'$.a'": 1 }], expandObjects),
       "UPDATE t SET `da``ta->'$.a'` = 1"
     );
   });
 
   it('should double the backtick of an expanded object key inside SET', () => {
     assert.strictEqual(
-      format('UPDATE t SET ?', [{ 'a`b': 1 }], { stringifyObjects: false }),
+      format('UPDATE t SET ?', [{ 'a`b': 1 }], {
+        unsafe: { expandObjects: true },
+      }),
       'UPDATE t SET `a``b` = 1'
     );
   });
 
   it('should quote a ?? identifier taken from input', () => {
     assert.strictEqual(
-      format('SELECT ?? FROM t', ['a`b'], { stringifyObjects: false }),
+      format('SELECT ?? FROM t', ['a`b'], { unsafe: { expandObjects: true } }),
       'SELECT `a``b` FROM t'
     );
   });
@@ -171,8 +176,9 @@ describe('Identifiers: an object with no string form throws a TypeError that say
     },
     {
       name: 'a Map key without a prototype that has its own valueOf',
-      // @ts-expect-error: testing an object key of a Map at runtime
-      write: () => format('UPDATE t SET ?', [new Map([[withValueOf, 1]])]),
+      write: () =>
+        // @ts-expect-error: testing an object key of a Map at runtime
+        format('UPDATE t SET ?', [new Map([[withValueOf, 1]])], expandObjects),
       expected: 'UPDATE t SET `7` = 1',
     },
   ];
@@ -189,8 +195,12 @@ describe('Identifiers: an object with no string form throws a TypeError that say
     {
       name: 'a Map key expanded in SET',
       write: () =>
-        // @ts-expect-error: testing an object key of a Map at runtime
-        format('UPDATE t SET ?', [new Map([[throwingToString, 1]])]),
+        format(
+          'UPDATE t SET ?',
+          // @ts-expect-error: testing an object key of a Map at runtime
+          [new Map([[throwingToString, 1]])],
+          expandObjects
+        ),
     },
   ];
 
@@ -232,7 +242,10 @@ describe('Identifiers: a value with no name of its own throws a TypeError that s
       value: { valueOf: () => 7 },
     },
     { name: 'an instance of a class without toString', value: new Users() },
-    { name: 'a mark of expand()', value: expand({ id: 1 }) },
+    {
+      name: 'a mark of expand()',
+      value: expand({ id: 1 }, { unsafe: { allColumns: true } }),
+    },
     { name: 'raw SQL', value: raw('COUNT(*)') },
     { name: 'a Map', value: new Map([['id', 1]]) },
     { name: 'a Set', value: new Set(['id']) },
@@ -282,8 +295,12 @@ describe('Identifiers: a value with no name of its own throws a TypeError that s
       const listed = escapeId(['id', value]);
       // @ts-expect-error: testing values outside SqlValue at runtime
       const bound = format('SELECT ?? FROM t', [value]);
-      // @ts-expect-error: testing a key of a Map that is not a string at runtime
-      const key = format('UPDATE t SET ?', [new Map([[value, 1]])]);
+      const key = format(
+        'UPDATE t SET ?',
+        // @ts-expect-error: testing a key of a Map that is not a string at runtime
+        [new Map([[value, 1]])],
+        expandObjects
+      );
 
       assert.strictEqual(quoted, expected);
       assert.strictEqual(listed, `\`id\`, ${expected}`);

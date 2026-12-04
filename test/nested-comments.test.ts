@@ -151,7 +151,7 @@ describe('Nested comments: a value after a */ that servers read as the end of di
   for (const { name, sql, values, sqlMode, position } of cases)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, values, { stringifyObjects: false, sqlMode }),
+        () => format(sql, values, { unsafe: { expandObjects: true }, sqlMode }),
         divergentCommentEndAt(position)
       );
     });
