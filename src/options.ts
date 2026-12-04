@@ -72,7 +72,7 @@ export const escapeIdOptions: AcceptedOptions = {
   names: optionName.unsafe | unsafeUseName.qualifiedNames,
   list: 'unsafe',
   uses: 'qualifiedNames',
-  example: '{ unsafe: { qualifiedNames: true } }',
+  example: '',
 };
 
 const expandOptions: AcceptedOptions = {
@@ -95,9 +95,14 @@ const typeOf = (value: unknown): string => {
 const isOptionsObject = (value: unknown): value is OptionsObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const settingsInOneObject = (accepted: AcceptedOptions): string =>
+  accepted.example === ''
+    ? 'pass the settings in one object'
+    : `pass the settings in one object, such as ${accepted.example},`;
+
 const rejectNotOptions = (value: unknown, accepted: AcceptedOptions): never => {
   throw new TypeError(
-    `argument options must be an object, received ${typeOf(value)}: pass the settings in one object, such as ${accepted.example}, instead of positional arguments, as the migration guide shows: ${migrationGuide}`
+    `argument options must be an object, received ${typeOf(value)}: ${settingsInOneObject(accepted)} instead of positional arguments, as the migration guide shows: ${migrationGuide}`
   );
 };
 
@@ -294,7 +299,7 @@ export const rejectPositionalSettings = (
   checkOptionsArgument(options, accepted);
 
   throw new TypeError(
-    `received an argument after options: pass the settings in one object, such as ${accepted.example}, instead of positional arguments, as the migration guide shows: ${migrationGuide}`
+    `received an argument after options: ${settingsInOneObject(accepted)} instead of positional arguments, as the migration guide shows: ${migrationGuide}`
   );
 };
 
@@ -454,12 +459,13 @@ const namesIn = (
 };
 
 const namesGiven = (options: OptionsObject): number => {
+  const given = namesIn(options, optionNameOf);
+
+  if ((given & optionName.unsafe) === 0) return given;
+
   const uses = options.unsafe;
 
-  return (
-    namesIn(options, optionNameOf) |
-    (isOptionsObject(uses) ? namesIn(uses, unsafeUseNameOf) : 0)
-  );
+  return isOptionsObject(uses) ? given | namesIn(uses, unsafeUseNameOf) : given;
 };
 
 /**

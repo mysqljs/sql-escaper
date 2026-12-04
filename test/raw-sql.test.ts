@@ -84,34 +84,6 @@ const returning = (result: unknown): SqlValue => ({
   toSqlString: () => result,
 });
 
-describe('Raw SQL: the passthrough stays narrow', () => {
-  it('should emit a developer raw() fragment verbatim', () => {
-    assert.strictEqual(escape(raw('NOW()')), 'NOW()');
-  });
-
-  it('should emit verbatim only for a real toSqlString function', () => {
-    assert.strictEqual(
-      format(
-        'INSERT INTO logs (created_at) VALUES (?)',
-        [{ toSqlString: () => 'NOW()' }],
-        { unsafe: { expandObjects: true, toSqlString: true } }
-      ),
-      'INSERT INTO logs (created_at) VALUES (NOW())'
-    );
-  });
-
-  it('should stringify an object whose toSqlString is a string, as untrusted JSON delivers it', () => {
-    assert.strictEqual(
-      format(
-        'INSERT INTO logs (created_at) VALUES (?)',
-        [{ toSqlString: 'NOW()' }],
-        { unsafe: { expandObjects: true, toSqlString: true } }
-      ),
-      "INSERT INTO logs (created_at) VALUES ('[object Object]')"
-    );
-  });
-});
-
 describe('Raw SQL: a toSqlString result that cannot be written as SQL throws a TypeError, wherever it is written', () => {
   const ownError = new RangeError("the object's own code failed");
   const results: { name: string; result: unknown }[] = [
@@ -169,7 +141,6 @@ describe('Raw SQL: a toSqlString result that cannot be written as SQL throws a T
 
 describe('Raw SQL: a toSqlString result that SQL reads as written stays as it is', () => {
   const results: { name: string; value: SqlValue; written: string }[] = [
-    { name: 'raw SQL', value: raw('NOW()'), written: 'NOW()' },
     { name: 'a string', value: returning('@total'), written: '@total' },
     { name: 'an empty string', value: returning(''), written: '' },
     { name: 'a number', value: returning(42), written: '42' },

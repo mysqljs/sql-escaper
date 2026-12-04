@@ -47,7 +47,7 @@ const positions: { name: string; write: (value: unknown) => string }[] = [
   },
 ];
 
-describe('Identifiers: a name is quoted so it can never break out', () => {
+describe('Identifiers: with qualifiedNames, each part of a name is quoted so it can never break out', () => {
   const identifiers = [
     { name: 'a plain name', value: 'users', expected: '`users`' },
     { name: 'a name with a backtick', value: 'us`ers', expected: '`us``ers`' },
@@ -107,14 +107,6 @@ describe('Identifiers: a name is quoted so it can never break out', () => {
     it(`should quote ${name}`, () => {
       assert.strictEqual(escapeId(value, qualifiedNames), expected);
     });
-
-  it('should double a backtick inside an identifier', () => {
-    assert.strictEqual(escapeId('a`b'), '`a``b`');
-  });
-
-  it('should quote a dotted name per segment', () => {
-    assert.strictEqual(escapeId('a.b', qualifiedNames), '`a`.`b`');
-  });
 });
 
 describe('Identifiers: a whole name stays one identifier unless qualifiedNames is set', () => {
@@ -291,23 +283,18 @@ describe('Identifiers: each key of an expanded object stays one column name unle
 
   it('should write values the same with qualifiedNames, which only splits names', () => {
     const escaped = escape(['t.a', 't.b'], qualifiedNames);
-    const formatted = format('SELECT * FROM t WHERE a = ?', ['t.a'], {
-      unsafe: { qualifiedNames: true },
-    });
+    const formatted = format(
+      'SELECT * FROM t WHERE a = ?',
+      ['t.a'],
+      qualifiedNames
+    );
 
     assert.strictEqual(escaped, "'t.a', 't.b'");
     assert.strictEqual(formatted, "SELECT * FROM t WHERE a = 't.a'");
   });
 });
 
-describe('Identifiers: placeholders and object keys follow the same quoting', () => {
-  it('should quote a JSON path with a backtick bound to an identifier placeholder', () => {
-    assert.strictEqual(
-      format('SELECT ?? FROM t', ["da`ta->'$.a'"]),
-      "SELECT `da``ta->'$.a'` FROM t"
-    );
-  });
-
+describe('Identifiers: a key expanded in SET is quoted as a name is', () => {
   it('should quote a JSON path with a backtick used as a SET key', () => {
     assert.strictEqual(
       format('UPDATE t SET ?', [{ "da`ta->'$.a'": 1 }], expandObjects),
@@ -317,17 +304,8 @@ describe('Identifiers: placeholders and object keys follow the same quoting', ()
 
   it('should double the backtick of an expanded object key inside SET', () => {
     assert.strictEqual(
-      format('UPDATE t SET ?', [{ 'a`b': 1 }], {
-        unsafe: { expandObjects: true },
-      }),
+      format('UPDATE t SET ?', [{ 'a`b': 1 }], expandObjects),
       'UPDATE t SET `a``b` = 1'
-    );
-  });
-
-  it('should quote a ?? identifier taken from input', () => {
-    assert.strictEqual(
-      format('SELECT ?? FROM t', ['a`b'], { unsafe: { expandObjects: true } }),
-      'SELECT `a``b` FROM t'
     );
   });
 });

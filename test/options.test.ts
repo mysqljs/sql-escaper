@@ -25,7 +25,6 @@ import { unknownSqlMode } from './__utils__/unknownSqlMode.ts';
 import { unknownUnsafeUse } from './__utils__/unknownUnsafeUse.ts';
 
 const escapeExample = "{ timezone: 'Z' }";
-const escapeIdExample = '{ unsafe: { qualifiedNames: true } }';
 const toPositionalExample = '{ sqlMode: { noBackslashEscapes: true } }';
 const escapeOptions = 'timezone, sqlMode, and unsafe';
 const escapeUses = 'expandObjects, toSqlString, and qualifiedNames';
@@ -96,9 +95,12 @@ describe('Options: a 1.x call with positional settings throws, pointing to the m
       error: argumentAfterOptions(escapeExample),
     },
     {
-      name: 'escapeId given forbidQualified',
+      name: 'escapeId given forbidQualified, without suggesting an unsafe use',
       call: callWith(escapeId, 'app.users', true),
-      error: notOptionsObject('boolean', escapeIdExample),
+      error: {
+        name: 'TypeError',
+        message: `argument options must be an object, received boolean: pass the settings in one object instead of positional arguments, as the migration guide shows: ${migrationGuide}`,
+      },
     },
     {
       name: 'toPositional given null as the SQL mode',

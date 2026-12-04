@@ -68,11 +68,5 @@ export const quoteIdentifier = (value: SqlValue, modeFlags: number): string => {
 };
 
 /** Quotes a database, table, or column name, or a list of them, keeping each dot inside the name it belongs to. */
-export const escapeId = (
-  value: SqlValue,
-  options?: EscapeIdOptions
-): string => {
-  if (options === undefined) return quoteIdentifier(value, 0);
-
-  return quoteIdentifier(value, readOptions(options, escapeIdOptions));
-};
+export const escapeId = (value: SqlValue, options?: EscapeIdOptions): string =>
+  quoteIdentifier(value, readOptions(options, escapeIdOptions));

@@ -1,7 +1,7 @@
 import type { EXPAND_SYMBOL } from './expand-symbol.js';
 import type { RAW_SYMBOL } from './raw-symbol.js';
 
-/** SQL that `format` and `escape` write as it is, created by `raw`. */
+/** SQL written as it is, created by `raw`. */
 export type Raw = {
   readonly [RAW_SYMBOL]: string;
   /** Returns the SQL, for code that reads it outside this package. */
@@ -149,7 +149,7 @@ export type ValueOptions = Pick<EscapeOptions, 'timezone' | 'sqlMode'>;
 /** Any object received as options, before its settings are read. */
 export type OptionsObject = Readonly<Record<PropertyKey, unknown>>;
 
-/** Which options and unsafe uses a function takes and which removed options it rejects by name, how its errors list the options and the unsafe uses, and an example of its options object. */
+/** Which options and unsafe uses a function takes and which removed options it rejects by name, how its errors list the options and the unsafe uses, and the example of its options object that its errors give, if any. */
 export type AcceptedOptions = {
   readonly names: number;
   readonly list: string;

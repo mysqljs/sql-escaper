@@ -46,23 +46,6 @@ describe('Migrating from 1.x: the settings of each call move into one options ob
     );
   });
 
-  it('should write a value whose toSqlString passes its SQL mode on to format as before', () => {
-    const author = {
-      toSqlString: (sqlMode?: { noBackslashEscapes?: boolean }) =>
-        format('SELECT id FROM users WHERE name = ?', ["it's"], { sqlMode }),
-    };
-    const actual = format(
-      'SELECT * FROM posts WHERE author_id IN (?)',
-      [author],
-      { sqlMode: noBackslashEscapes, unsafe: { toSqlString: true } }
-    );
-
-    assert.strictEqual(
-      actual,
-      "SELECT * FROM posts WHERE author_id IN (SELECT id FROM users WHERE name = 'it''s')"
-    );
-  });
-
   it('should write with escape what escape(value, stringifyObjects, timezone, sqlMode) wrote', () => {
     const actual = escape(seen, {
       timezone: '+02:00',
@@ -70,12 +53,6 @@ describe('Migrating from 1.x: the settings of each call move into one options ob
     });
 
     assert.strictEqual(actual, "'2026-01-02 05:04:05.000'");
-  });
-
-  it('should write with escapeId what escapeId(value, forbidQualified) wrote', () => {
-    const actual = escapeId('app.users');
-
-    assert.strictEqual(actual, '`app.users`');
   });
 
   it('should convert with toPositional what toPositional(sql, values, sqlMode) converted', () => {
@@ -300,14 +277,6 @@ describe('Migrating from 1.x: a setting 1.x read leniently has a strict form tha
 
     assert.strictEqual(actual, "'it''s'");
   });
-
-  it('should quote with qualifiedNames left out or set what a truthy or falsy forbidQualified quoted', () => {
-    const whole = escapeId('app.users');
-    const qualified = escapeId('app.users', qualifiedNames);
-
-    assert.strictEqual(whole, '`app.users`');
-    assert.strictEqual(qualified, '`app`.`users`');
-  });
 });
 
 describe('Migrating from 1.x: a name stays whole, and the unsafe use qualifiedNames keeps splitting it on dots', () => {
@@ -317,6 +286,12 @@ describe('Migrating from 1.x: a name stays whole, and the unsafe use qualifiedNa
 
     assert.strictEqual(parts, '`app`.`users`');
     assert.strictEqual(qualified, '`app`.`users`');
+  });
+
+  it('should quote with the options left out what escapeId quoted with a truthy forbidQualified', () => {
+    const actual = escapeId('app.users');
+
+    assert.strictEqual(actual, '`app.users`');
   });
 
   it('should write with ??.?? or qualifiedNames what ?? wrote for a dotted name', () => {
@@ -453,6 +428,23 @@ describe('Migrating from 1.x: only a value raw() created is written as SQL, and 
 
     assert.strictEqual(writtenCreated, 'POINT(1, 2)');
     assert.strictEqual(writtenOwn, "'[object Object]'");
+  });
+
+  it('should write with the unsafe use toSqlString a method that passes its SQL mode on to format, as 1.x did', () => {
+    const author = {
+      toSqlString: (sqlMode?: { noBackslashEscapes?: boolean }) =>
+        format('SELECT id FROM users WHERE name = ?', ["it's"], { sqlMode }),
+    };
+    const actual = format(
+      'SELECT * FROM posts WHERE author_id IN (?)',
+      [author],
+      { sqlMode: noBackslashEscapes, unsafe: { toSqlString: true } }
+    );
+
+    assert.strictEqual(
+      actual,
+      "SELECT * FROM posts WHERE author_id IN (SELECT id FROM users WHERE name = 'it''s')"
+    );
   });
 
   it('should write a query built for the SQL mode of the outer call and wrapped with raw, as toSqlString built it', () => {

@@ -25,11 +25,8 @@ export const isDate = (value: unknown): value is Date =>
 export const isTemporal = (value: unknown): value is TemporalValue =>
   Object.prototype.toString.call(value).startsWith('[object Temporal.');
 
-export const hasSqlString = (value: unknown): value is SqlStringObject =>
-  typeof value === 'object' &&
-  value !== null &&
-  'toSqlString' in value &&
-  typeof value.toSqlString === 'function';
+export const hasSqlString = (value: object): value is SqlStringObject =>
+  'toSqlString' in value && typeof value.toSqlString === 'function';
 
 const isOwn = <Key extends PropertyKey>(
   value: object,
@@ -38,7 +35,6 @@ const isOwn = <Key extends PropertyKey>(
 
 /** Returns the SQL of a value `raw()` created, in any installed copy, or `undefined` for any other value. */
 export const rawSqlOf = (value: object): string | undefined => {
-  // hasOwnProperty alone cost 5% more CPU instructions on Node for an object written as text
   if (!(RAW_SYMBOL in value && isOwn(value, RAW_SYMBOL))) return undefined;
 
   const sql = value[RAW_SYMBOL];

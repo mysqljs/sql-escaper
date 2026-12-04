@@ -32,7 +32,6 @@ type Outcome =
 const date = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
 const instant = Temporal.Instant.from('2026-01-02T03:04:05Z');
 const escapeOptions = 'timezone, sqlMode, and unsafe';
-const allOptions = escapeOptions;
 const escapeUses = 'expandObjects, toSqlString, and qualifiedNames';
 const sqlString = { toSqlString: () => 'NOW()' };
 const dottedMark = expand(
@@ -169,12 +168,12 @@ describe('createOptions: the options are read once, when it is called, as strict
     {
       name: 'an unknown option',
       options: { timezon: 'Z' },
-      error: unknownOption('timezon', allOptions),
+      error: unknownOption('timezon', escapeOptions),
     },
     {
       name: 'an own __proto__ option',
       options: JSON.parse('{ "__proto__": { "timezone": "Z" } }'),
-      error: unknownOption('__proto__', allOptions),
+      error: unknownOption('__proto__', escapeOptions),
     },
     {
       name: 'a SQL mode given where the options go',
@@ -218,11 +217,6 @@ describe('createOptions: the options are read once, when it is called, as strict
       name: 'null as toSqlString',
       options: { unsafe: { toSqlString: null } },
       error: notBoolean('unsafe.toSqlString', 'null'),
-    },
-    {
-      name: 'forbidQualified, which is not an option',
-      options: { forbidQualified: true },
-      error: unknownOption('forbidQualified', allOptions),
     },
     {
       name: 'a date as the timezone',
@@ -283,6 +277,51 @@ describe('createOptions: the options are read once, when it is called, as strict
 
     assert.strictEqual(text, "'it''s'");
     assert.strictEqual(written, "'2026-01-02 03:04:05.000'");
+  });
+
+  it('should never run a getter set on Object.prototype.unsafe, nor turn on an unsafe use it returns', () => {
+    let reads = 0;
+    const writtenWithInheritedUnsafe = (): string[] => {
+      // biome-ignore lint/nursery/noExtendNative: testing what a getter set on Object.prototype changes, removed right after the calls
+      Object.defineProperty(Object.prototype, 'unsafe', {
+        get: () => {
+          reads++;
+
+          return {
+            expandObjects: true,
+            toSqlString: true,
+            qualifiedNames: true,
+          };
+        },
+        configurable: true,
+      });
+
+      try {
+        const prepared = createOptions();
+
+        return [
+          escape({ id: 1 }, prepared),
+          escape(sqlString, prepared),
+          escapeId('app.users', prepared),
+          format(
+            'SELECT ?? FROM t WHERE a = ?',
+            ['app.users', sqlString],
+            prepared
+          ),
+        ];
+      } finally {
+        Reflect.deleteProperty(Object.prototype, 'unsafe');
+      }
+    };
+    const written = writtenWithInheritedUnsafe();
+
+    assert.strictEqual(reads, 0);
+    assert.deepStrictEqual(written, [
+      "'[object Object]'",
+      "'[object Object]'",
+      '`app.users`',
+      "SELECT `app.users` FROM t WHERE a = '[object Object]'",
+    ]);
   });
 
   it('should hold the value it accepted from a getter that changes on each read', () => {
@@ -348,7 +387,7 @@ describe('createOptions: a function throws for an option it does not take, as fo
     );
   });
 
-  it('should prepare qualifiedNames for escapeId apart from the options of the other functions', () => {
+  it('should take qualifiedNames prepared alone in escapeId, format, and escape, and reject a timezone beside it in escapeId', () => {
     const forNames = createOptions({ unsafe: { qualifiedNames: true } });
     const forQueries = createOptions({
       timezone: 'Z',

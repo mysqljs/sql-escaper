@@ -464,9 +464,8 @@ describe('expand: only the mark itself counts, never a lookalike', () => {
     {
       name: 'the description of the symbol used as a string key',
       value: { 'sql-escaper.expand': true, value: { id: 1 } },
-      uses: { qualifiedNames: true },
       inSet:
-        "UPDATE t SET `sql-escaper`.`expand` = true, `value` = '[object Object]'",
+        "UPDATE t SET `sql-escaper.expand` = true, `value` = '[object Object]'",
     },
     {
       name: 'the symbol set to something other than true',
@@ -538,12 +537,10 @@ describe('expand: only the mark itself counts, never a lookalike', () => {
     { name: 'an array holding a mark', value: [expand({ id: 1 }, allColumns)] },
   ];
 
-  for (const { name, value, uses, inSet } of lookalikes) {
+  for (const { name, value, inSet } of lookalikes) {
     it(`should handle ${name} as the ordinary object it is`, () => {
       const inWhere = format('SELECT * FROM t WHERE ?', [value]);
-      const inSetClause = format('UPDATE t SET ?', [value], {
-        unsafe: { ...uses, expandObjects: true },
-      });
+      const inSetClause = format('UPDATE t SET ?', [value], expandObjects);
       const stringified = escape(value);
 
       assert.strictEqual(inWhere, "SELECT * FROM t WHERE '[object Object]'");
