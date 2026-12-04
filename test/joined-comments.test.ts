@@ -209,7 +209,7 @@ describe('Joined comments: a value that forms /* or -- with the characters aroun
   } of cases)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, values, stringifyObjects, 'local', sqlMode),
+        () => format(sql, values, { stringifyObjects, sqlMode }),
         joinedCommentAt(position)
       );
     });

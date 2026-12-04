@@ -1,11 +1,16 @@
 import type {
   AmbiguousQuoteChecks,
+  EscapeOptions,
   PositionalQuery,
-  SqlMode,
   SqlValue,
 } from './types.js';
 import { maskForPositional } from './executable-comments/placeholder-exposure.js';
-import { scanFlag, toModeFlags } from './mode-flags.js';
+import { scanFlag } from './mode-flags.js';
+import {
+  checkOptionsArgument,
+  readOptions,
+  sqlModeOptions,
+} from './options.js';
 import {
   createAmbiguousQuoteChecks,
   endsWithBareColon,
@@ -38,15 +43,19 @@ const rejectMissingValues = (
 export const toPositional = (
   sql: string,
   values?: object,
-  sqlMode?: SqlMode
+  options?: Pick<EscapeOptions, 'sqlMode'>
 ): PositionalQuery => {
   if (typeof sql !== 'string')
     throw new TypeError('argument sql must be a string');
 
-  if (!mayHoldPlaceholder(sql)) return { sql, values: [] };
+  if (!mayHoldPlaceholder(sql)) {
+    checkOptionsArgument(options, sqlModeOptions);
+
+    return { sql, values: [] };
+  }
 
   const modeFlags =
-    toModeFlags(sqlMode) |
+    (options === undefined ? 0 : readOptions(options, sqlModeOptions)) |
     scanFlag.reportAmbiguousQuote |
     scanFlag.reportAmbiguousCommentEnd;
   const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;

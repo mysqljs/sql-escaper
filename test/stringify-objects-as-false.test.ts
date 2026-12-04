@@ -10,7 +10,8 @@ import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 import { withoutStringForm } from './__utils__/withoutStringForm.ts';
 
-const format = (sql: string, values?: SqlValue) => _format(sql, values, false);
+const format = (sql: string, values?: SqlValue) =>
+  _format(sql, values, { stringifyObjects: false });
 
 describe('stringifyObjects as false: an object bound where a value is expected stays one quoted string', () => {
   it('should generate a safe query for a legitimate string', () => {

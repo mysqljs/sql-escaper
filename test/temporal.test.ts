@@ -49,14 +49,17 @@ const withMark = <Value extends object>(
 test('Temporal.Instant is escaped like a Date', () => {
   const instant = Temporal.Instant.from('2012-05-07T11:42:03.002Z');
 
-  assert.strictEqual(escape(instant, false, 'Z'), "'2012-05-07 11:42:03.002'");
+  assert.strictEqual(
+    escape(instant, { stringifyObjects: false, timezone: 'Z' }),
+    "'2012-05-07 11:42:03.002'"
+  );
 });
 
 test('Temporal.Instant honors the time zone argument', () => {
   const instant = Temporal.Instant.from('2012-05-07T11:42:03.002Z');
 
   assert.strictEqual(
-    escape(instant, false, '+0200'),
+    escape(instant, { stringifyObjects: false, timezone: '+0200' }),
     "'2012-05-07 13:42:03.002'"
   );
 });
@@ -66,14 +69,17 @@ test('Temporal.ZonedDateTime is escaped as an absolute time', () => {
     '2012-05-07T11:42:03.002Z'
   ).toZonedDateTimeISO('+02:00');
 
-  assert.strictEqual(escape(zoned, false, 'Z'), "'2012-05-07 11:42:03.002'");
+  assert.strictEqual(
+    escape(zoned, { stringifyObjects: false, timezone: 'Z' }),
+    "'2012-05-07 11:42:03.002'"
+  );
 });
 
 test('Temporal.PlainDateTime is escaped ignoring the time zone', () => {
   const plain = Temporal.PlainDateTime.from('2012-05-07T11:42:03.002');
 
   assert.strictEqual(
-    escape(plain, false, '+0200'),
+    escape(plain, { stringifyObjects: false, timezone: '+0200' }),
     "'2012-05-07 11:42:03.002'"
   );
 });
@@ -104,17 +110,14 @@ test('Temporal types without a MySQL equivalent fall back to their ISO string', 
 describe('Temporal: a Temporal that carries the properties of a mark is written as the Temporal itself', () => {
   for (const { name, make, written } of temporals) {
     it(`should write a marked ${name} outside SET as the ${name} itself`, () => {
-      const inWhere = format(
-        'SELECT * FROM t WHERE ?',
-        [withMark(make())],
-        false,
-        'Z'
-      );
+      const inWhere = format('SELECT * FROM t WHERE ?', [withMark(make())], {
+        stringifyObjects: false,
+        timezone: 'Z',
+      });
       const inComparison = format(
         'SELECT * FROM t WHERE x = ?',
         [withMark(make())],
-        false,
-        'Z'
+        { stringifyObjects: false, timezone: 'Z' }
       );
 
       assert.strictEqual(inWhere, `SELECT * FROM t WHERE ${written}`);
@@ -140,8 +143,14 @@ describe('Temporal: a Temporal that carries the properties of a mark is written 
     });
 
     it(`should escape a marked ${name} as the ${name} itself`, () => {
-      const escaped = escape(withMark(make()), false, 'Z');
-      const stringified = escape(withMark(make()), true, 'Z');
+      const escaped = escape(withMark(make()), {
+        stringifyObjects: false,
+        timezone: 'Z',
+      });
+      const stringified = escape(withMark(make()), {
+        stringifyObjects: true,
+        timezone: 'Z',
+      });
 
       assert.strictEqual(escaped, written);
       assert.strictEqual(stringified, written);
@@ -166,7 +175,7 @@ describe('Temporal: a Temporal that carries the properties of a mark is written 
         format(
           'UPDATE t SET ?',
           [withMark(Temporal.PlainDate.from('2026-11-29'))],
-          true
+          { stringifyObjects: true }
         ),
       listBufferOrDateToSet
     );
@@ -338,7 +347,7 @@ describe('Temporal: a Temporal and the marks around it keep their behavior', () 
     it(`should refuse the ${name} itself in SET and ON DUPLICATE KEY UPDATE, where it has no column to set, whatever stringifyObjects is`, () => {
       for (const stringifyObjects of [undefined, false, true]) {
         assert.throws(
-          () => format('UPDATE t SET ?', [make()], stringifyObjects),
+          () => format('UPDATE t SET ?', [make()], { stringifyObjects }),
           listBufferOrDateToSet
         );
         assert.throws(
@@ -346,7 +355,7 @@ describe('Temporal: a Temporal and the marks around it keep their behavior', () 
             format(
               'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?',
               [make()],
-              stringifyObjects
+              { stringifyObjects }
             ),
           listBufferOrDateToSet
         );
@@ -354,13 +363,14 @@ describe('Temporal: a Temporal and the marks around it keep their behavior', () 
     });
 
     it(`should write the ${name} itself outside SET`, () => {
-      const unset = format('SELECT * FROM t WHERE x = ?', [make()], false, 'Z');
-      const stringified = format(
-        'SELECT * FROM t WHERE x = ?',
-        [make()],
-        true,
-        'Z'
-      );
+      const unset = format('SELECT * FROM t WHERE x = ?', [make()], {
+        stringifyObjects: false,
+        timezone: 'Z',
+      });
+      const stringified = format('SELECT * FROM t WHERE x = ?', [make()], {
+        stringifyObjects: true,
+        timezone: 'Z',
+      });
 
       assert.strictEqual(unset, `SELECT * FROM t WHERE x = ${written}`);
       assert.strictEqual(stringified, `SELECT * FROM t WHERE x = ${written}`);

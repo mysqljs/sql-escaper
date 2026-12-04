@@ -1,10 +1,11 @@
-import type { SqlMode, Timezone } from '../types.js';
-import { toModeFlags } from '../mode-flags.js';
+import type { ValueOptions } from '../types.js';
+import { optionFlag, timezoneOffsetOf } from '../mode-flags.js';
+import {
+  readOptions,
+  rejectPositionalSettings,
+  valueOptions,
+} from '../options.js';
 import { escapeText } from './string.js';
-
-const regex = {
-  timezone: /([+\-\s])(\d\d):?(\d\d)?/,
-} as const;
 
 const pad2 = (value: number): string => (value < 10 ? '0' + value : '' + value);
 
@@ -20,26 +21,7 @@ const pad4 = (value: number): string =>
         ? '0' + value
         : '' + value;
 
-const convertTimezone = (timezone: Timezone): number => {
-  if (timezone === 'Z') return 0;
-
-  const timezoneMatch = timezone.match(regex.timezone);
-
-  if (!timezoneMatch) return 0;
-
-  return (
-    (timezoneMatch[1] === '-' ? -1 : 1) *
-    (Number.parseInt(timezoneMatch[2]!, 10) +
-      (timezoneMatch[3] ? Number.parseInt(timezoneMatch[3], 10) : 0) / 60) *
-    60
-  );
-};
-
-export const writeDate = (
-  date: Date,
-  timezone: Timezone,
-  modeFlags: number
-): string => {
+export const writeDate = (date: Date, modeFlags: number): string => {
   if (Number.isNaN(date.getTime())) return 'NULL';
 
   let year: number;
@@ -50,7 +32,7 @@ export const writeDate = (
   let second: number;
   let millisecond: number;
 
-  if (timezone === 'local') {
+  if ((modeFlags & optionFlag.utcOffset) === 0) {
     year = date.getFullYear();
     month = date.getMonth() + 1;
     day = date.getDate();
@@ -59,7 +41,7 @@ export const writeDate = (
     second = date.getSeconds();
     millisecond = date.getMilliseconds();
   } else {
-    const timezoneOffsetMinutes = convertTimezone(timezone);
+    const timezoneOffsetMinutes = timezoneOffsetOf(modeFlags);
     let time = date.getTime();
 
     if (timezoneOffsetMinutes !== 0) time += timezoneOffsetMinutes * 60000;
@@ -93,8 +75,14 @@ export const writeDate = (
   );
 };
 
-export const dateToString = (
-  date: Date,
-  timezone: Timezone,
-  sqlMode?: SqlMode
-): string => writeDate(date, timezone, toModeFlags(sqlMode));
+/** Writes a date as a quoted `YYYY-MM-DD HH:mm:ss.sss` string, or `NULL` for an invalid date. */
+export const dateToString: (date: Date, options?: ValueOptions) => string = (
+  date,
+  options,
+  positionalSqlMode?: unknown
+) => {
+  if (positionalSqlMode !== undefined)
+    rejectPositionalSettings(options, valueOptions);
+
+  return writeDate(date, readOptions(options, valueOptions));
+};

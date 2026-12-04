@@ -1,4 +1,6 @@
-import type { SqlValue } from '../types.js';
+import type { EscapeIdOptions, SqlValue } from '../types.js';
+import { optionFlag } from '../mode-flags.js';
+import { escapeIdOptions, readOptions } from '../options.js';
 import { isDefaultText } from '../value-kinds.js';
 import { toText } from './string.js';
 
@@ -34,10 +36,7 @@ export const toIdentifier = (value: unknown): string => {
   return String(value);
 };
 
-export const escapeId = (
-  value: SqlValue,
-  forbidQualified?: boolean
-): string => {
+const quoteIdentifier = (value: SqlValue, forbidQualified: boolean): string => {
   if (Array.isArray(value)) {
     const length = value.length;
     let sql = '';
@@ -45,7 +44,7 @@ export const escapeId = (
     for (let index = 0; index < length; index++) {
       if (index > 0) sql += ', ';
 
-      sql += escapeId(value[index], forbidQualified);
+      sql += quoteIdentifier(value[index], forbidQualified);
     }
 
     return sql;
@@ -65,4 +64,16 @@ export const escapeId = (
     return `\`${quoted}\``;
 
   return `\`${quoted.replace(regex.dot, '`.`')}\``;
+};
+
+/** Quotes a database, table, or column name, or a list of them, with each dot splitting the name into qualified parts unless `forbidQualified` is set. */
+export const escapeId = (
+  value: SqlValue,
+  options?: EscapeIdOptions
+): string => {
+  if (options === undefined) return quoteIdentifier(value, false);
+
+  const flags = readOptions(options, escapeIdOptions);
+
+  return quoteIdentifier(value, (flags & optionFlag.forbidQualified) !== 0);
 };

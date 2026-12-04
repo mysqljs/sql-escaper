@@ -5,7 +5,7 @@ import { format } from '../src/index.ts';
 const ansiQuotes: SqlMode = { ansiQuotes: true };
 
 const formatUnderAnsiQuotes = (sql: string, values: SqlValue[]) =>
-  format(sql, values, false, 'local', ansiQuotes);
+  format(sql, values, { stringifyObjects: false, sqlMode: ansiQuotes });
 
 describe('ANSI quotes: a double-quoted identifier ends only at its closing quote', () => {
   const values = [7, 'bob'];
@@ -77,13 +77,10 @@ describe('ANSI quotes: a nested value builds its SQL under the same setting', ()
   it('should pass the mode to a nested value that builds its own query', () => {
     const nestedSelect: Raw = {
       toSqlString: (sqlMode) =>
-        format(
-          'SELECT id FROM u WHERE "dir\\" = ?',
-          [7],
-          false,
-          'local',
-          sqlMode
-        ),
+        format('SELECT id FROM u WHERE "dir\\" = ?', [7], {
+          stringifyObjects: false,
+          sqlMode,
+        }),
     };
     const actual = formatUnderAnsiQuotes('SELECT * FROM t WHERE id IN (?)', [
       nestedSelect,
@@ -106,7 +103,7 @@ describe('ANSI quotes: double-quoted text stays a string unless the setting is o
 
   for (const { label, sqlMode } of modes)
     it(`should keep a backslash-escaped quote inside the string when the setting is ${label}`, () => {
-      const actual = format(sql, [1], false, 'local', sqlMode);
+      const actual = format(sql, [1], { stringifyObjects: false, sqlMode });
 
       assert.strictEqual(actual, expected);
     });

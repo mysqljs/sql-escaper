@@ -32,7 +32,7 @@ Don't cause a regression: every input, security vectors included, must come out 
 The modules are stacked in layers. A module imports only from its own layer or a lower one, type-only imports included, and the imports within a layer never form a cycle. From the bottom up:
 
 1. The shared types, the sentinels, the expand mark's symbol, and the checks that tell value kinds apart.
-2. Character and syntax scanning (strings, identifiers, and comments), and the SQL mode flags.
+2. Character and syntax scanning (strings, identifiers, and comments), and the reading of the options into the flags each call runs with.
 3. Placeholder search and value escaping.
 4. The reading of executable comments and optimizer hints.
 5. The operations the package offers: formatting, positional conversion, expansion, and raw values.
@@ -42,7 +42,9 @@ A new module joins the layer whose description fits what it does.
 
 ### Intentional choices
 
-- **The SQL mode flags are read differently on purpose:** `ansiQuotes` keeps its original lenient read, where an inherited property counts and any value other than `true` turns it off. `noBackslashEscapes` is read strictly, where only an own property counts and any value other than a boolean or `undefined` throws a `TypeError`, since a misread flag escapes strings for the wrong mode.
+- **The options are read strictly, on every call:** only own properties count, enumerable or not, a value of the wrong type throws a `TypeError`, and so does an unknown name, inside `sqlMode` and `unsafe` too. They are never cached by object identity, since a caller may change the same object between calls and a stale `noBackslashEscapes` escapes strings for the wrong mode. Caching only frozen objects measured no faster on Node than reading them. Only an object `createOptions` returned skips the read, in a function that takes every option it holds: `createOptions` freezes the object and records the flags it read in a module-private `WeakMap` that nothing else writes. The object also carries a module-private symbol, so only an object that carries it pays for that lookup. Any code can learn the symbol from a prepared object, or from a proxy passed as options, and copy it: an object that carries it but is not in the `WeakMap` is read like any other. `format` with no values or an empty array, and `toPositional` on a query without a placeholder, keep their early return and only check that the options are an object.
+- **The options reader walks the list of own names and reads each known option by its literal name:** `for...in` misses a non-enumerable property, and reading by the listed name, or `for...in` followed by a search for the names it missed, measured slower on Node.
+- **`format` reads its options apart from its placeholder loop:** the loop runs in a function of its own, since the options reader inlined into it took the inlining budget of the loop's callees and made a call with options up to 2% slower on Node.
 - **Some nesting and duplication on the hottest paths stays on purpose:** `format` keeps the nested branches of its placeholder loop and calls its checks for a placeholder left without a value one by one, and the named placeholder scanner keeps its own digit loop. Each was measured against the flatter or shared form, which ran slower on Node, so changing any of them needs a benchmark that shows no loss. On Node, compare CPU instructions process by process, not only the median time: a change anywhere in `format`'s placeholder loop, even code that never runs, can make V8 compile `format` into a slower mode in part of the runs.
 
 ### Tests

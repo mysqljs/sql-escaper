@@ -4,15 +4,21 @@
  */
 
 export type {
+  EscapeIdOptions,
+  EscapeOptions,
   Expand,
   PositionalQuery,
+  PreparedOptions,
   Raw,
   SqlMode,
   SqlValue,
   TemporalValue,
   Timezone,
+  UnsafeUses,
+  ValueOptions,
 } from './types.js';
 export { EXPAND_SYMBOL } from './expand-symbol.js';
+export { createOptions } from './options.js';
 export { raw } from './raw.js';
 export { expand, isExpand } from './expand.js';
 export { toPositional } from './to-positional.js';

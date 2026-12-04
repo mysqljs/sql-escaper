@@ -1,4 +1,4 @@
-import type { Expand, SqlMode, SqlValue, Timezone } from '../types.js';
+import type { EscapeOptions, Expand, SqlValue } from '../types.js';
 import { writeDate } from '../escaping/date.js';
 import { escapeId } from '../escaping/identifier.js';
 import {
@@ -25,7 +25,13 @@ import {
   executableCommentLocation,
   locateInComments,
 } from '../executable-comments/reader.js';
-import { sqlModeFlag, toModeFlags } from '../mode-flags.js';
+import { optionFlag, sqlModeFlag } from '../mode-flags.js';
+import {
+  checkOptionsArgument,
+  escapeOptions,
+  readOptions,
+  rejectPositionalSettings,
+} from '../options.js';
 import {
   findNextPlaceholder,
   rejectAmbiguousStringsAfter,
@@ -49,22 +55,19 @@ const regex = {
   setOrKeyUpdate: /\b(?:set|key\s+update)\b/i,
 } as const;
 
-// biome-ignore lint/complexity/useMaxParams: the first four parameters keep sqlstring's positional API
-export const format = (
+const queryAsWritten = (sql: string, options: unknown): string => {
+  checkOptionsArgument(options, escapeOptions);
+
+  return sql;
+};
+
+// Kept apart from format: the options reader, inlined into this loop, took the inlining budget its callees need.
+const writeQuery = (
   sql: string,
-  values?: SqlValue | SqlValue[],
-  stringifyObjects?: boolean,
-  timezone?: Timezone,
-  sqlMode?: SqlMode
+  valuesArray: SqlValue[],
+  modeFlags: number
 ): string => {
-  if (values === undefined || values === null) return sql;
-
-  const valuesArray: SqlValue[] = Array.isArray(values) ? values : [values];
   const length = valuesArray.length;
-
-  if (length === 0) return sql;
-
-  const modeFlags = toModeFlags(sqlMode);
   const firstExecutableCommentOpener = indexOfExecutableCommentOpener(sql, 0);
   let commentReader =
     firstExecutableCommentOpener === -1
@@ -106,24 +109,12 @@ export const format = (
       escapedValue = writeNumber(currentValue);
     else if (typeof currentValue === 'bigint') escapedValue = `${currentValue}`;
     else if (typeof currentValue !== 'object' || currentValue === null)
-      escapedValue = escapeValue(
-        currentValue,
-        stringifyObjects,
-        timezone,
-        true,
-        modeFlags
-      );
-    else if (stringifyObjects) {
+      escapedValue = escapeValue(currentValue, true, modeFlags);
+    else if ((modeFlags & optionFlag.stringifyObjects) !== 0) {
       const assignmentsBefore = assignmentsWritten;
       const written = isDate(currentValue)
-        ? writeDate(currentValue, timezone || 'local', modeFlags)
-        : writeObjectUnlessText(
-            currentValue,
-            stringifyObjects,
-            timezone,
-            true,
-            modeFlags
-          );
+        ? writeDate(currentValue, modeFlags)
+        : writeObjectUnlessText(currentValue, true, modeFlags);
 
       if (
         written === undefined ||
@@ -189,15 +180,9 @@ export const format = (
           }
         }
 
-        escapedValue = writeDate(currentValue, timezone || 'local', modeFlags);
+        escapedValue = writeDate(currentValue, modeFlags);
       } else {
-        escapedValue = escapeNonDateObject(
-          currentValue,
-          true,
-          timezone,
-          false,
-          modeFlags
-        );
+        escapedValue = escapeNonDateObject(currentValue, false, modeFlags);
 
         if (sqlStringsWritten === sqlStringsBefore) {
           const before = sql.charCodeAt(placeholderPosition - 1);
@@ -234,8 +219,8 @@ export const format = (
         isSetAssignment = createSetAssignmentTest(sql, modeFlags);
 
       escapedValue = isSetAssignment(chunkIndex, placeholderPosition, true)
-        ? writeBoundAssignments(currentValue, timezone, modeFlags)
-        : escapeValue(currentValue, true, timezone, false, modeFlags);
+        ? writeBoundAssignments(currentValue, modeFlags)
+        : escapeValue(currentValue, false, modeFlags);
     } else if (isTemporal(currentValue)) {
       const mark: Expand = currentValue;
 
@@ -243,14 +228,10 @@ export const format = (
         isSetAssignment = createSetAssignmentTest(sql, modeFlags);
 
       escapedValue = isSetAssignment(chunkIndex, placeholderPosition, true)
-        ? writeBoundAssignments(mark, timezone, modeFlags, 'value')
-        : escapeValue(currentValue, true, timezone, false, modeFlags);
+        ? writeBoundAssignments(mark, modeFlags, 'value')
+        : escapeValue(currentValue, false, modeFlags);
     } else
-      escapedValue = writeNonEmptyAssignments(
-        currentValue.value,
-        timezone,
-        modeFlags
-      );
+      escapedValue = writeNonEmptyAssignments(currentValue.value, modeFlags);
 
     if (commentReader !== undefined) {
       const location = locateInComments(commentReader, placeholderPosition);
@@ -334,3 +315,30 @@ export const format = (
 
   return result;
 };
+
+// biome-ignore-start lint/complexity/useMaxParams: the last two parameters catch the positional settings of a 1.x call
+/** Replaces each `?` with an escaped value and each `??` with an escaped identifier, leaving the placeholders inside strings, identifiers, and comments as written. With no values, it returns the query as written. */
+export const format: (
+  sql: string,
+  values?: SqlValue | SqlValue[],
+  options?: EscapeOptions
+) => string = (
+  sql,
+  values,
+  options,
+  positionalTimezone?: unknown,
+  positionalSqlMode?: unknown
+) => {
+  if (positionalTimezone !== undefined || positionalSqlMode !== undefined)
+    rejectPositionalSettings(options, escapeOptions);
+
+  if (values === undefined || values === null)
+    return queryAsWritten(sql, options);
+
+  const valuesArray: SqlValue[] = Array.isArray(values) ? values : [values];
+
+  if (valuesArray.length === 0) return queryAsWritten(sql, options);
+
+  return writeQuery(sql, valuesArray, readOptions(options, escapeOptions));
+};
+// biome-ignore-end lint/complexity/useMaxParams: the last two parameters catch the positional settings of a 1.x call

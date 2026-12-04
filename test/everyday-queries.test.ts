@@ -58,7 +58,7 @@ describe('Everyday queries: each value takes its placeholder in order, escaped b
        WHERE email = ?
          AND active = ?`,
       ['admin@example.com', true],
-      false
+      { stringifyObjects: false }
     );
 
     assert.strictEqual(
@@ -76,7 +76,7 @@ describe('Everyday queries: each value takes its placeholder in order, escaped b
        WHERE id IN (SELECT user_id FROM orders WHERE total > ?)
          AND status = ?`,
       [100, 'active'],
-      false
+      { stringifyObjects: false }
     );
 
     assert.strictEqual(
@@ -349,7 +349,7 @@ describe('Everyday queries: ON DUPLICATE KEY UPDATE expands an object, raw value
     const sql = format(
       'INSERT INTO column SET ? ON DUPLICATE KEY UPDATE ?',
       [lesson, changes],
-      false
+      { stringifyObjects: false }
     );
 
     assert.strictEqual(
@@ -367,13 +367,15 @@ describe('Everyday queries: without stringifyObjects, an object in SET expands a
   });
 
   it('should expand an object when format receives an undefined stringifyObjects', () => {
-    const sql = format('UPDATE t SET ?', [{ foo: 'bar' }], undefined);
+    const sql = format('UPDATE t SET ?', [{ foo: 'bar' }], {
+      stringifyObjects: undefined,
+    });
 
     assert.strictEqual(sql, "UPDATE t SET `foo` = 'bar'");
   });
 
   it('should expand an object when escape receives an undefined stringifyObjects', () => {
-    const result = escape({ a: 1 }, undefined);
+    const result = escape({ a: 1 }, { stringifyObjects: undefined });
 
     assert.strictEqual(result, '`a` = 1');
   });
@@ -499,7 +501,7 @@ describe('Everyday queries: a Uint8Array is written as a hex literal', () => {
 
   for (const { name, sql, values, expected } of queries)
     it(`should write ${name}`, () => {
-      const actual = format(sql, values, false);
+      const actual = format(sql, values, { stringifyObjects: false });
 
       assert.strictEqual(actual, expected);
     });
@@ -551,16 +553,21 @@ describe('Everyday queries: a list or a buffer is refused where format expects a
       it(`should refuse ${name} in ${list}, where it sets no column`, () => {
         assert.throws(() => format(sql, [make()]), listBufferOrDateToSet);
         assert.throws(
-          () => format(sql, [make()], false),
+          () => format(sql, [make()], { stringifyObjects: false }),
           listBufferOrDateToSet
         );
-        assert.throws(() => format(sql, [make()], true), listBufferOrDateToSet);
+        assert.throws(
+          () => format(sql, [make()], { stringifyObjects: true }),
+          listBufferOrDateToSet
+        );
       });
 
   it('should write a list of raw SQL in an assignment list, whose text may set the columns', () => {
     const values = [[raw('a = 1'), raw('b = NOW()')]];
     const unset = format('UPDATE t SET ?', values);
-    const stringified = format('UPDATE t SET ?', values, true);
+    const stringified = format('UPDATE t SET ?', values, {
+      stringifyObjects: true,
+    });
 
     assert.strictEqual(unset, 'UPDATE t SET a = 1, b = NOW()');
     assert.strictEqual(stringified, 'UPDATE t SET a = 1, b = NOW()');
@@ -652,7 +659,7 @@ describe('Everyday queries: a list or a buffer stays a value outside an assignme
   for (const { name, sql, values, expected } of queries)
     it(`should write ${name}`, () => {
       const unset = format(sql, values);
-      const stringified = format(sql, values, true);
+      const stringified = format(sql, values, { stringifyObjects: true });
 
       assert.strictEqual(unset, expected);
       assert.strictEqual(stringified, expected);
@@ -703,7 +710,7 @@ describe('Everyday queries: an empty array of values leaves the query as written
 
   for (const { name, sql } of queries)
     it(`should return ${name} as written`, () => {
-      const actual = format(sql, [], false);
+      const actual = format(sql, [], { stringifyObjects: false });
 
       assert.strictEqual(actual, sql);
     });
@@ -748,7 +755,7 @@ describe('Everyday queries: identifier and value placeholders in one query take 
        FROM users
        WHERE ?? = ?`,
       ['name', 'email', 'test@example.com'],
-      false
+      { stringifyObjects: false }
     );
 
     assert.strictEqual(
@@ -782,7 +789,7 @@ describe('Everyday queries: a Date is written in the time zone given to format',
 
   for (const { timezone, date, expected } of dates)
     it(`should write a Date in the ${timezone} time zone`, () => {
-      const actual = format(sql, [date], false, timezone);
+      const actual = format(sql, [date], { stringifyObjects: false, timezone });
 
       assert.strictEqual(actual, expected);
     });
@@ -963,7 +970,7 @@ describe('Everyday queries: a BigInt is written as its digits', () => {
 
   for (const { name, sql, values, expected } of queries)
     it(`should format ${name} as its digits`, () => {
-      const actual = format(sql, values, false);
+      const actual = format(sql, values, { stringifyObjects: false });
 
       assert.strictEqual(actual, expected);
     });

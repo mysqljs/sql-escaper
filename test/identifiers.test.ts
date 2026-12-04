@@ -120,7 +120,7 @@ describe('Identifiers: a whole name stays one identifier when qualification is f
 
   for (const { name, value, expected } of identifiers)
     it(`should keep ${name} whole`, () => {
-      assert.strictEqual(escapeId(value, true), expected);
+      assert.strictEqual(escapeId(value, { forbidQualified: true }), expected);
     });
 });
 
@@ -141,14 +141,14 @@ describe('Identifiers: placeholders and object keys follow the same quoting', ()
 
   it('should double the backtick of an expanded object key inside SET', () => {
     assert.strictEqual(
-      format('UPDATE t SET ?', [{ 'a`b': 1 }], false),
+      format('UPDATE t SET ?', [{ 'a`b': 1 }], { stringifyObjects: false }),
       'UPDATE t SET `a``b` = 1'
     );
   });
 
   it('should quote a ?? identifier taken from input', () => {
     assert.strictEqual(
-      format('SELECT ?? FROM t', ['a`b'], false),
+      format('SELECT ?? FROM t', ['a`b'], { stringifyObjects: false }),
       'SELECT `a``b` FROM t'
     );
   });
@@ -296,6 +296,9 @@ describe('Identifiers: a value with no name of its own throws a TypeError that s
   });
 
   it('should keep a dotted name taken from an object with its own toString whole when qualification is forbidden', () => {
-    assert.strictEqual(escapeId(qualifiedName, true), '`app.users`');
+    assert.strictEqual(
+      escapeId(qualifiedName, { forbidQualified: true }),
+      '`app.users`'
+    );
   });
 });

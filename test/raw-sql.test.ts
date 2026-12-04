@@ -12,7 +12,7 @@ const positions: {
 }[] = [
   {
     name: 'given to escape',
-    write: (value) => escape(value, true),
+    write: (value) => escape(value, { stringifyObjects: true }),
     around: (written) => written,
   },
   {
@@ -22,7 +22,10 @@ const positions: {
   },
   {
     name: 'in a value position of format with stringifyObjects',
-    write: (value) => format('SELECT * FROM t WHERE a = ?', [value], true),
+    write: (value) =>
+      format('SELECT * FROM t WHERE a = ?', [value], {
+        stringifyObjects: true,
+      }),
     around: (written) => `SELECT * FROM t WHERE a = ${written}`,
   },
   {
@@ -43,7 +46,9 @@ const positions: {
   {
     name: 'as the value of an expand mark',
     write: (value) =>
-      format('SELECT * FROM t WHERE ?', [expand({ a: value })], true),
+      format('SELECT * FROM t WHERE ?', [expand({ a: value })], {
+        stringifyObjects: true,
+      }),
     around: (written) => `SELECT * FROM t WHERE \`a\` = ${written}`,
   },
 ];
@@ -62,7 +67,7 @@ describe('Raw SQL: the passthrough stays narrow', () => {
       format(
         'INSERT INTO logs (created_at) VALUES (?)',
         [{ toSqlString: () => 'NOW()' }],
-        false
+        { stringifyObjects: false }
       ),
       'INSERT INTO logs (created_at) VALUES (NOW())'
     );
@@ -73,7 +78,7 @@ describe('Raw SQL: the passthrough stays narrow', () => {
       format(
         'INSERT INTO logs (created_at) VALUES (?)',
         [{ toSqlString: 'NOW()' }],
-        false
+        { stringifyObjects: false }
       ),
       "INSERT INTO logs (created_at) VALUES ('[object Object]')"
     );

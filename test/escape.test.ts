@@ -1,6 +1,8 @@
+import type { EscapeOptions } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { arrayToList, escape, expand, objectToValues } from '../src/index.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
+import { notBoolean } from './__utils__/notBoolean.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 import { withoutStringForm } from './__utils__/withoutStringForm.ts';
@@ -10,26 +12,36 @@ describe("Can't bypass via object injection using escape directly", () => {
   const expected = "'[object Object]'";
 
   it('should stringify object when stringifyObjects is true', () => {
-    assert.strictEqual(escape(value, true), expected);
+    assert.strictEqual(escape(value, { stringifyObjects: true }), expected);
   });
 
   it('should stringify object when stringifyObjects is false', () => {
-    assert.strictEqual(escape(value, false), expected);
+    assert.strictEqual(escape(value, { stringifyObjects: false }), expected);
   });
 
-  it('should stringify object when stringifyObjects is 0', () => {
-    // @ts-expect-error: testing 0 as a falsy runtime value
-    assert.strictEqual(escape(value, 0), expected);
+  it('should throw instead of stringifying object when stringifyObjects is 0', () => {
+    // @ts-expect-error: testing 0 as a non-boolean runtime value
+    const options: EscapeOptions = { stringifyObjects: 0 };
+
+    assert.throws(
+      () => escape(value, options),
+      notBoolean('stringifyObjects', 'number')
+    );
   });
 
-  it('should stringify object when stringifyObjects is empty string', () => {
-    // @ts-expect-error: testing empty string as a falsy runtime value
-    assert.strictEqual(escape(value, ''), expected);
+  it('should throw instead of stringifying object when stringifyObjects is empty string', () => {
+    // @ts-expect-error: testing empty string as a non-boolean runtime value
+    const options: EscapeOptions = { stringifyObjects: '' };
+
+    assert.throws(
+      () => escape(value, options),
+      notBoolean('stringifyObjects', 'string')
+    );
   });
 
   it('should stringify a Map when stringifyObjects is true', () => {
     assert.strictEqual(
-      escape(new Map([['password', 1]]), true),
+      escape(new Map([['password', 1]]), { stringifyObjects: true }),
       "'[object Map]'"
     );
   });
@@ -40,12 +52,20 @@ describe('Object expansion when stringifyObjects is nullish', () => {
   const expanded = '`password` = 1';
 
   it('should expand object when stringifyObjects is undefined', () => {
-    assert.strictEqual(escape(value, undefined), expanded);
+    assert.strictEqual(
+      escape(value, { stringifyObjects: undefined }),
+      expanded
+    );
   });
 
-  it('should expand object when stringifyObjects is null', () => {
-    // @ts-expect-error: testing null as a falsy runtime value
-    assert.strictEqual(escape(value, null), expanded);
+  it('should throw instead of expanding object when stringifyObjects is null', () => {
+    // @ts-expect-error: testing null as a non-boolean runtime value
+    const options: EscapeOptions = { stringifyObjects: null };
+
+    assert.throws(
+      () => escape(value, options),
+      notBoolean('stringifyObjects', 'null')
+    );
   });
 
   it('should expand object when stringifyObjects is omitted', () => {
@@ -120,7 +140,10 @@ describe('An object with no column to set is refused unless stringifyObjects is 
     });
 
     it(`should stringify ${name} when stringifyObjects is set`, () => {
-      assert.strictEqual(escape(value, true), stringified);
+      assert.strictEqual(
+        escape(value, { stringifyObjects: true }),
+        stringified
+      );
     });
   }
 });
@@ -131,10 +154,22 @@ describe('An object with no string form throws a TypeError that says so, whereve
     name: string;
     write: (value: Record<string, unknown>) => string;
   }[] = [
-    { name: 'stringified', write: (value) => escape(value, true) },
-    { name: 'in an array', write: (value) => escape([1, value], true) },
-    { name: 'in a nested array', write: (value) => escape([[1, value]], true) },
-    { name: 'in a Set', write: (value) => escape(new Set([1, value]), true) },
+    {
+      name: 'stringified',
+      write: (value) => escape(value, { stringifyObjects: true }),
+    },
+    {
+      name: 'in an array',
+      write: (value) => escape([1, value], { stringifyObjects: true }),
+    },
+    {
+      name: 'in a nested array',
+      write: (value) => escape([[1, value]], { stringifyObjects: true }),
+    },
+    {
+      name: 'in a Set',
+      write: (value) => escape(new Set([1, value]), { stringifyObjects: true }),
+    },
     {
       name: 'as the value of an expanded object',
       write: (value) => escape({ a: value }),
@@ -145,7 +180,8 @@ describe('An object with no string form throws a TypeError that says so, whereve
     },
     {
       name: 'as the value of an expand mark',
-      write: (value) => escape(expand({ a: value }), true),
+      write: (value) =>
+        escape(expand({ a: value }), { stringifyObjects: true }),
     },
     { name: 'given to arrayToList', write: (value) => arrayToList([value]) },
     {
@@ -156,13 +192,18 @@ describe('An object with no string form throws a TypeError that says so, whereve
   const written = [
     {
       name: 'an object without a prototype that has its own valueOf',
-      write: () => escape(withoutPrototype({ valueOf: () => 7 }), true),
+      write: () =>
+        escape(withoutPrototype({ valueOf: () => 7 }), {
+          stringifyObjects: true,
+        }),
       expected: "'7'",
     },
     {
       name: 'an object without a prototype that has its own Symbol.toPrimitive',
       write: () =>
-        escape(withoutPrototype({ [Symbol.toPrimitive]: () => 'prim' }), true),
+        escape(withoutPrototype({ [Symbol.toPrimitive]: () => 'prim' }), {
+          stringifyObjects: true,
+        }),
       expected: "'prim'",
     },
     {
@@ -219,7 +260,7 @@ describe('An object with no string form throws a TypeError that says so, whereve
   for (const { name, value } of ownConversions)
     it(`should pass on the error thrown by the object's own ${name} unchanged`, () => {
       assert.throws(
-        () => escape(value, true),
+        () => escape(value, { stringifyObjects: true }),
         (error) => error === ownError
       );
     });

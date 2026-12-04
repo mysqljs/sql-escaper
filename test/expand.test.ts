@@ -104,18 +104,24 @@ describe('expand: the mark wins over stringifyObjects', () => {
       format(
         'UPDATE t SET ? WHERE id = ?',
         [expand({ name: 'foo' }), { id: true }],
-        true
+        { stringifyObjects: true }
       ),
       "UPDATE t SET `name` = 'foo' WHERE id = '[object Object]'"
     );
   });
 
   it('should expand a marked object when escape is told to stringify objects', () => {
-    assert.strictEqual(escape(expand({ a: 1 }), true), '`a` = 1');
+    assert.strictEqual(
+      escape(expand({ a: 1 }), { stringifyObjects: true }),
+      '`a` = 1'
+    );
   });
 
   it('should expand a marked object when escape receives false, which stringifies an ordinary object', () => {
-    assert.strictEqual(escape(expand({ a: 1 }), false), '`a` = 1');
+    assert.strictEqual(
+      escape(expand({ a: 1 }), { stringifyObjects: false }),
+      '`a` = 1'
+    );
   });
 });
 
@@ -124,21 +130,30 @@ describe('expand: dates inside a marked object follow the timezone of the call',
 
   it('should render the date in the timezone given to format', () => {
     assert.strictEqual(
-      format('SELECT * FROM t WHERE ?', [expand({ created })], false, '+05:00'),
+      format('SELECT * FROM t WHERE ?', [expand({ created })], {
+        stringifyObjects: false,
+        timezone: '+05:00',
+      }),
       "SELECT * FROM t WHERE `created` = '2024-06-15 17:30:45.123'"
     );
   });
 
   it('should render the date in the timezone given to format while it stringifies objects', () => {
     assert.strictEqual(
-      format('SELECT * FROM t WHERE ?', [expand({ created })], true, 'Z'),
+      format('SELECT * FROM t WHERE ?', [expand({ created })], {
+        stringifyObjects: true,
+        timezone: 'Z',
+      }),
       "SELECT * FROM t WHERE `created` = '2024-06-15 12:30:45.123'"
     );
   });
 
   it('should render the date in the timezone given to escape', () => {
     assert.strictEqual(
-      escape(expand({ created }), true, '-03:00'),
+      escape(expand({ created }), {
+        stringifyObjects: true,
+        timezone: '-03:00',
+      }),
       "`created` = '2024-06-15 09:30:45.123'"
     );
   });
@@ -222,7 +237,9 @@ describe('expand: only a list of one value can be the value of a column', () => 
     {
       name: 'a marked object in a SET clause while format stringifies objects',
       write: (list) =>
-        format('UPDATE t SET ? WHERE id = 1', [expand({ tags: list })], true),
+        format('UPDATE t SET ? WHERE id = 1', [expand({ tags: list })], {
+          stringifyObjects: true,
+        }),
       statement: (pair) => `UPDATE t SET ${pair} WHERE id = 1`,
     },
     {
@@ -231,7 +248,7 @@ describe('expand: only a list of one value can be the value of a column', () => 
         format(
           'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?',
           [expand({ tags: list })],
-          true
+          { stringifyObjects: true }
         ),
       statement: (pair) =>
         `INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ${pair}`,
@@ -239,28 +256,31 @@ describe('expand: only a list of one value can be the value of a column', () => 
     {
       name: 'a marked object in a WHERE clause',
       write: (list) =>
-        format('SELECT * FROM t WHERE ?', [expand({ tags: list })], true),
+        format('SELECT * FROM t WHERE ?', [expand({ tags: list })], {
+          stringifyObjects: true,
+        }),
       statement: (pair) => `SELECT * FROM t WHERE ${pair}`,
     },
     {
       name: 'a marked Map',
       write: (list) =>
-        format('UPDATE t SET ?', [expand(new Map([['tags', list]]))], true),
+        format('UPDATE t SET ?', [expand(new Map([['tags', list]]))], {
+          stringifyObjects: true,
+        }),
       statement: (pair) => `UPDATE t SET ${pair}`,
     },
     {
       name: 'a marked object limited to its allowed columns',
       write: (list) =>
-        format(
-          'UPDATE t SET ?',
-          [expand({ id: 1, tags: list }, ['tags'])],
-          true
-        ),
+        format('UPDATE t SET ?', [expand({ id: 1, tags: list }, ['tags'])], {
+          stringifyObjects: true,
+        }),
       statement: (pair) => `UPDATE t SET ${pair}`,
     },
     {
       name: 'a mark passed to escape',
-      write: (list) => escape(expand({ tags: list }), true),
+      write: (list) =>
+        escape(expand({ tags: list }), { stringifyObjects: true }),
       statement: (pair) => pair,
     },
     {
@@ -322,7 +342,7 @@ describe('expand: only a list of one value can be the value of a column', () => 
   for (const { name, list, written } of listsNotOneValue)
     it(`should still write ${name} as a list where it is not the value of a column`, () => {
       const inList = format('SELECT * FROM t WHERE id IN (?)', [list]);
-      const escaped = escape(list, true);
+      const escaped = escape(list, { stringifyObjects: true });
 
       assert.strictEqual(inList, `SELECT * FROM t WHERE id IN (${written})`);
       assert.strictEqual(escaped, written);
@@ -386,7 +406,7 @@ describe('expand: a mark counts only at the top level', () => {
     },
     {
       name: 'another marked value passed to escape',
-      output: () => escape(expand({ data: mark }), true),
+      output: () => escape(expand({ data: mark }), { stringifyObjects: true }),
       expected: "`data` = '[object Object]'",
     },
   ];
@@ -495,7 +515,7 @@ describe('expand: only the mark itself counts, never a lookalike', () => {
     it(`should handle ${name} as the ordinary object it is`, () => {
       const inWhere = format('SELECT * FROM t WHERE ?', [value]);
       const inSetClause = format('UPDATE t SET ?', [value]);
-      const stringified = escape(value, true);
+      const stringified = escape(value, { stringifyObjects: true });
 
       assert.strictEqual(inWhere, "SELECT * FROM t WHERE '[object Object]'");
       assert.strictEqual(inSetClause, inSet);
@@ -506,7 +526,7 @@ describe('expand: only the mark itself counts, never a lookalike', () => {
   for (const { name, value } of lookalikesWithoutColumns) {
     it(`should handle ${name} as the ordinary object it is, which has no column to set`, () => {
       const inWhere = format('SELECT * FROM t WHERE ?', [value]);
-      const stringified = escape(value, true);
+      const stringified = escape(value, { stringifyObjects: true });
 
       assert.strictEqual(inWhere, "SELECT * FROM t WHERE '[object Object]'");
       assert.strictEqual(stringified, "'[object Object]'");
@@ -516,8 +536,11 @@ describe('expand: only the mark itself counts, never a lookalike', () => {
 
   for (const { name, value, written } of otherTypes)
     it(`should write ${name} that owns a mark as its own type, never as a mark`, () => {
-      const formatted = format('?', [value], false, 'Z');
-      const escaped = escape(value, false, 'Z');
+      const formatted = format('?', [value], {
+        stringifyObjects: false,
+        timezone: 'Z',
+      });
+      const escaped = escape(value, { stringifyObjects: false, timezone: 'Z' });
       const counted = isExpand(value);
 
       assert.strictEqual(formatted, written);
@@ -566,7 +589,7 @@ describe('expand: a mark made by another copy or build of the package', () => {
       format('SELECT * FROM users WHERE ?', [mark]),
       'SELECT * FROM users WHERE `id` = 1'
     );
-    assert.strictEqual(escape(mark, true), '`id` = 1');
+    assert.strictEqual(escape(mark, { stringifyObjects: true }), '`id` = 1');
   });
 
   it('should tell that a mark built by hand in the shape expand() returns is a mark', () => {
@@ -779,7 +802,10 @@ describe('expand: only the allowed columns of a value expand', () => {
   it('should leave a key outside the allowed columns out of what escape writes', () => {
     const body = { name: 'Ana', role: 'admin' };
 
-    assert.strictEqual(escape(expand(body, ['name']), true), "`name` = 'Ana'");
+    assert.strictEqual(
+      escape(expand(body, ['name']), { stringifyObjects: true }),
+      "`name` = 'Ana'"
+    );
   });
 
   it('should expand the allowed columns in the order the code lists them', () => {
@@ -849,12 +875,14 @@ describe('expand: a mark with no column to set is refused instead of expanding t
     {
       name: 'format while it stringifies objects',
       write: (mark: Expand) =>
-        format('UPDATE users SET ? WHERE id = 1', [mark], true),
+        format('UPDATE users SET ? WHERE id = 1', [mark], {
+          stringifyObjects: true,
+        }),
     },
     { name: 'escape', write: (mark: Expand) => escape(mark) },
     {
       name: 'escape told to stringify objects',
-      write: (mark: Expand) => escape(mark, true),
+      write: (mark: Expand) => escape(mark, { stringifyObjects: true }),
     },
   ];
 

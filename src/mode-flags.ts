@@ -1,5 +1,4 @@
 import type { SqlMode } from './types.js';
-import { hasOwnProperty } from './value-kinds.js';
 
 export const sqlModeFlag = {
   ansiQuotes: 1,
@@ -13,32 +12,44 @@ export const scanFlag = {
   reportAmbiguousCommentEnd: 16,
 } as const;
 
-export const sqlModeByFlags: readonly (Readonly<SqlMode> | undefined)[] = [
+/** Not SQL modes either: the options of the call. `stringifyObjectsGiven` is set when `stringifyObjects` is `true` or `false`, and `utcOffset` writes dates at the offset held in the bits from `negativeOffset` up instead of local time. */
+export const optionFlag = {
+  stringifyObjects: 32,
+  stringifyObjectsGiven: 64,
+  utcOffset: 128,
+  negativeOffset: 256,
+  forbidQualified: 1 << 23,
+} as const;
+
+const sqlModeMask = sqlModeFlag.ansiQuotes | sqlModeFlag.noBackslashEscapes;
+const offsetHoursShift = 9;
+const offsetMinutesShift = 16;
+const offsetFieldMask = 127;
+
+const sqlModeByFlags: readonly (Readonly<SqlMode> | undefined)[] = [
   undefined,
   Object.freeze({ ansiQuotes: true, noBackslashEscapes: false }),
   Object.freeze({ ansiQuotes: false, noBackslashEscapes: true }),
   Object.freeze({ ansiQuotes: true, noBackslashEscapes: true }),
 ];
 
-const readNoBackslashEscapes = (sqlMode: SqlMode): boolean => {
-  if (!hasOwnProperty.call(sqlMode, 'noBackslashEscapes')) return false;
+export const sqlModeOf = (modeFlags: number): Readonly<SqlMode> | undefined =>
+  sqlModeByFlags[modeFlags & sqlModeMask];
 
-  const noBackslashEscapes = sqlMode.noBackslashEscapes;
+/** Holds an offset of up to 99 hours and 99 minutes, as `timezoneOffsetOf` reads it back. */
+export const utcOffsetFlags = (
+  negative: boolean,
+  hours: number,
+  minutes: number
+): number =>
+  optionFlag.utcOffset |
+  (negative ? optionFlag.negativeOffset : 0) |
+  (hours << offsetHoursShift) |
+  (minutes << offsetMinutesShift);
 
-  if (noBackslashEscapes === undefined) return false;
-  if (typeof noBackslashEscapes !== 'boolean')
-    throw new TypeError(
-      `sqlMode.noBackslashEscapes must be a boolean, received ${noBackslashEscapes === null ? 'null' : typeof noBackslashEscapes}`
-    );
-
-  return noBackslashEscapes;
-};
-
-export const toModeFlags = (sqlMode: SqlMode | undefined): number => {
-  if (sqlMode === undefined || sqlMode === null) return 0;
-
-  return (
-    (sqlMode.ansiQuotes === true ? sqlModeFlag.ansiQuotes : 0) |
-    (readNoBackslashEscapes(sqlMode) ? sqlModeFlag.noBackslashEscapes : 0)
-  );
-};
+/** The offset in minutes, in the floating-point arithmetic dates have always been written with: an offset such as `+00:31` comes out a fraction off a whole minute. */
+export const timezoneOffsetOf = (modeFlags: number): number =>
+  ((modeFlags & optionFlag.negativeOffset) === 0 ? 1 : -1) *
+  (((modeFlags >>> offsetHoursShift) & offsetFieldMask) +
+    ((modeFlags >>> offsetMinutesShift) & offsetFieldMask) / 60) *
+  60;
