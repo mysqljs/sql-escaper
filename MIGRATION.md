@@ -50,28 +50,6 @@ format(
 // => "UPDATE users SET `name` = 'it''s', `seen` = '2026-01-02 03:04:05.000' WHERE id = 1"
 ```
 
-A `toSqlString` method still receives the SQL mode, and passes it on as an option:
-
-```js
-// 1.x
-const author = {
-  toSqlString: (sqlMode) =>
-    format(
-      'SELECT id FROM users WHERE name = ?',
-      ["it's"],
-      false,
-      'local',
-      sqlMode
-    ),
-};
-
-// 2.0
-const author = {
-  toSqlString: (sqlMode) =>
-    format('SELECT id FROM users WHERE name = ?', ["it's"], { sqlMode }),
-};
-```
-
 ### escape
 
 See [Objects](#objects) for `stringifyObjects`:
@@ -92,18 +70,6 @@ escape(seen, true, '+02:00', { noBackslashEscapes: true });
 escape(seen, { timezone: '+02:00', sqlMode: { noBackslashEscapes: true } });
 
 // => "'2026-01-02 05:04:05.000'"
-```
-
-### escapeId
-
-```js
-// 1.x
-escapeId('app.users', true);
-
-// 2.0
-escapeId('app.users', { forbidQualified: true });
-
-// => '`app.users`'
 ```
 
 ### toPositional
@@ -220,7 +186,7 @@ temporalToString(instant, {
 
 ### A function passed to map
 
-Passed straight to `map`, `escapeId` and `escape` receive each item's index where the options go, which throws a `TypeError` now. **1.x** read the index as a setting: `escapeId` quoted every name after the first as one identifier, and `escape` wrote every object as a string. Wrap the call instead, or pass the whole list for one comma-separated list:
+Passed straight to `map`, `escapeId` and `escape` receive each item's index where the options go, which throws a `TypeError` now. **1.x** read the index as a setting: `escapeId` quoted every name after the first as one identifier, and `escape` wrote every object as a string. Wrap the call instead, or pass the whole list for one comma-separated list, with [`qualifiedNames`](#names) to split every name:
 
 ```js
 // 1.x
@@ -229,9 +195,12 @@ Passed straight to `map`, `escapeId` and `escape` receive each item's index wher
 
 // 2.0
 ['app.users', 'app.posts'].map((name) => escapeId(name));
-// => ['`app`.`users`', '`app`.`posts`']
+// => ['`app.users`', '`app.posts`']
 
 escapeId(['app.users', 'app.posts']);
+// => '`app.users`, `app.posts`'
+
+escapeId(['app.users', 'app.posts'], { unsafe: { qualifiedNames: true } });
 // => '`app`.`users`, `app`.`posts`'
 ```
 
@@ -374,6 +343,305 @@ escape(
 
 ---
 
+## Names
+
+**2.0** quotes each name as one identifier, so a dot stays part of it: a name given to `escapeId` or bound to `??`, as `forbidQualified: true` quoted it, and each key of an object expanded into `key = value` pairs. `forbidQualified` is no longer an option, so passing it throws a `TypeError`, as any unknown option does.
+
+To keep splitting names and keys on each dot while the code moves to separate parts, pass the unsafe use [`qualifiedNames`](https://github.com/mysqljs/sql-escaper#qualifiednames). It is deprecated and goes away in a later major version.
+
+### escapeId with forbidQualified left out or falsy
+
+Quote each part on its own, or pass `unsafe: { qualifiedNames: true }`. **1.x** read any falsy value, such as `0`, as `false`:
+
+```js
+// 1.x
+escapeId('app.users');
+escapeId('app.users', 0);
+
+// 2.0
+`${escapeId('app')}.${escapeId('users')}`;
+escapeId('app.users', { unsafe: { qualifiedNames: true } });
+
+// => '`app`.`users`'
+```
+
+### escapeId with forbidQualified truthy
+
+Leave it out. **1.x** read any truthy value, such as `1`, as `true`:
+
+```js
+// 1.x
+escapeId('app.users', true);
+escapeId('app.users', 1);
+
+// 2.0
+escapeId('app.users');
+
+// => '`app.users`'
+```
+
+### ?? in format
+
+Bind each part to its own `??`, or pass `unsafe: { qualifiedNames: true }`:
+
+```js
+// 1.x
+format('SELECT * FROM ??', ['app.users']);
+
+// 2.0
+format('SELECT * FROM ??.??', ['app', 'users']);
+format('SELECT * FROM ??', ['app.users'], {
+  unsafe: { qualifiedNames: true },
+});
+
+// => 'SELECT * FROM `app`.`users`'
+```
+
+### Keys of an object marked with expand
+
+Write the qualified column in the query, or pass `unsafe: { qualifiedNames: true }`:
+
+```js
+// 1.x
+format('UPDATE users JOIN accounts ON accounts.id = users.id SET ?', [
+  expand({ 'accounts.balance': 0 }, ['accounts.balance']),
+]);
+
+// 2.0
+format('UPDATE users JOIN accounts ON accounts.id = users.id SET ??.?? = ?', [
+  'accounts',
+  'balance',
+  0,
+]);
+format(
+  'UPDATE users JOIN accounts ON accounts.id = users.id SET ?',
+  [expand({ 'accounts.balance': 0 }, { columns: ['accounts.balance'] })],
+  { unsafe: { qualifiedNames: true } }
+);
+
+// => 'UPDATE users JOIN accounts ON accounts.id = users.id SET `accounts`.`balance` = 0'
+```
+
+### Keys of an object expanded with expandObjects
+
+Pass `qualifiedNames` next to `expandObjects`:
+
+```js
+// 1.x
+format('UPDATE users JOIN accounts ON accounts.id = users.id SET ?', [
+  { 'accounts.balance': 0 },
+]);
+escape({ 'accounts.balance': 0 });
+
+// 2.0
+format(
+  'UPDATE users JOIN accounts ON accounts.id = users.id SET ?',
+  [{ 'accounts.balance': 0 }],
+  { unsafe: { expandObjects: true, qualifiedNames: true } }
+);
+escape(
+  { 'accounts.balance': 0 },
+  { unsafe: { expandObjects: true, qualifiedNames: true } }
+);
+
+// => 'UPDATE users JOIN accounts ON accounts.id = users.id SET `accounts`.`balance` = 0'
+// => '`accounts`.`balance` = 0'
+```
+
+### Keys of a Map
+
+A key of a `Map`, marked or expanded with `expandObjects`, is quoted as the key of an object is:
+
+```js
+const balances = new Map([['accounts.balance', 0]]);
+
+// 1.x
+escape(expand(balances, ['accounts.balance']));
+escape(balances);
+
+// 2.0
+escape(expand(balances, { columns: ['accounts.balance'] }), {
+  unsafe: { qualifiedNames: true },
+});
+escape(balances, { unsafe: { expandObjects: true, qualifiedNames: true } });
+
+// => '`accounts`.`balance` = 0'
+```
+
+### objectToValues with a dotted key
+
+`objectToValues` takes no unsafe use, so its keys stay whole. Write the object with `escape` and `expand` to split them:
+
+```js
+// 1.x
+objectToValues({ 'accounts.balance': 0, note: "it's" });
+
+// 2.0
+escape(
+  expand(
+    { 'accounts.balance': 0, note: "it's" },
+    { columns: ['accounts.balance', 'note'] }
+  ),
+  { unsafe: { qualifiedNames: true } }
+);
+
+// => "`accounts`.`balance` = 0, `note` = 'it\\'s'"
+```
+
+---
+
+## Raw SQL
+
+**2.0** writes as SQL, without escaping, only a value created by [`raw`](https://github.com/mysqljs/sql-escaper#raw). Any other object with a `toSqlString` method is written as any other object, so a value **1.x** wrote as SQL is now a quoted string, or in a `SET` clause the same `TypeError` as any object not marked with `expand`. With `unsafe: { expandObjects: true }` and without `toSqlString`, such an object in a `SET` clause expands into its own keys, leaving the method out, and one with no other key throws a `TypeError` for having no column to set.
+
+To keep writing the SQL of a value's `toSqlString` method, wrap it with `raw`, or pass the unsafe use [`toSqlString`](https://github.com/mysqljs/sql-escaper#tosqlstring) for the whole call. The unsafe use is deprecated and goes away in a later major version.
+
+### An object with a toSqlString method
+
+```js
+const point = { toSqlString: () => 'POINT(1, 2)' };
+
+// 1.x
+format('SELECT ?', [point]);
+
+// 2.0
+format('SELECT ?', [raw(point.toSqlString())]);
+format('SELECT ?', [point], { unsafe: { toSqlString: true } });
+
+// => 'SELECT POINT(1, 2)'
+```
+
+`expand` marks it like any other object, where **1.x** threw a `TypeError`:
+
+```js
+// 1.x
+expand({ id: 1, toSqlString: () => 'NOW()' }, ['id']); // throws TypeError
+
+// 2.0
+escape(expand({ id: 1, toSqlString: () => 'NOW()' }, { columns: ['id'] }));
+
+// => '`id` = 1'
+```
+
+A mark built by hand around such an object, in the shape `expand` returns, is a mark too. `isExpand` returns `true` for it, where **1.x** returned `false`, and `format` expands the keys of the object it wraps, even with every unsafe use, where **1.x** expanded the mark as an unmarked object and wrote the SQL of the method:
+
+```js
+const mark = {
+  [Symbol.for('sql-escaper.expand')]: true,
+  value: { id: 1, toSqlString: () => 'NOW()' },
+};
+
+// 1.x
+isExpand(mark); // false
+format('UPDATE t SET ?', [mark]); // 'UPDATE t SET `value` = NOW()'
+
+// 2.0
+isExpand(mark); // true
+format('UPDATE t SET ?', [mark], {
+  unsafe: { expandObjects: true, toSqlString: true, qualifiedNames: true },
+}); // 'UPDATE t SET `id` = 1'
+```
+
+`arrayToList` and `objectToValues` take no unsafe use, so wrap each value with `raw`:
+
+```js
+// 1.x
+objectToValues({ at: point });
+
+// 2.0
+objectToValues({ at: raw(point.toSqlString()) });
+
+// => '`at` = POINT(1, 2)'
+```
+
+### A toSqlString method that formats its own query
+
+With `unsafe: { toSqlString: true }`, the method still receives the SQL mode of the call, and passes it on as an option. It receives no other option, such as the timezone:
+
+```js
+// 1.x
+const author = {
+  toSqlString: (sqlMode) =>
+    format(
+      'SELECT id FROM users WHERE name = ?',
+      ["it's"],
+      false,
+      'local',
+      sqlMode
+    ),
+};
+
+// 2.0
+const author = {
+  toSqlString: (sqlMode) =>
+    format('SELECT id FROM users WHERE name = ?', ["it's"], { sqlMode }),
+};
+```
+
+Without the unsafe use, format the query with the SQL mode of the outer call and wrap it with `raw`:
+
+```js
+const sqlMode = { noBackslashEscapes: true };
+
+// 1.x
+format(
+  'SELECT * FROM posts WHERE author_id IN (?)',
+  [author],
+  false,
+  'local',
+  sqlMode
+);
+
+// 2.0
+format(
+  'SELECT * FROM posts WHERE author_id IN (?)',
+  [raw(format('SELECT id FROM users WHERE name = ?', ["it's"], { sqlMode }))],
+  { sqlMode }
+);
+
+// => "SELECT * FROM posts WHERE author_id IN (SELECT id FROM users WHERE name = 'it''s')"
+```
+
+### The Raw type
+
+In **TypeScript**, `Raw` describes only a value `raw` creates. Give an object of your own its own type, and wrap its SQL with `raw` to pass it as a `Raw`.
+
+---
+
+## Drivers
+
+A driver that passes the settings of its connection on every call, as **MySQL2** does, keeps the output of **1.x** with the unsafe uses. Read the options once per connection and SQL mode with [`createOptions`](https://github.com/mysqljs/sql-escaper#createoptions), in separate objects for `format`, `escape`, and `escapeId`, since `escape` expands no unmarked object, as `false` in `stringifyObjects` asked, and `escapeId` takes only `qualifiedNames`:
+
+```js
+// 1.x
+format(sql, values, stringifyObjects, timezone, sqlMode);
+escape(value, false, timezone, sqlMode);
+escapeId(name);
+
+// 2.0
+const formatOptions = createOptions({
+  timezone,
+  sqlMode,
+  unsafe: {
+    expandObjects: !stringifyObjects,
+    toSqlString: true,
+    qualifiedNames: true,
+  },
+});
+const escapeOptions = createOptions({
+  timezone,
+  sqlMode,
+  unsafe: { toSqlString: true, qualifiedNames: true },
+});
+const escapeIdOptions = createOptions({ unsafe: { qualifiedNames: true } });
+
+format(sql, values, formatOptions);
+escape(value, escapeOptions);
+escapeId(name, escapeIdOptions);
+```
+
+---
+
 ## Strict options
 
 Each option is read on every call, or once by `createOptions`, and only from the object's own properties. A value of the wrong type throws a `TypeError`, and so does an unknown name, inside `sqlMode` too. These are the strict forms of what **1.x** read leniently. The exceptions are `format` with no values or an empty array, and `toPositional` on a query without a placeholder, which only check that the options are an object, without reading them.
@@ -458,21 +726,4 @@ escape("it's", true, 'local', { noBackslashEscapes: true, charset: 'utf8mb4' });
 escape("it's", { sqlMode: { noBackslashEscapes: true } });
 
 // => "'it''s'"
-```
-
-### forbidQualified
-
-Pass `true` instead of another truthy value, such as `1`, and leave it out instead of a falsy one, such as `0`:
-
-```js
-// 1.x
-escapeId('app.users', 1);
-escapeId('app.users', 0);
-
-// 2.0
-escapeId('app.users', { forbidQualified: true });
-escapeId('app.users');
-
-// => '`app.users`'
-// => '`app`.`users`'
 ```

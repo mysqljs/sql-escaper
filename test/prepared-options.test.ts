@@ -8,8 +8,10 @@ import {
   dateToString,
   escape,
   escapeId,
+  expand,
   format,
   objectToValues,
+  raw,
   temporalToString,
   toPositional,
 } from '../src/index.ts';
@@ -30,7 +32,12 @@ type Outcome =
 const date = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
 const instant = Temporal.Instant.from('2026-01-02T03:04:05Z');
 const escapeOptions = 'timezone, sqlMode, and unsafe';
-const allOptions = 'timezone, sqlMode, unsafe, and forbidQualified';
+const escapeUses = 'expandObjects, toSqlString, and qualifiedNames';
+const sqlString = { toSqlString: () => 'NOW()' };
+const dottedMark = expand(
+  { 'app.id': 1, note: "it's" },
+  { columns: ['app.id', 'note'] }
+);
 const choices: Readonly<Record<string, readonly unknown[]>> = {
   timezone: ['local', 'Z', '-05:30'],
   sqlMode: [
@@ -40,8 +47,15 @@ const choices: Readonly<Record<string, readonly unknown[]>> = {
     { ansiQuotes: true, noBackslashEscapes: true },
     { ansiQuotes: false, noBackslashEscapes: undefined },
   ],
-  unsafe: [{}, { expandObjects: true }, { expandObjects: false }],
-  forbidQualified: [false, true],
+  unsafe: [
+    {},
+    { expandObjects: true },
+    { expandObjects: false },
+    { toSqlString: true },
+    { qualifiedNames: true },
+    { qualifiedNames: false },
+    { expandObjects: true, toSqlString: true, qualifiedNames: true },
+  ],
 };
 const combinations = Object.entries(choices).reduce<Record<string, unknown>[]>(
   (combined, [name, values]) =>
@@ -66,14 +80,30 @@ const functions: readonly {
       ],
       ['SELECT "dir\\" FROM t WHERE id = ?', [1]],
       ['SELECT 1', []],
+      ['SELECT ?, ? FROM ??', [sqlString, raw('1'), ['app.users', 'b']]],
+      ['UPDATE t SET ?', [sqlString]],
+      ['UPDATE t SET ? WHERE ?', [dottedMark, new Map([['app.id', 1]])]],
+      ['UPDATE t SET ?', [{ 'app.id': date }]],
     ],
   },
   {
     name: 'escape',
     callee: escape,
-    argumentLists: [[{ id: 1 }], ["it's\\"], [date]],
+    argumentLists: [
+      [{ id: 1 }],
+      ["it's\\"],
+      [date],
+      [sqlString],
+      [raw('1')],
+      [dottedMark],
+      [new Map([['app.id', date]])],
+    ],
   },
-  { name: 'escapeId', callee: escapeId, argumentLists: [['app.users']] },
+  {
+    name: 'escapeId',
+    callee: escapeId,
+    argumentLists: [['app.users'], [['app.users', 'b']]],
+  },
   {
     name: 'toPositional',
     callee: toPositional,
@@ -90,7 +120,7 @@ const functions: readonly {
   {
     name: 'objectToValues',
     callee: objectToValues,
-    argumentLists: [[{ at: date, note: "it's" }]],
+    argumentLists: [[{ at: date, note: "it's" }], [{ 'app.id': 1 }]],
   },
   { name: 'dateToString', callee: dateToString, argumentLists: [[date]] },
   {
@@ -138,12 +168,12 @@ describe('createOptions: the options are read once, when it is called, as strict
     {
       name: 'an unknown option',
       options: { timezon: 'Z' },
-      error: unknownOption('timezon', allOptions),
+      error: unknownOption('timezon', escapeOptions),
     },
     {
       name: 'an own __proto__ option',
       options: JSON.parse('{ "__proto__": { "timezone": "Z" } }'),
-      error: unknownOption('__proto__', allOptions),
+      error: unknownOption('__proto__', escapeOptions),
     },
     {
       name: 'a SQL mode given where the options go',
@@ -171,7 +201,7 @@ describe('createOptions: the options are read once, when it is called, as strict
     {
       name: 'an unknown name inside unsafe',
       options: { unsafe: { allColumns: true } },
-      error: unknownUnsafeUse('allColumns', 'expandObjects'),
+      error: unknownUnsafeUse('allColumns', escapeUses),
     },
     {
       name: 'a number as expandObjects',
@@ -179,9 +209,14 @@ describe('createOptions: the options are read once, when it is called, as strict
       error: notBoolean('unsafe.expandObjects', 'number'),
     },
     {
-      name: 'a string as forbidQualified',
-      options: { forbidQualified: 'yes' },
-      error: notBoolean('forbidQualified', 'string'),
+      name: 'a string as qualifiedNames',
+      options: { unsafe: { qualifiedNames: 'yes' } },
+      error: notBoolean('unsafe.qualifiedNames', 'string'),
+    },
+    {
+      name: 'null as toSqlString',
+      options: { unsafe: { toSqlString: null } },
+      error: notBoolean('unsafe.toSqlString', 'null'),
     },
     {
       name: 'a date as the timezone',
@@ -228,7 +263,7 @@ describe('createOptions: the options are read once, when it is called, as strict
     const name = escapeId('app.users', prepared);
 
     assert.strictEqual(text, "'it\\'s'");
-    assert.strictEqual(name, '`app`.`users`');
+    assert.strictEqual(name, '`app.users`');
   });
 
   it('should read a setting that is not enumerable and ignore an inherited one', () => {
@@ -242,6 +277,51 @@ describe('createOptions: the options are read once, when it is called, as strict
 
     assert.strictEqual(text, "'it''s'");
     assert.strictEqual(written, "'2026-01-02 03:04:05.000'");
+  });
+
+  it('should never run a getter set on Object.prototype.unsafe, nor turn on an unsafe use it returns', () => {
+    let reads = 0;
+    const writtenWithInheritedUnsafe = (): string[] => {
+      // biome-ignore lint/nursery/noExtendNative: testing what a getter set on Object.prototype changes, removed right after the calls
+      Object.defineProperty(Object.prototype, 'unsafe', {
+        get: () => {
+          reads++;
+
+          return {
+            expandObjects: true,
+            toSqlString: true,
+            qualifiedNames: true,
+          };
+        },
+        configurable: true,
+      });
+
+      try {
+        const prepared = createOptions();
+
+        return [
+          escape({ id: 1 }, prepared),
+          escape(sqlString, prepared),
+          escapeId('app.users', prepared),
+          format(
+            'SELECT ?? FROM t WHERE a = ?',
+            ['app.users', sqlString],
+            prepared
+          ),
+        ];
+      } finally {
+        Reflect.deleteProperty(Object.prototype, 'unsafe');
+      }
+    };
+    const written = writtenWithInheritedUnsafe();
+
+    assert.strictEqual(reads, 0);
+    assert.deepStrictEqual(written, [
+      "'[object Object]'",
+      "'[object Object]'",
+      '`app.users`',
+      "SELECT `app.users` FROM t WHERE a = '[object Object]'",
+    ]);
   });
 
   it('should hold the value it accepted from a getter that changes on each read', () => {
@@ -265,7 +345,7 @@ describe('createOptions: a function throws for an option it does not take, as fo
   it('should reject each option the function does not take', () => {
     assert.throws(
       callWith(escapeId, 'app.users', createOptions({ timezone: 'Z' })),
-      unknownOption('timezone', 'forbidQualified')
+      unknownOption('timezone', 'unsafe')
     );
     assert.throws(
       callWith(
@@ -285,36 +365,64 @@ describe('createOptions: a function throws for an option it does not take, as fo
       unknownOption('unsafe', 'timezone and sqlMode')
     );
     assert.throws(
-      callWith(escape, date, createOptions({ forbidQualified: true })),
-      unknownOption('forbidQualified', escapeOptions)
+      callWith(
+        escapeId,
+        'app.users',
+        createOptions({ unsafe: { toSqlString: false } })
+      ),
+      unknownUnsafeUse('toSqlString', 'qualifiedNames')
     );
   });
 
   it('should name the first option it does not take, in the order they were given', () => {
     const prepared = callWith(createOptions, {
-      timezone: 'Z',
       unsafe: {},
-      forbidQualified: true,
+      sqlMode: {},
+      timezone: 'Z',
     })();
 
     assert.throws(
-      callWith(arrayToList, [date], prepared),
-      unknownOption('unsafe', 'timezone and sqlMode')
+      callWith(escapeId, 'app.users', prepared),
+      unknownOption('sqlMode', 'unsafe')
     );
   });
 
-  it('should prepare forbidQualified apart from the options of the other functions', () => {
-    const settings = { timezone: 'Z', forbidQualified: true };
-    // @ts-expect-error: testing forbidQualified prepared with the options of escape
-    const prepared = createOptions(settings);
+  it('should take qualifiedNames prepared alone in escapeId, format, and escape, and reject a timezone beside it in escapeId', () => {
+    const forNames = createOptions({ unsafe: { qualifiedNames: true } });
+    const forQueries = createOptions({
+      timezone: 'Z',
+      unsafe: { qualifiedNames: true },
+    });
+    const name = escapeId('app.users', forNames);
+    const bound = format('SELECT ?? FROM t', ['app.users'], forNames);
+    const boundWithTimezone = format(
+      'SELECT ?? FROM t WHERE at = ?',
+      ['app.users', date],
+      forQueries
+    );
+    const key = escape(
+      expand({ 'app.id': 1 }, { columns: ['app.id'] }),
+      forNames
+    );
+    const keyWithTimezone = escape(
+      expand({ 'app.at': date }, { columns: ['app.at'] }),
+      forQueries
+    );
 
-    assert.throws(
-      callWith(escape, date, prepared),
-      unknownOption('forbidQualified', escapeOptions)
+    assert.strictEqual(name, '`app`.`users`');
+    assert.strictEqual(bound, 'SELECT `app`.`users` FROM t');
+    assert.strictEqual(
+      boundWithTimezone,
+      "SELECT `app`.`users` FROM t WHERE at = '2026-01-02 03:04:05.000'"
+    );
+    assert.strictEqual(key, '`app`.`id` = 1');
+    assert.strictEqual(
+      keyWithTimezone,
+      "`app`.`at` = '2026-01-02 03:04:05.000'"
     );
     assert.throws(
-      callWith(escapeId, 'app.users', prepared),
-      unknownOption('timezone', 'forbidQualified')
+      callWith(escapeId, 'app.users', forQueries),
+      unknownOption('timezone', 'unsafe')
     );
   });
 });
@@ -352,7 +460,7 @@ describe('createOptions: later changes to the object passed in change nothing', 
   it('should keep the settings when a getter of the object passed in would return something else', () => {
     let noBackslashEscapes = false;
     let timezone = 'Z';
-    let forbidQualified = false;
+    let qualifiedNames = true;
     const prepared = createOptions({
       get sqlMode() {
         return {
@@ -366,14 +474,14 @@ describe('createOptions: later changes to the object passed in change nothing', 
       },
     });
     const preparedForNames = createOptions({
-      get forbidQualified() {
-        return forbidQualified;
+      get unsafe() {
+        return { qualifiedNames };
       },
     });
 
     noBackslashEscapes = true;
     timezone = '+02:00';
-    forbidQualified = true;
+    qualifiedNames = false;
 
     const text = escape("it's", prepared);
     const textFromItsSettings = escape("it's", { ...prepared });

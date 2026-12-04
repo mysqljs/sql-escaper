@@ -36,7 +36,8 @@ export const toIdentifier = (value: unknown): string => {
   return String(value);
 };
 
-const quoteIdentifier = (value: SqlValue, forbidQualified: boolean): string => {
+/** Quotes a name, or each name of a list, as one identifier, or as one identifier per part between dots with `unsafe.qualifiedNames`. */
+export const quoteIdentifier = (value: SqlValue, modeFlags: number): string => {
   if (Array.isArray(value)) {
     const length = value.length;
     let sql = '';
@@ -44,7 +45,7 @@ const quoteIdentifier = (value: SqlValue, forbidQualified: boolean): string => {
     for (let index = 0; index < length; index++) {
       if (index > 0) sql += ', ';
 
-      sql += quoteIdentifier(value[index], forbidQualified);
+      sql += quoteIdentifier(value[index], modeFlags);
     }
 
     return sql;
@@ -57,7 +58,7 @@ const quoteIdentifier = (value: SqlValue, forbidQualified: boolean): string => {
       : identifier.replace(regex.backtick, '``');
 
   if (
-    forbidQualified ||
+    (modeFlags & optionFlag.qualifiedNames) === 0 ||
     quoted.indexOf('.') === -1 ||
     quoted.indexOf('->') !== -1
   )
@@ -66,14 +67,6 @@ const quoteIdentifier = (value: SqlValue, forbidQualified: boolean): string => {
   return `\`${quoted.replace(regex.dot, '`.`')}\``;
 };
 
-/** Quotes a database, table, or column name, or a list of them, with each dot splitting the name into qualified parts unless `forbidQualified` is set. */
-export const escapeId = (
-  value: SqlValue,
-  options?: EscapeIdOptions
-): string => {
-  if (options === undefined) return quoteIdentifier(value, false);
-
-  const flags = readOptions(options, escapeIdOptions);
-
-  return quoteIdentifier(value, (flags & optionFlag.forbidQualified) !== 0);
-};
+/** Quotes a database, table, or column name, or a list of them, keeping each dot inside the name it belongs to. */
+export const escapeId = (value: SqlValue, options?: EscapeIdOptions): string =>
+  quoteIdentifier(value, readOptions(options, escapeIdOptions));

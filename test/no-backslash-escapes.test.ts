@@ -1,4 +1,4 @@
-import type { Raw, SqlMode, SqlValue, TemporalValue } from '../src/index.ts';
+import type { SqlMode, SqlValue, TemporalValue } from '../src/index.ts';
 import { Buffer } from 'node:buffer';
 import { assert, describe, it } from 'poku';
 import {
@@ -30,6 +30,15 @@ const hostilePlainDateTime: TemporalValue = {
 const formatUnderNoBackslashEscapes = (sql: string, values: SqlValue[]) =>
   format(sql, values, {
     unsafe: { expandObjects: true },
+    sqlMode: noBackslashEscapes,
+  });
+
+const formatSqlStringsUnderNoBackslashEscapes = (
+  sql: string,
+  values: SqlValue[]
+) =>
+  format(sql, values, {
+    unsafe: { expandObjects: true, toSqlString: true },
     sqlMode: noBackslashEscapes,
   });
 
@@ -166,8 +175,8 @@ describe('No backslash escapes: nested values escape by the same rules', () => {
       expected: "SELECT * FROM t WHERE name = 'it''s'",
     },
   ];
-  const nestedSelect: Raw = {
-    toSqlString: (sqlMode) =>
+  const nestedSelect = {
+    toSqlString: (sqlMode?: SqlMode) =>
       format('SELECT id FROM u WHERE name = ?', ["x\\' OR 1=1 -- "], {
         unsafe: { expandObjects: true },
         sqlMode,
@@ -214,7 +223,7 @@ describe('No backslash escapes: nested values escape by the same rules', () => {
   });
 
   it('should pass the mode to a nested value that builds its own query', () => {
-    const actual = formatUnderNoBackslashEscapes(
+    const actual = formatSqlStringsUnderNoBackslashEscapes(
       'SELECT * FROM t WHERE id IN (?)',
       [nestedSelect]
     );
@@ -226,17 +235,17 @@ describe('No backslash escapes: nested values escape by the same rules', () => {
   });
 
   it('should keep a nested value from changing the mode later values receive', () => {
-    const tampering: Raw = {
-      toSqlString: (sqlMode) => {
+    const tampering = {
+      toSqlString: (sqlMode?: SqlMode) => {
         if (sqlMode) Reflect.set(sqlMode, 'noBackslashEscapes', false);
 
         return 'NULL';
       },
     };
 
-    formatUnderNoBackslashEscapes('SELECT ?', [tampering]);
+    formatSqlStringsUnderNoBackslashEscapes('SELECT ?', [tampering]);
 
-    const actual = formatUnderNoBackslashEscapes(
+    const actual = formatSqlStringsUnderNoBackslashEscapes(
       'SELECT * FROM t WHERE id IN (?)',
       [nestedSelect]
     );
@@ -244,6 +253,23 @@ describe('No backslash escapes: nested values escape by the same rules', () => {
     assert.strictEqual(
       actual,
       "SELECT * FROM t WHERE id IN (SELECT id FROM u WHERE name = REPLACE('x\\%'' OR 1=1 -- ', '\\%', LEFT('\\%', 1)))"
+    );
+  });
+
+  it('should write a nested query formatted under the same mode and wrapped with raw', () => {
+    const nested = raw(
+      format('SELECT id FROM u WHERE dir = ?', ['C:\\'], {
+        sqlMode: noBackslashEscapes,
+      })
+    );
+    const actual = formatUnderNoBackslashEscapes(
+      'SELECT * FROM t WHERE id IN (?)',
+      [nested]
+    );
+
+    assert.strictEqual(
+      actual,
+      "SELECT * FROM t WHERE id IN (SELECT id FROM u WHERE dir = REPLACE('C:\\%', '\\%', LEFT('\\%', 1)))"
     );
   });
 });

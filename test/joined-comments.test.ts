@@ -11,6 +11,7 @@ describe('Joined comments: a value that forms /* or -- with the characters aroun
     values: SqlValue[];
     objectsAsText?: boolean;
     sqlMode?: SqlMode;
+    toSqlString?: true;
     position: number;
   }[] = [
     {
@@ -35,6 +36,7 @@ describe('Joined comments: a value that forms /* or -- with the characters aroun
       name: 'an empty toSqlString text between / and *',
       sql: 'SELECT a/?*2 FROM t',
       values: [{ toSqlString: () => '' }],
+      toSqlString: true,
       position: 9,
     },
     {
@@ -113,6 +115,7 @@ describe('Joined comments: a value that forms /* or -- with the characters aroun
       name: 'toSqlString text that starts with * after a slash',
       sql: 'SELECT a/?',
       values: [{ toSqlString: () => '*x' }],
+      toSqlString: true,
       position: 9,
     },
     {
@@ -199,12 +202,20 @@ describe('Joined comments: a value that forms /* or -- with the characters aroun
     },
   ];
 
-  for (const { name, sql, values, objectsAsText, sqlMode, position } of cases)
+  for (const {
+    name,
+    sql,
+    values,
+    objectsAsText,
+    sqlMode,
+    toSqlString,
+    position,
+  } of cases)
     it(`should reject ${name}`, () => {
       assert.throws(
         () =>
           format(sql, values, {
-            unsafe: { expandObjects: objectsAsText !== true },
+            unsafe: { expandObjects: objectsAsText !== true, toSqlString },
             sqlMode,
           }),
         joinedCommentAt(position)

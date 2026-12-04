@@ -15,9 +15,10 @@ export const scanFlag = {
 /** Not SQL modes either: the options of the call. `utcOffset` writes dates at the offset held in the bits from `negativeOffset` up instead of local time. */
 export const optionFlag = {
   expandObjects: 32,
+  toSqlString: 64,
   utcOffset: 128,
   negativeOffset: 256,
-  forbidQualified: 1 << 23,
+  qualifiedNames: 1 << 23,
 } as const;
 
 const sqlModeMask = sqlModeFlag.ansiQuotes | sqlModeFlag.noBackslashEscapes;

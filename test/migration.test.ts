@@ -1,23 +1,36 @@
+import type { Raw } from '../src/index.ts';
 import { Temporal } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
 import {
   arrayToList,
+  createOptions,
   dateToString,
   escape,
   escapeId,
   expand,
   format,
+  isExpand,
   objectToValues,
+  raw,
   temporalToString,
   toPositional,
 } from '../src/index.ts';
 import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
 import { stringifyObjectsRemoved } from './__utils__/stringifyObjectsRemoved.ts';
+import { unknownOption } from './__utils__/unknownOption.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
 
 const seen = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
 const noBackslashEscapes = { noBackslashEscapes: true };
 const typeError = { name: 'TypeError' };
+const qualifiedNames = { unsafe: { qualifiedNames: true } };
+const expandObjectsAndQualifiedNames = {
+  unsafe: { expandObjects: true, qualifiedNames: true },
+};
+const joinedUpdate =
+  'UPDATE users JOIN accounts ON accounts.id = users.id SET ?';
+const splitKey =
+  'UPDATE users JOIN accounts ON accounts.id = users.id SET `accounts`.`balance` = 0';
 
 describe('Migrating from 1.x: the settings of each call move into one options object, writing the same SQL', () => {
   it('should write with format what format(sql, values, stringifyObjects, timezone, sqlMode) wrote', () => {
@@ -33,23 +46,6 @@ describe('Migrating from 1.x: the settings of each call move into one options ob
     );
   });
 
-  it('should write a value whose toSqlString passes its SQL mode on to format as before', () => {
-    const author = {
-      toSqlString: (sqlMode?: { noBackslashEscapes?: boolean }) =>
-        format('SELECT id FROM users WHERE name = ?', ["it's"], { sqlMode }),
-    };
-    const actual = format(
-      'SELECT * FROM posts WHERE author_id IN (?)',
-      [author],
-      { sqlMode: noBackslashEscapes }
-    );
-
-    assert.strictEqual(
-      actual,
-      "SELECT * FROM posts WHERE author_id IN (SELECT id FROM users WHERE name = 'it''s')"
-    );
-  });
-
   it('should write with escape what escape(value, stringifyObjects, timezone, sqlMode) wrote', () => {
     const actual = escape(seen, {
       timezone: '+02:00',
@@ -57,12 +53,6 @@ describe('Migrating from 1.x: the settings of each call move into one options ob
     });
 
     assert.strictEqual(actual, "'2026-01-02 05:04:05.000'");
-  });
-
-  it('should write with escapeId what escapeId(value, forbidQualified) wrote', () => {
-    const actual = escapeId('app.users', { forbidQualified: true });
-
-    assert.strictEqual(actual, '`app.users`');
   });
 
   it('should convert with toPositional what toPositional(sql, values, sqlMode) converted', () => {
@@ -111,8 +101,8 @@ describe('Migrating from 1.x: a function passed straight to map receives the ind
   });
 
   it('should quote and escape each item with the call wrapped, or the whole list at once', () => {
-    const quoted = names.map((name) => escapeId(name));
-    const quotedList = escapeId(names);
+    const quoted = names.map((name) => escapeId(name, qualifiedNames));
+    const quotedList = escapeId(names, qualifiedNames);
     const escaped = values.map((value) => escape(value));
     const escapedList = escape(values);
 
@@ -120,6 +110,14 @@ describe('Migrating from 1.x: a function passed straight to map receives the ind
     assert.strictEqual(quotedList, '`app`.`users`, `app`.`posts`');
     assert.deepStrictEqual(escaped, ["'it\\'s'", "'[object Object]'"]);
     assert.strictEqual(escapedList, "'it\\'s', '[object Object]'");
+  });
+
+  it('should quote each name whole with the call wrapped, or the whole list at once', () => {
+    const quoted = names.map((name) => escapeId(name));
+    const quotedList = escapeId(names);
+
+    assert.deepStrictEqual(quoted, ['`app.users`', '`app.posts`']);
+    assert.strictEqual(quotedList, '`app.users`, `app.posts`');
   });
 });
 
@@ -279,12 +277,258 @@ describe('Migrating from 1.x: a setting 1.x read leniently has a strict form tha
 
     assert.strictEqual(actual, "'it''s'");
   });
+});
 
-  it('should quote with a boolean forbidQualified what a truthy or falsy value quoted', () => {
-    const whole = escapeId('app.users', { forbidQualified: true });
-    const qualified = escapeId('app.users');
+describe('Migrating from 1.x: a name stays whole, and the unsafe use qualifiedNames keeps splitting it on dots', () => {
+  it('should quote each part with escapeId, or split with qualifiedNames, what escapeId split', () => {
+    const parts = `${escapeId('app')}.${escapeId('users')}`;
+    const qualified = escapeId('app.users', qualifiedNames);
 
-    assert.strictEqual(whole, '`app.users`');
+    assert.strictEqual(parts, '`app`.`users`');
     assert.strictEqual(qualified, '`app`.`users`');
+  });
+
+  it('should quote with the options left out what escapeId quoted with a truthy forbidQualified', () => {
+    const actual = escapeId('app.users');
+
+    assert.strictEqual(actual, '`app.users`');
+  });
+
+  it('should write with ??.?? or qualifiedNames what ?? wrote for a dotted name', () => {
+    const parts = format('SELECT * FROM ??.??', ['app', 'users']);
+    const qualified = format('SELECT * FROM ??', ['app.users'], qualifiedNames);
+    const whole = format('SELECT * FROM ??', ['app.users']);
+
+    assert.strictEqual(parts, 'SELECT * FROM `app`.`users`');
+    assert.strictEqual(qualified, 'SELECT * FROM `app`.`users`');
+    assert.strictEqual(whole, 'SELECT * FROM `app.users`');
+  });
+
+  it('should write with ??.?? or qualifiedNames what a marked object wrote for a dotted key', () => {
+    const marked = expand(
+      { 'accounts.balance': 0 },
+      { columns: ['accounts.balance'] }
+    );
+    const parts = format(
+      'UPDATE users JOIN accounts ON accounts.id = users.id SET ??.?? = ?',
+      ['accounts', 'balance', 0]
+    );
+    const qualified = format(joinedUpdate, [marked], qualifiedNames);
+    const whole = format(joinedUpdate, [marked]);
+
+    assert.strictEqual(parts, splitKey);
+    assert.strictEqual(qualified, splitKey);
+    assert.strictEqual(
+      whole,
+      'UPDATE users JOIN accounts ON accounts.id = users.id SET `accounts.balance` = 0'
+    );
+  });
+
+  it('should write with expandObjects and qualifiedNames what an unmarked object wrote for a dotted key', () => {
+    const formatted = format(
+      joinedUpdate,
+      [{ 'accounts.balance': 0 }],
+      expandObjectsAndQualifiedNames
+    );
+    const escaped = escape(
+      { 'accounts.balance': 0 },
+      expandObjectsAndQualifiedNames
+    );
+
+    assert.strictEqual(formatted, splitKey);
+    assert.strictEqual(escaped, '`accounts`.`balance` = 0');
+  });
+
+  it('should write with qualifiedNames what a marked or unmarked Map wrote for a dotted key', () => {
+    const balances = new Map([['accounts.balance', 0]]);
+    const marked = escape(
+      expand(balances, { columns: ['accounts.balance'] }),
+      qualifiedNames
+    );
+    const bridged = escape(balances, expandObjectsAndQualifiedNames);
+
+    assert.strictEqual(marked, '`accounts`.`balance` = 0');
+    assert.strictEqual(bridged, '`accounts`.`balance` = 0');
+  });
+
+  it('should write with escape, expand, and qualifiedNames what objectToValues wrote for a dotted key', () => {
+    const value = { 'accounts.balance': 0, note: "it's" };
+    const escaped = escape(
+      expand(value, { columns: ['accounts.balance', 'note'] }),
+      qualifiedNames
+    );
+    const assigned = objectToValues(value);
+
+    assert.strictEqual(escaped, "`accounts`.`balance` = 0, `note` = 'it\\'s'");
+    assert.strictEqual(assigned, "`accounts.balance` = 0, `note` = 'it\\'s'");
+  });
+
+  it('should throw for forbidQualified as for any unknown option', () => {
+    assert.throws(
+      // @ts-expect-error: testing the option 2.0 removed
+      () => escapeId('app.users', { forbidQualified: true }),
+      unknownOption('forbidQualified', 'unsafe')
+    );
+  });
+});
+
+describe('Migrating from 1.x: only a value raw() created is written as SQL, and the unsafe use toSqlString keeps the method', () => {
+  const point = { toSqlString: () => 'POINT(1, 2)' };
+
+  it('should write with raw or toSqlString what an object with a toSqlString method wrote', () => {
+    const wrapped = format('SELECT ?', [raw(point.toSqlString())]);
+    const bridged = format('SELECT ?', [point], {
+      unsafe: { toSqlString: true },
+    });
+    const escaped = escape(point, { unsafe: { toSqlString: true } });
+    const left = format('SELECT ?', [point]);
+
+    assert.strictEqual(wrapped, 'SELECT POINT(1, 2)');
+    assert.strictEqual(bridged, 'SELECT POINT(1, 2)');
+    assert.strictEqual(escaped, 'POINT(1, 2)');
+    assert.strictEqual(left, "SELECT '[object Object]'");
+  });
+
+  it('should mark with expand an object with a toSqlString method, where 1.x threw', () => {
+    const actual = escape(
+      expand({ id: 1, toSqlString: () => 'NOW()' }, { columns: ['id'] })
+    );
+
+    assert.strictEqual(actual, '`id` = 1');
+  });
+
+  it('should take a mark built by hand around an object with a toSqlString method as a mark, expanding its keys even with every unsafe use', () => {
+    const mark = {
+      [Symbol.for('sql-escaper.expand')]: true,
+      value: { id: 1, toSqlString: () => 'NOW()' },
+    };
+    const counted = isExpand(mark);
+    const formatted = format('UPDATE t SET ?', [mark], {
+      unsafe: { expandObjects: true, toSqlString: true, qualifiedNames: true },
+    });
+
+    assert.strictEqual(counted, true);
+    assert.strictEqual(formatted, 'UPDATE t SET `id` = 1');
+  });
+
+  it('should write with raw in arrayToList and objectToValues what an object with a toSqlString method wrote', () => {
+    const listed = arrayToList([raw(point.toSqlString())]);
+    const assigned = objectToValues({ at: raw(point.toSqlString()) });
+
+    assert.strictEqual(listed, 'POINT(1, 2)');
+    assert.strictEqual(assigned, '`at` = POINT(1, 2)');
+  });
+
+  it('should type as Raw only a value raw() creates', () => {
+    const created: Raw = raw(point.toSqlString());
+    // @ts-expect-error: testing an object of the caller's own typed as Raw
+    const own: Raw = point;
+    const writtenCreated = escape(created);
+    const writtenOwn = escape(own);
+
+    assert.strictEqual(writtenCreated, 'POINT(1, 2)');
+    assert.strictEqual(writtenOwn, "'[object Object]'");
+  });
+
+  it('should write with the unsafe use toSqlString a method that passes its SQL mode on to format, as 1.x did', () => {
+    const author = {
+      toSqlString: (sqlMode?: { noBackslashEscapes?: boolean }) =>
+        format('SELECT id FROM users WHERE name = ?', ["it's"], { sqlMode }),
+    };
+    const actual = format(
+      'SELECT * FROM posts WHERE author_id IN (?)',
+      [author],
+      { sqlMode: noBackslashEscapes, unsafe: { toSqlString: true } }
+    );
+
+    assert.strictEqual(
+      actual,
+      "SELECT * FROM posts WHERE author_id IN (SELECT id FROM users WHERE name = 'it''s')"
+    );
+  });
+
+  it('should write a query built for the SQL mode of the outer call and wrapped with raw, as toSqlString built it', () => {
+    const sqlMode = noBackslashEscapes;
+    const author = raw(
+      format('SELECT id FROM users WHERE name = ?', ["it's"], { sqlMode })
+    );
+    const actual = format(
+      'SELECT * FROM posts WHERE author_id IN (?)',
+      [author],
+      { sqlMode }
+    );
+
+    assert.strictEqual(
+      actual,
+      "SELECT * FROM posts WHERE author_id IN (SELECT id FROM users WHERE name = 'it''s')"
+    );
+  });
+});
+
+describe('Migrating from 1.x: a driver that passes its settings on every call keeps the output of 1.x with the unsafe uses', () => {
+  const sqlMode = noBackslashEscapes;
+  const point = { toSqlString: () => 'POINT(1, 2)' };
+
+  it('should write with format what format(sql, values, false, timezone, sqlMode) wrote', () => {
+    const options = createOptions({
+      timezone: 'Z',
+      sqlMode,
+      unsafe: { expandObjects: true, toSqlString: true, qualifiedNames: true },
+    });
+    const actual = format(
+      'UPDATE ?? SET ? WHERE at = ? AND place = ?',
+      ['app.users', { name: "it's" }, seen, point],
+      options
+    );
+
+    assert.strictEqual(
+      actual,
+      "UPDATE `app`.`users` SET `name` = 'it''s' WHERE at = '2026-01-02 03:04:05.000' AND place = POINT(1, 2)"
+    );
+  });
+
+  it('should write with format what format(sql, values, true, timezone, sqlMode) wrote', () => {
+    const options = createOptions({
+      timezone: 'Z',
+      sqlMode,
+      unsafe: { toSqlString: true, qualifiedNames: true },
+    });
+    const actual = format(
+      'SELECT * FROM ?? WHERE a = ? AND place = ?',
+      ['app.users', { id: 1 }, point],
+      options
+    );
+
+    assert.strictEqual(
+      actual,
+      "SELECT * FROM `app`.`users` WHERE a = '[object Object]' AND place = POINT(1, 2)"
+    );
+  });
+
+  it('should write with escape what escape(value, false, timezone, sqlMode) wrote', () => {
+    const options = createOptions({
+      timezone: 'Z',
+      sqlMode,
+      unsafe: { toSqlString: true, qualifiedNames: true },
+    });
+    const text = escape("it's", options);
+    const object = escape({ id: 1 }, options);
+    const sqlString = escape(point, options);
+    const marked = escape(
+      expand({ 'app.name': "it's" }, { columns: ['app.name'] }),
+      options
+    );
+
+    assert.strictEqual(text, "'it''s'");
+    assert.strictEqual(object, "'[object Object]'");
+    assert.strictEqual(sqlString, 'POINT(1, 2)');
+    assert.strictEqual(marked, "`app`.`name` = 'it''s'");
+  });
+
+  it('should write with escapeId what escapeId(value) wrote', () => {
+    const options = createOptions({ unsafe: { qualifiedNames: true } });
+    const actual = escapeId('app.users', options);
+
+    assert.strictEqual(actual, '`app`.`users`');
   });
 });

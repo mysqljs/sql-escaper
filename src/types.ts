@@ -1,8 +1,16 @@
 import type { EXPAND_SYMBOL } from './expand-symbol.js';
+import type { RAW_SYMBOL } from './raw-symbol.js';
 
+/** SQL written as it is, created by `raw`. */
 export type Raw = {
-  /** Receives the SQL mode of the call writing this value, for any escaping nested inside it. */
-  toSqlString(sqlMode?: Readonly<SqlMode>): string;
+  readonly [RAW_SYMBOL]: string;
+  /** Returns the SQL, for code that reads it outside this package. */
+  toSqlString(): string;
+};
+
+/** Any object with a `toSqlString` method, which `format` and `escape` call only with the unsafe use `toSqlString`. */
+export type SqlStringObject = {
+  toSqlString(sqlMode?: Readonly<SqlMode>): unknown;
 };
 
 export type Expand = {
@@ -61,6 +69,24 @@ export type UnsafeUses = {
    * @see https://github.com/mysqljs/sql-escaper#expandobjects
    */
   expandObjects?: boolean;
+  /**
+   * Writes any object that has a `toSqlString` method as the SQL the method returns, without escaping, as a value created by `raw` is written. The method receives the SQL mode of the call, or `undefined` when no mode is on.
+   *
+   * **Unsafe:** the method is looked up through the object's prototype chain, so code that sets a function on `Object.prototype.toSqlString` makes every plain object, such as a request body parsed from JSON, write the SQL that function returns. Wrap the SQL with `raw(value.toSqlString())` instead, which writes only that value as SQL.
+   *
+   * @deprecated A bridge for code written for 1.x, removed in a later major version: wrap the SQL with `raw(value.toSqlString())`.
+   * @see https://github.com/mysqljs/sql-escaper#tosqlstring
+   */
+  toSqlString?: boolean;
+  /**
+   * Splits a name bound to `??`, given to `escapeId`, or written as a key of an expanded object, on each dot into qualified parts: `'app.users'` becomes `` `app`.`users` `` instead of `` `app.users` ``.
+   *
+   * **Unsafe:** a name or a key taken from a request can hold a dot and name a column of another table, or a table of another database. Write the qualified name in the query as `??.??`, or quote each part with `escapeId`, instead.
+   *
+   * @deprecated A bridge for code written for 1.x, removed in a later major version: write a qualified name as `??.??`, or quote each part with `escapeId`.
+   * @see https://github.com/mysqljs/sql-escaper#qualifiednames
+   */
+  qualifiedNames?: boolean;
 };
 
 /**
@@ -79,10 +105,10 @@ export type EscapeOptions = {
   unsafe?: UnsafeUses;
 };
 
-/** How `escapeId` quotes a name. Each call reads only the object's own properties, and a value that is not a boolean or an unknown name throws a `TypeError`. */
+/** How `escapeId` quotes a name. Each call reads only the object's own properties, and a value of the wrong type or an unknown name throws a `TypeError`. */
 export type EscapeIdOptions = {
-  /** Quotes a name that holds a dot as one identifier instead of one identifier per part. */
-  forbidQualified?: boolean;
+  /** Every use the package does not recommend is asked for here, by name. */
+  unsafe?: Pick<UnsafeUses, 'qualifiedNames'>;
 };
 
 /** The unsafe use `expand` takes, asked for by name. An unknown name throws a `TypeError`. */
@@ -123,14 +149,15 @@ export type ValueOptions = Pick<EscapeOptions, 'timezone' | 'sqlMode'>;
 /** Any object received as options, before its settings are read. */
 export type OptionsObject = Readonly<Record<PropertyKey, unknown>>;
 
-/** Which options a function takes and which removed ones it rejects by name, how its errors list the options, and an example of its options object. */
+/** Which options and unsafe uses a function takes and which removed options it rejects by name, how its errors list the options and the unsafe uses, and the example of its options object that its errors give, if any. */
 export type AcceptedOptions = {
   readonly names: number;
   readonly list: string;
+  readonly uses: string;
   readonly example: string;
 };
 
-/** What `createOptions` read from the options once: the flags of the calls that take them, and which options were given. */
+/** What `createOptions` read from the options once: the flags of the calls that take them, and which options and unsafe uses were given. */
 export type ResolvedOptions = {
   readonly flags: number;
   readonly names: number;
@@ -152,7 +179,7 @@ type OnlyOptionsOf<Options, Accepted> = Options & {
   readonly [Name in Exclude<keyof Options, keyof Accepted>]: never;
 };
 
-/** Takes either the options of `escapeId` or those of the other functions, since none takes both. */
+/** Takes either the options of `escapeId` or those of the other functions, which share only the unsafe use `qualifiedNames` with it. */
 export type CreateOptions = {
   <Options extends EscapeIdOptions>(
     options: OnlyOptionsOf<Options, EscapeIdOptions>

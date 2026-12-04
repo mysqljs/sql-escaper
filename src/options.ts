@@ -14,10 +14,18 @@ const optionName = {
   timezone: 2,
   sqlMode: 4,
   unsafe: 8,
-  forbidQualified: 16,
+} as const;
+
+// Bits apart from those of optionName: one number holds every option and unsafe use given to createOptions
+const unsafeUseName = {
+  expandObjects: 16,
+  toSqlString: 32,
+  qualifiedNames: 64,
 } as const;
 
 const optionNameOf: Readonly<Record<string, number>> = optionName;
+
+const unsafeUseNameOf: Readonly<Record<string, number>> = unsafeUseName;
 
 // Any code can read this mark off a prepared object and copy it: only resolvedOptions confirms one
 const preparedMark: unique symbol = Symbol('sql-escaper.prepared-options');
@@ -37,38 +45,40 @@ export const escapeOptions: AcceptedOptions = {
     optionName.stringifyObjects |
     optionName.timezone |
     optionName.sqlMode |
-    optionName.unsafe,
+    optionName.unsafe |
+    unsafeUseName.expandObjects |
+    unsafeUseName.toSqlString |
+    unsafeUseName.qualifiedNames,
   list: 'timezone, sqlMode, and unsafe',
+  uses: 'expandObjects, toSqlString, and qualifiedNames',
   example: "{ timezone: 'Z' }",
 };
 
 export const valueOptions: AcceptedOptions = {
   names: optionName.timezone | optionName.sqlMode,
   list: 'timezone and sqlMode',
+  uses: '',
   example: "{ timezone: 'Z' }",
 };
 
 export const sqlModeOptions: AcceptedOptions = {
   names: optionName.sqlMode,
   list: 'sqlMode',
+  uses: '',
   example: '{ sqlMode: { noBackslashEscapes: true } }',
 };
 
 export const escapeIdOptions: AcceptedOptions = {
-  names: optionName.forbidQualified,
-  list: 'forbidQualified',
-  example: '{ forbidQualified: true }',
-};
-
-const preparableOptions: AcceptedOptions = {
-  names: escapeOptions.names | escapeIdOptions.names,
-  list: 'timezone, sqlMode, unsafe, and forbidQualified',
-  example: "{ timezone: 'Z' }",
+  names: optionName.unsafe | unsafeUseName.qualifiedNames,
+  list: 'unsafe',
+  uses: 'qualifiedNames',
+  example: '',
 };
 
 const expandOptions: AcceptedOptions = {
   names: 0,
   list: 'columns and unsafe',
+  uses: 'allColumns',
   example: "{ columns: ['name', 'email'] }",
 };
 
@@ -85,9 +95,14 @@ const typeOf = (value: unknown): string => {
 const isOptionsObject = (value: unknown): value is OptionsObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const settingsInOneObject = (accepted: AcceptedOptions): string =>
+  accepted.example === ''
+    ? 'pass the settings in one object'
+    : `pass the settings in one object, such as ${accepted.example},`;
+
 const rejectNotOptions = (value: unknown, accepted: AcceptedOptions): never => {
   throw new TypeError(
-    `argument options must be an object, received ${typeOf(value)}: pass the settings in one object, such as ${accepted.example}, instead of positional arguments, as the migration guide shows: ${migrationGuide}`
+    `argument options must be an object, received ${typeOf(value)}: ${settingsInOneObject(accepted)} instead of positional arguments, as the migration guide shows: ${migrationGuide}`
   );
 };
 
@@ -198,24 +213,43 @@ const readSqlMode = (value: unknown): number => {
   return modeFlags;
 };
 
-const readUnsafe = (value: unknown): number => {
+const readUnsafe = (value: unknown, accepted: AcceptedOptions): number => {
   if (value === undefined) return 0;
   if (!isOptionsObject(value)) return rejectNotObject('unsafe', value);
 
   const names = Object.getOwnPropertyNames(value);
   const length = names.length;
+  const takes = accepted.names;
   let flags = 0;
 
   for (let index = 0; index < length; index++) {
     const name = names[index]!;
 
-    if (name === 'expandObjects')
+    if (name === 'expandObjects' && (takes & unsafeUseName.expandObjects) !== 0)
       flags |= readBoolean(
         'unsafe.expandObjects',
         value.expandObjects,
         optionFlag.expandObjects
       );
-    else rejectUnknownUnsafeUse(name, 'expandObjects');
+    else if (
+      name === 'toSqlString' &&
+      (takes & unsafeUseName.toSqlString) !== 0
+    )
+      flags |= readBoolean(
+        'unsafe.toSqlString',
+        value.toSqlString,
+        optionFlag.toSqlString
+      );
+    else if (
+      name === 'qualifiedNames' &&
+      (takes & unsafeUseName.qualifiedNames) !== 0
+    )
+      flags |= readBoolean(
+        'unsafe.qualifiedNames',
+        value.qualifiedNames,
+        optionFlag.qualifiedNames
+      );
+    else rejectUnknownUnsafeUse(name, accepted.uses);
   }
 
   return flags;
@@ -238,15 +272,8 @@ const readOption = (
         return readSqlMode(options.sqlMode);
       break;
     case 'unsafe':
-      if ((names & optionName.unsafe) !== 0) return readUnsafe(options.unsafe);
-      break;
-    case 'forbidQualified':
-      if ((names & optionName.forbidQualified) !== 0)
-        return readBoolean(
-          'forbidQualified',
-          options.forbidQualified,
-          optionFlag.forbidQualified
-        );
+      if ((names & optionName.unsafe) !== 0)
+        return readUnsafe(options.unsafe, accepted);
       break;
     default:
       break;
@@ -272,7 +299,7 @@ export const rejectPositionalSettings = (
   checkOptionsArgument(options, accepted);
 
   throw new TypeError(
-    `received an argument after options: pass the settings in one object, such as ${accepted.example}, instead of positional arguments, as the migration guide shows: ${migrationGuide}`
+    `received an argument after options: ${settingsInOneObject(accepted)} instead of positional arguments, as the migration guide shows: ${migrationGuide}`
   );
 };
 
@@ -348,7 +375,7 @@ const readAllColumns = (value: unknown): boolean => {
 
     if (name === 'allColumns')
       allColumns = readBoolean('unsafe.allColumns', value.allColumns, 1) === 1;
-    else rejectUnknownUnsafeUse(name, 'allColumns');
+    else rejectUnknownUnsafeUse(name, expandOptions.uses);
   }
 
   return allColumns;
@@ -418,15 +445,27 @@ const copyOption = (name: string, value: unknown): unknown =>
     ? Object.freeze(copyOwnSettings(value, keepSetting))
     : value;
 
-const namesGiven = (options: OptionsObject): number => {
-  const names = Object.getOwnPropertyNames(options);
+const namesIn = (
+  settings: OptionsObject,
+  nameOf: Readonly<Record<string, number>>
+): number => {
+  const names = Object.getOwnPropertyNames(settings);
   const length = names.length;
   let given = 0;
 
-  for (let index = 0; index < length; index++)
-    given |= optionNameOf[names[index]!]!;
+  for (let index = 0; index < length; index++) given |= nameOf[names[index]!]!;
 
   return given;
+};
+
+const namesGiven = (options: OptionsObject): number => {
+  const given = namesIn(options, optionNameOf);
+
+  if ((given & optionName.unsafe) === 0) return given;
+
+  const uses = options.unsafe;
+
+  return isOptionsObject(uses) ? given | namesIn(uses, unsafeUseNameOf) : given;
 };
 
 /**
@@ -448,7 +487,7 @@ export const createOptions: CreateOptions = <
 
   const prepared = copyOwnSettings(source, copyOption);
   const resolved: ResolvedOptions = {
-    flags: readOwnOptions(prepared, preparableOptions),
+    flags: readOwnOptions(prepared, escapeOptions),
     names: namesGiven(prepared),
   };
 

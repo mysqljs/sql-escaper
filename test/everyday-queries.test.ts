@@ -389,7 +389,13 @@ describe('Everyday queries: with expandObjects, an object in SET expands as mysq
 });
 
 describe('Everyday queries: an array bound to ?? becomes a list of identifiers', () => {
-  const queries = [
+  const queries: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    options?: EscapeOptions;
+    expected: string;
+  }[] = [
     {
       name: 'plain column names',
       sql: 'SELECT ?? FROM users',
@@ -400,13 +406,20 @@ describe('Everyday queries: an array bound to ?? becomes a list of identifiers',
       name: 'qualified column names',
       sql: 'SELECT ?? FROM users u',
       values: [['u.id', 'u.name']],
+      options: { unsafe: { qualifiedNames: true } },
       expected: 'SELECT `u`.`id`, `u`.`name` FROM users u',
+    },
+    {
+      name: 'dotted column names, each as one name',
+      sql: 'SELECT ?? FROM users u',
+      values: [['u.id', 'u.name']],
+      expected: 'SELECT `u.id`, `u.name` FROM users u',
     },
   ];
 
-  for (const { name, sql, values, expected } of queries)
+  for (const { name, sql, values, options, expected } of queries)
     it(`should list ${name}`, () => {
-      const actual = format(sql, values);
+      const actual = format(sql, values, options);
 
       assert.strictEqual(actual, expected);
     });

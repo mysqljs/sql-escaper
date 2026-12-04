@@ -279,7 +279,9 @@ describe('Temporal: a marked Temporal sets the columns it owns, never the conten
       }
     );
 
-    format('UPDATE t SET ?', [marked ? withMark(date) : date], expandObjects);
+    format('UPDATE t SET ?', [marked ? withMark(date) : date], {
+      unsafe: { expandObjects: true, toSqlString: true },
+    });
 
     return steps;
   };

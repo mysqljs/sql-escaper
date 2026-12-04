@@ -1,6 +1,6 @@
-import type { Raw, SqlMode, SqlValue } from '../src/index.ts';
+import type { SqlMode, SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
-import { format } from '../src/index.ts';
+import { format, raw } from '../src/index.ts';
 
 const ansiQuotes: SqlMode = { ansiQuotes: true };
 
@@ -75,13 +75,30 @@ describe('ANSI quotes: a SET list reads double-quoted identifiers by the same ru
 
 describe('ANSI quotes: a nested value builds its SQL under the same setting', () => {
   it('should pass the mode to a nested value that builds its own query', () => {
-    const nestedSelect: Raw = {
-      toSqlString: (sqlMode) =>
+    const nestedSelect = {
+      toSqlString: (sqlMode?: SqlMode) =>
         format('SELECT id FROM u WHERE "dir\\" = ?', [7], {
           unsafe: { expandObjects: true },
           sqlMode,
         }),
     };
+    const actual = format('SELECT * FROM t WHERE id IN (?)', [nestedSelect], {
+      unsafe: { expandObjects: true, toSqlString: true },
+      sqlMode: ansiQuotes,
+    });
+
+    assert.strictEqual(
+      actual,
+      'SELECT * FROM t WHERE id IN (SELECT id FROM u WHERE "dir\\" = 7)'
+    );
+  });
+
+  it('should write a nested query formatted under the same mode and wrapped with raw', () => {
+    const nestedSelect = raw(
+      format('SELECT id FROM u WHERE "dir\\" = ?', [7], {
+        sqlMode: ansiQuotes,
+      })
+    );
     const actual = formatUnderAnsiQuotes('SELECT * FROM t WHERE id IN (?)', [
       nestedSelect,
     ]);
