@@ -13,6 +13,7 @@ import {
   toPositional,
 } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
+import { notBoolean } from './__utils__/notBoolean.ts';
 
 const noBackslashEscapes: SqlMode = { noBackslashEscapes: true };
 
@@ -527,10 +528,6 @@ describe('No backslash escapes: every kind of value', () => {
 });
 
 describe('No backslash escapes: the option is a boolean of its own', () => {
-  const notABoolean = (received: string) => ({
-    name: 'TypeError',
-    message: `sqlMode.noBackslashEscapes must be a boolean, received ${received}`,
-  });
   const invalid: { flag: unknown; received: string }[] = [
     { flag: 512, received: 'number' },
     { flag: 1, received: 'number' },
@@ -546,12 +543,12 @@ describe('No backslash escapes: the option is a boolean of its own', () => {
 
       assert.throws(
         () => escape("it's", { stringifyObjects: false, sqlMode }),
-        notABoolean(received)
+        notBoolean('sqlMode.noBackslashEscapes', received)
       );
       assert.throws(
         () =>
           format('SELECT ?', ["it's"], { stringifyObjects: false, sqlMode }),
-        notABoolean(received)
+        notBoolean('sqlMode.noBackslashEscapes', received)
       );
     });
 
@@ -607,11 +604,7 @@ describe('No backslash escapes: the option is a boolean of its own', () => {
           // @ts-expect-error: testing a mode that is not a boolean
           sqlMode: { noBackslashEscapes: 'yes' },
         }),
-      {
-        name: 'TypeError',
-        message:
-          'sqlMode.noBackslashEscapes must be a boolean, received string',
-      }
+      notBoolean('sqlMode.noBackslashEscapes', 'string')
     );
   });
 

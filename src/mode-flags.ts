@@ -21,7 +21,7 @@ export const optionFlag = {
   forbidQualified: 1 << 23,
 } as const;
 
-const sqlModeFlags = sqlModeFlag.ansiQuotes | sqlModeFlag.noBackslashEscapes;
+const sqlModeMask = sqlModeFlag.ansiQuotes | sqlModeFlag.noBackslashEscapes;
 const offsetHoursShift = 9;
 const offsetMinutesShift = 16;
 const offsetFieldMask = 127;
@@ -34,7 +34,7 @@ const sqlModeByFlags: readonly (Readonly<SqlMode> | undefined)[] = [
 ];
 
 export const sqlModeOf = (modeFlags: number): Readonly<SqlMode> | undefined =>
-  sqlModeByFlags[modeFlags & sqlModeFlags];
+  sqlModeByFlags[modeFlags & sqlModeMask];
 
 /** Holds an offset of up to 99 hours and 99 minutes, as `timezoneOffsetOf` reads it back. */
 export const utcOffsetFlags = (

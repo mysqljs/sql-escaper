@@ -83,6 +83,19 @@ export type EscapeIdOptions = {
   forbidQualified?: boolean;
 };
 
+/** How `arrayToList`, `objectToValues`, `dateToString`, and `temporalToString` write values. */
+export type ValueOptions = Pick<EscapeOptions, 'timezone' | 'sqlMode'>;
+
+/** Any object received as options, before its settings are read. */
+export type OptionsObject = Readonly<Record<PropertyKey, unknown>>;
+
+/** Which options a function takes, how its errors list them, and an example of its options object. */
+export type AcceptedOptions = {
+  readonly names: number;
+  readonly list: string;
+  readonly example: string;
+};
+
 /** What `createOptions` read from the options once: the flags of the calls that take them, and which options were given. */
 export type ResolvedOptions = {
   readonly flags: number;

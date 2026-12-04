@@ -11,20 +11,21 @@ import {
   temporalToString,
   toPositional,
 } from '../src/index.ts';
+import { callWith } from './__utils__/callWith.ts';
+import { migrationGuide } from './__utils__/migrationGuide.ts';
+import { notBoolean } from './__utils__/notBoolean.ts';
+import { notObject } from './__utils__/notObject.ts';
+import { sqlModeGivenAsOption } from './__utils__/sqlModeGivenAsOption.ts';
+import { timezoneNotString } from './__utils__/timezoneNotString.ts';
+import { unknownOption } from './__utils__/unknownOption.ts';
+import { unknownSqlMode } from './__utils__/unknownSqlMode.ts';
+import { unknownUnsafeUse } from './__utils__/unknownUnsafeUse.ts';
 
-type Callee = (...args: never[]) => unknown;
-
-const migrationGuide =
-  'https://github.com/mysqljs/sql-escaper/blob/main/MIGRATION.md';
 const escapeExample = "{ timezone: 'Z' }";
 const escapeIdExample = '{ forbidQualified: true }';
 const toPositionalExample = '{ sqlMode: { noBackslashEscapes: true } }';
+const escapeOptions = 'stringifyObjects, timezone, sqlMode, and unsafe';
 const date = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
-
-const callWith =
-  (callee: Callee, ...args: unknown[]) =>
-  () =>
-    Reflect.apply(callee, undefined, args);
 
 const nonEnumerable = (name: string, value: unknown) =>
   Object.defineProperty({}, name, { value });
@@ -37,21 +38,6 @@ const notOptionsObject = (received: string, example: string) => ({
 const argumentAfterOptions = (example: string) => ({
   name: 'TypeError',
   message: `received an argument after options: pass the settings in one object, such as ${example}, instead of positional arguments, as the migration guide shows: ${migrationGuide}`,
-});
-
-const notBoolean = (path: string, received: string) => ({
-  name: 'TypeError',
-  message: `${path} must be a boolean, received ${received}`,
-});
-
-const notObject = (path: string, received: string) => ({
-  name: 'TypeError',
-  message: `${path} must be an object, received ${received}`,
-});
-
-const unknownOption = (name: string, options: string) => ({
-  name: 'TypeError',
-  message: `${name} is not an option: the options are ${options}`,
 });
 
 describe('Options: a 1.x call with positional settings throws, pointing to the migration guide', () => {
@@ -204,10 +190,7 @@ describe('Options: each setting is read strictly', () => {
 
   for (const { value, received } of notStrings)
     it(`should reject ${JSON.stringify(value)} as the timezone, even with no date to write`, () => {
-      const error = {
-        name: 'TypeError',
-        message: `timezone must be a string such as 'local', 'Z', or '+02:00', received ${received}`,
-      };
+      const error = timezoneNotString(received);
 
       assert.throws(callWith(escape, 'a', { timezone: value }), error);
       assert.throws(
@@ -321,8 +304,6 @@ describe('Options: each setting is read strictly', () => {
 
 describe('Options: an unknown name throws instead of being ignored', () => {
   it('should reject an unknown option, listing the options the function takes', () => {
-    const escapeOptions = 'stringifyObjects, timezone, sqlMode, and unsafe';
-
     assert.throws(
       callWith(escape, date, { timezon: 'Z' }),
       unknownOption('timezon', escapeOptions)
@@ -346,18 +327,13 @@ describe('Options: an unknown name throws instead of being ignored', () => {
   });
 
   it('should reject a SQL mode given where the options go, as toPositional took it in 1.x, pointing to the migration guide', () => {
-    const insideSqlMode = (name: string) => ({
-      name: 'TypeError',
-      message: `${name} is not an option: set it inside sqlMode, such as { sqlMode: { ${name}: true } }, as the migration guide shows: ${migrationGuide}`,
-    });
-
     assert.throws(
       callWith(toPositional, 'SELECT :id', { id: 1 }, { ansiQuotes: true }),
-      insideSqlMode('ansiQuotes')
+      sqlModeGivenAsOption('ansiQuotes')
     );
     assert.throws(
       callWith(format, 'SELECT ?', ["it's"], { noBackslashEscapes: true }),
-      insideSqlMode('noBackslashEscapes')
+      sqlModeGivenAsOption('noBackslashEscapes')
     );
     assert.throws(
       callWith(escapeId, 'app.users', { noBackslashEscapes: true }),
@@ -368,10 +344,7 @@ describe('Options: an unknown name throws instead of being ignored', () => {
   it('should reject an unknown name that is not enumerable', () => {
     assert.throws(
       callWith(escape, date, nonEnumerable('timezon', 'Z')),
-      unknownOption(
-        'timezon',
-        'stringifyObjects, timezone, sqlMode, and unsafe'
-      )
+      unknownOption('timezon', escapeOptions)
     );
     assert.throws(
       callWith(escapeId, 'app.users', nonEnumerable('qualified', false)),
@@ -381,32 +354,20 @@ describe('Options: an unknown name throws instead of being ignored', () => {
       callWith(escape, "it's", {
         sqlMode: nonEnumerable('noBackslashEscape', true),
       }),
-      {
-        name: 'TypeError',
-        message:
-          'sqlMode.noBackslashEscape is not a SQL mode: the SQL modes are ansiQuotes and noBackslashEscapes',
-      }
+      unknownSqlMode('noBackslashEscape')
     );
     assert.throws(
       callWith(format, 'UPDATE t SET ?', [{ id: 1 }], {
         unsafe: nonEnumerable('expandObjects', true),
       }),
-      {
-        name: 'TypeError',
-        message:
-          'unsafe.expandObjects is not an unsafe use: there is none to turn on, so leave unsafe out',
-      }
+      unknownUnsafeUse('expandObjects')
     );
   });
 
   it('should reject an unknown SQL mode', () => {
     assert.throws(
       callWith(escape, "it's", { sqlMode: { noBackslashEscape: true } }),
-      {
-        name: 'TypeError',
-        message:
-          'sqlMode.noBackslashEscape is not a SQL mode: the SQL modes are ansiQuotes and noBackslashEscapes',
-      }
+      unknownSqlMode('noBackslashEscape')
     );
   });
 
@@ -414,11 +375,7 @@ describe('Options: an unknown name throws instead of being ignored', () => {
 
   for (const value of unsafeValues)
     it(`should reject any name inside unsafe, even set to ${value}`, () => {
-      const error = {
-        name: 'TypeError',
-        message:
-          'unsafe.expandObjects is not an unsafe use: there is none to turn on, so leave unsafe out',
-      };
+      const error = unknownUnsafeUse('expandObjects');
 
       assert.throws(
         callWith(escape, { id: 1 }, { unsafe: { expandObjects: value } }),

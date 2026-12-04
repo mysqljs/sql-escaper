@@ -2,14 +2,10 @@ import type { EscapeOptions } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { arrayToList, escape, expand, objectToValues } from '../src/index.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
+import { notBoolean } from './__utils__/notBoolean.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 import { withoutStringForm } from './__utils__/withoutStringForm.ts';
-
-const notBoolean = (received: string) => ({
-  name: 'TypeError',
-  message: `stringifyObjects must be a boolean, received ${received}`,
-});
 
 describe("Can't bypass via object injection using escape directly", () => {
   const value = { password: 1 };
@@ -27,14 +23,20 @@ describe("Can't bypass via object injection using escape directly", () => {
     // @ts-expect-error: testing 0 as a non-boolean runtime value
     const options: EscapeOptions = { stringifyObjects: 0 };
 
-    assert.throws(() => escape(value, options), notBoolean('number'));
+    assert.throws(
+      () => escape(value, options),
+      notBoolean('stringifyObjects', 'number')
+    );
   });
 
   it('should throw instead of stringifying object when stringifyObjects is empty string', () => {
     // @ts-expect-error: testing empty string as a non-boolean runtime value
     const options: EscapeOptions = { stringifyObjects: '' };
 
-    assert.throws(() => escape(value, options), notBoolean('string'));
+    assert.throws(
+      () => escape(value, options),
+      notBoolean('stringifyObjects', 'string')
+    );
   });
 
   it('should stringify a Map when stringifyObjects is true', () => {
@@ -60,7 +62,10 @@ describe('Object expansion when stringifyObjects is nullish', () => {
     // @ts-expect-error: testing null as a non-boolean runtime value
     const options: EscapeOptions = { stringifyObjects: null };
 
-    assert.throws(() => escape(value, options), notBoolean('null'));
+    assert.throws(
+      () => escape(value, options),
+      notBoolean('stringifyObjects', 'null')
+    );
   });
 
   it('should expand object when stringifyObjects is omitted', () => {

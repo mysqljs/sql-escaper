@@ -669,6 +669,7 @@ import type {
   TemporalValue,
   Timezone,
   UnsafeUses,
+  ValueOptions,
 } from 'sql-escaper';
 ```
 

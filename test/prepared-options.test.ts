@@ -1,4 +1,5 @@
 import type { EscapeOptions, SqlMode } from '../src/index.ts';
+import type { Callee } from './__utils__/callWith.ts';
 import { Temporal } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
 import {
@@ -13,8 +14,14 @@ import {
   toPositional,
 } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
-
-type Callee = (...args: never[]) => unknown;
+import { callWith } from './__utils__/callWith.ts';
+import { notBoolean } from './__utils__/notBoolean.ts';
+import { notObject } from './__utils__/notObject.ts';
+import { sqlModeGivenAsOption } from './__utils__/sqlModeGivenAsOption.ts';
+import { timezoneNotString } from './__utils__/timezoneNotString.ts';
+import { unknownOption } from './__utils__/unknownOption.ts';
+import { unknownSqlMode } from './__utils__/unknownSqlMode.ts';
+import { unknownUnsafeUse } from './__utils__/unknownUnsafeUse.ts';
 
 type Outcome =
   | { readonly written: unknown }
@@ -22,7 +29,7 @@ type Outcome =
 
 const date = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
 const instant = Temporal.Instant.from('2026-01-02T03:04:05Z');
-const valueOptions = 'stringifyObjects, timezone, sqlMode, and unsafe';
+const escapeOptions = 'stringifyObjects, timezone, sqlMode, and unsafe';
 const allOptions =
   'stringifyObjects, timezone, sqlMode, unsafe, and forbidQualified';
 const choices: Readonly<Record<string, readonly unknown[]>> = {
@@ -95,11 +102,6 @@ const functions: readonly {
   },
 ];
 
-const callWith =
-  (callee: Callee, ...args: unknown[]) =>
-  () =>
-    Reflect.apply(callee, undefined, args);
-
 const outcomeOf = (call: () => unknown): Outcome => {
   try {
     return { written: call() };
@@ -120,11 +122,6 @@ const outcomesIn = (
       outcomeOf(() => callWith(callee, ...args, optionsOf(options))())
     )
   );
-
-const unknownOption = (name: string, options: string) => ({
-  name: 'TypeError',
-  message: `${name} is not an option: the options are ${options}`,
-});
 
 describe('createOptions: a prepared object writes what the same plain object writes', () => {
   for (const { name, callee, argumentLists } of functions)
@@ -153,22 +150,14 @@ describe('createOptions: the options are read once, when it is called, as strict
     {
       name: 'a SQL mode given where the options go',
       options: { noBackslashEscapes: true },
-      error: {
-        name: 'TypeError',
-        message:
-          'noBackslashEscapes is not an option: set it inside sqlMode, such as { sqlMode: { noBackslashEscapes: true } }, as the migration guide shows: https://github.com/mysqljs/sql-escaper/blob/main/MIGRATION.md',
-      },
+      error: sqlModeGivenAsOption('noBackslashEscapes'),
     },
     {
       name: 'an own __proto__ SQL mode',
       options: {
         sqlMode: JSON.parse('{ "__proto__": { "noBackslashEscapes": true } }'),
       },
-      error: {
-        name: 'TypeError',
-        message:
-          'sqlMode.__proto__ is not a SQL mode: the SQL modes are ansiQuotes and noBackslashEscapes',
-      },
+      error: unknownSqlMode('__proto__'),
     },
     {
       name: 'a SQL mode that refers to itself',
@@ -179,45 +168,27 @@ describe('createOptions: the options are read once, when it is called, as strict
 
         return { sqlMode };
       })(),
-      error: {
-        name: 'TypeError',
-        message:
-          'sqlMode.sqlMode is not a SQL mode: the SQL modes are ansiQuotes and noBackslashEscapes',
-      },
+      error: unknownSqlMode('sqlMode'),
     },
     {
       name: 'a name inside unsafe',
       options: { unsafe: { expandObjects: true } },
-      error: {
-        name: 'TypeError',
-        message:
-          'unsafe.expandObjects is not an unsafe use: there is none to turn on, so leave unsafe out',
-      },
+      error: unknownUnsafeUse('expandObjects'),
     },
     {
       name: 'a number as stringifyObjects',
       options: { stringifyObjects: 1 },
-      error: {
-        name: 'TypeError',
-        message: 'stringifyObjects must be a boolean, received number',
-      },
+      error: notBoolean('stringifyObjects', 'number'),
     },
     {
       name: 'a string as forbidQualified',
       options: { forbidQualified: 'yes' },
-      error: {
-        name: 'TypeError',
-        message: 'forbidQualified must be a boolean, received string',
-      },
+      error: notBoolean('forbidQualified', 'string'),
     },
     {
       name: 'a date as the timezone',
       options: { timezone: new Date(0) },
-      error: {
-        name: 'TypeError',
-        message:
-          "timezone must be a string such as 'local', 'Z', or '+02:00', received object",
-      },
+      error: timezoneNotString('object'),
     },
   ];
   const notObjects = [
@@ -234,10 +205,10 @@ describe('createOptions: the options are read once, when it is called, as strict
 
   for (const { value, received } of notObjects)
     it(`should reject ${received} as the options`, () => {
-      assert.throws(callWith(createOptions, value), {
-        name: 'TypeError',
-        message: `argument options must be an object, received ${received}`,
-      });
+      assert.throws(
+        callWith(createOptions, value),
+        notObject('argument options', received)
+      );
     });
 
   it('should reject an invalid setting that a call would not read', () => {
@@ -247,10 +218,10 @@ describe('createOptions: the options are read once, when it is called, as strict
 
     assert.strictEqual(formatted, 'SELECT 1');
     assert.deepStrictEqual(converted, { sql: 'SELECT 1', values: [] });
-    assert.throws(callWith(createOptions, options), {
-      name: 'TypeError',
-      message: 'sqlMode.noBackslashEscapes must be a boolean, received number',
-    });
+    assert.throws(
+      callWith(createOptions, options),
+      notBoolean('sqlMode.noBackslashEscapes', 'number')
+    );
   });
 
   it('should prepare no options as writing without options', () => {
@@ -313,7 +284,7 @@ describe('createOptions: a function throws for an option it does not take, as fo
     );
     assert.throws(
       callWith(escape, date, createOptions({ forbidQualified: true })),
-      unknownOption('forbidQualified', valueOptions)
+      unknownOption('forbidQualified', escapeOptions)
     );
   });
 
@@ -337,7 +308,7 @@ describe('createOptions: a function throws for an option it does not take, as fo
 
     assert.throws(
       callWith(escape, date, prepared),
-      unknownOption('forbidQualified', valueOptions)
+      unknownOption('forbidQualified', escapeOptions)
     );
     assert.throws(
       callWith(escapeId, 'app.users', prepared),

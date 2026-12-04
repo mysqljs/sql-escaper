@@ -1,4 +1,9 @@
-import type { EscapeOptions, Expand, SqlValue } from '../types.js';
+import type {
+  EscapeOptions,
+  Expand,
+  SqlValue,
+  ValueOptions,
+} from '../types.js';
 import { Buffer } from 'buffer';
 import { optionFlag, sqlModeOf } from '../mode-flags.js';
 import {
@@ -160,7 +165,7 @@ export const writeBoundAssignments = (
 /** Turns every own key of the object into a column. For an object the code did not build, limit the columns with `escape(expand(object, columns))` instead. */
 export const objectToValues: (
   object: Record<string, SqlValue> | Map<string, SqlValue>,
-  options?: Pick<EscapeOptions, 'timezone' | 'sqlMode'>
+  options?: ValueOptions
 ) => string = (object, options, positionalSqlMode?: unknown) => {
   if (positionalSqlMode !== undefined)
     rejectPositionalSettings(options, valueOptions);
@@ -204,7 +209,7 @@ const writeOnlyValue = (list: SqlValue[], modeFlags: number): string => {
 /** Writes a list as comma-separated values, and each nested list as a group in parentheses. */
 export const arrayToList: (
   array: SqlValue[],
-  options?: Pick<EscapeOptions, 'timezone' | 'sqlMode'>
+  options?: ValueOptions
 ) => string = (array, options, positionalSqlMode?: unknown) => {
   if (positionalSqlMode !== undefined)
     rejectPositionalSettings(options, valueOptions);

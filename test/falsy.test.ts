@@ -1,11 +1,7 @@
 import type { EscapeOptions } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { format } from '../src/index.ts';
-
-const notBoolean = (received: string) => ({
-  name: 'TypeError',
-  message: `stringifyObjects must be a boolean, received ${received}`,
-});
+import { notBoolean } from './__utils__/notBoolean.ts';
 
 describe('Safe SET with object parameter', () => {
   const sql = 'UPDATE users SET ?';
@@ -23,7 +19,10 @@ describe('Safe SET with object parameter', () => {
     // @ts-expect-error: testing null as a non-boolean runtime value
     const options: EscapeOptions = { stringifyObjects: null };
 
-    assert.throws(() => format(sql, values, options), notBoolean('null'));
+    assert.throws(
+      () => format(sql, values, options),
+      notBoolean('stringifyObjects', 'null')
+    );
   });
 
   it('should expand object to key-value pairs when stringifyObjects is false', () => {
@@ -37,14 +36,20 @@ describe('Safe SET with object parameter', () => {
     // @ts-expect-error: testing 0 as a non-boolean runtime value
     const options: EscapeOptions = { stringifyObjects: 0 };
 
-    assert.throws(() => format(sql, values, options), notBoolean('number'));
+    assert.throws(
+      () => format(sql, values, options),
+      notBoolean('stringifyObjects', 'number')
+    );
   });
 
   it('should throw instead of expanding object when stringifyObjects is empty string', () => {
     // @ts-expect-error: testing empty string as a non-boolean runtime value
     const options: EscapeOptions = { stringifyObjects: '' };
 
-    assert.throws(() => format(sql, values, options), notBoolean('string'));
+    assert.throws(
+      () => format(sql, values, options),
+      notBoolean('stringifyObjects', 'string')
+    );
   });
 
   it('should expand object to key-value pairs when stringifyObjects is omitted', () => {
@@ -69,7 +74,10 @@ describe("Can't bypass via object password injection", () => {
     // @ts-expect-error: testing null as a non-boolean runtime value
     const options: EscapeOptions = { stringifyObjects: null };
 
-    assert.throws(() => format(sql, values, options), notBoolean('null'));
+    assert.throws(
+      () => format(sql, values, options),
+      notBoolean('stringifyObjects', 'null')
+    );
   });
 
   it('should not generate a SQL fragment when stringifyObjects is false', () => {
@@ -83,14 +91,20 @@ describe("Can't bypass via object password injection", () => {
     // @ts-expect-error: testing 0 as a non-boolean runtime value
     const options: EscapeOptions = { stringifyObjects: 0 };
 
-    assert.throws(() => format(sql, values, options), notBoolean('number'));
+    assert.throws(
+      () => format(sql, values, options),
+      notBoolean('stringifyObjects', 'number')
+    );
   });
 
   it('should throw instead of writing a value when stringifyObjects is empty string', () => {
     // @ts-expect-error: testing empty string as a non-boolean runtime value
     const options: EscapeOptions = { stringifyObjects: '' };
 
-    assert.throws(() => format(sql, values, options), notBoolean('string'));
+    assert.throws(
+      () => format(sql, values, options),
+      notBoolean('stringifyObjects', 'string')
+    );
   });
 
   it('should not generate a SQL fragment when stringifyObjects is omitted', () => {

@@ -15,6 +15,7 @@ export type {
   TemporalValue,
   Timezone,
   UnsafeUses,
+  ValueOptions,
 } from './types.js';
 export { EXPAND_SYMBOL } from './expand-symbol.js';
 export { createOptions } from './options.js';

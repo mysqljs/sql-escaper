@@ -1,22 +1,13 @@
 import type {
+  AcceptedOptions,
   CreateOptions,
   EscapeIdOptions,
   EscapeOptions,
+  OptionsObject,
   PreparedOptions,
   ResolvedOptions,
 } from './types.js';
 import { optionFlag, sqlModeFlag, utcOffsetFlags } from './mode-flags.js';
-
-type OptionsObject = Readonly<Record<string, unknown>> & {
-  readonly [preparedMark]?: true;
-};
-
-/** Which options a function takes, how its errors list them, and an example of its options object. */
-type AcceptedOptions = {
-  readonly names: number;
-  readonly list: string;
-  readonly example: string;
-};
 
 const optionName = {
   stringifyObjects: 1,
@@ -63,7 +54,7 @@ export const sqlModeOptions: AcceptedOptions = {
   example: '{ sqlMode: { noBackslashEscapes: true } }',
 };
 
-const escapeIdOptions: AcceptedOptions = {
+export const escapeIdOptions: AcceptedOptions = {
   names: optionName.forbidQualified,
   list: 'forbidQualified',
   example: '{ forbidQualified: true }',
@@ -283,7 +274,7 @@ const readOwnOptions = (
   return flags;
 };
 
-/** Read on every call and never cached by identity: a caller may change the same object between calls. Only an object `createOptions` returned, which cannot change, skips the read when the function takes each option it holds. */
+/** A plain object is never cached: a caller may change it between calls. */
 export const readOptions = (
   options: unknown,
   accepted: AcceptedOptions
@@ -368,8 +359,3 @@ export const createOptions: CreateOptions = <
 
   return prepared as PreparedOptions<Options>;
 };
-
-export const readForbidQualified = (
-  options: EscapeIdOptions | undefined
-): boolean =>
-  (readOptions(options, escapeIdOptions) & optionFlag.forbidQualified) !== 0;

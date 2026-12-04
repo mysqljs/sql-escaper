@@ -1,4 +1,4 @@
-import type { EscapeOptions, TemporalValue } from '../types.js';
+import type { TemporalValue, ValueOptions } from '../types.js';
 import {
   readOptions,
   rejectPositionalSettings,
@@ -23,7 +23,7 @@ export const writeTemporal = (
 /** Writes a `Temporal` value as a quoted string: an instant in the timezone of the options, and a wall-clock value as it is. */
 export const temporalToString: (
   value: TemporalValue,
-  options?: Pick<EscapeOptions, 'timezone' | 'sqlMode'>
+  options?: ValueOptions
 ) => string = (value, options, positionalSqlMode?: unknown) => {
   if (positionalSqlMode !== undefined)
     rejectPositionalSettings(options, valueOptions);

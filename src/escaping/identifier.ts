@@ -1,5 +1,6 @@
 import type { EscapeIdOptions, SqlValue } from '../types.js';
-import { readForbidQualified } from '../options.js';
+import { optionFlag } from '../mode-flags.js';
+import { escapeIdOptions, readOptions } from '../options.js';
 import { isDefaultText } from '../value-kinds.js';
 import { toText } from './string.js';
 
@@ -66,8 +67,13 @@ const quoteIdentifier = (value: SqlValue, forbidQualified: boolean): string => {
 };
 
 /** Quotes a database, table, or column name, or a list of them, with each dot splitting the name into qualified parts unless `forbidQualified` is set. */
-export const escapeId = (value: SqlValue, options?: EscapeIdOptions): string =>
-  quoteIdentifier(
-    value,
-    options === undefined ? false : readForbidQualified(options)
-  );
+export const escapeId = (
+  value: SqlValue,
+  options?: EscapeIdOptions
+): string => {
+  if (options === undefined) return quoteIdentifier(value, false);
+
+  const flags = readOptions(options, escapeIdOptions);
+
+  return quoteIdentifier(value, (flags & optionFlag.forbidQualified) !== 0);
+};
