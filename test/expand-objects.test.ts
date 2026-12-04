@@ -13,6 +13,9 @@ import { withoutStringForm } from './__utils__/withoutStringForm.ts';
 const format = (sql: string, values?: SqlValue) =>
   _format(sql, values, { unsafe: { expandObjects: true } });
 
+const formatSqlStrings = (sql: string, values?: SqlValue) =>
+  _format(sql, values, { unsafe: { expandObjects: true, toSqlString: true } });
+
 describe('expandObjects: an object bound where a value is expected stays one quoted string', () => {
   it('should generate a safe query for a legitimate string', () => {
     const query = format('SELECT * FROM users WHERE email = ?', [
@@ -949,7 +952,7 @@ describe('expandObjects: each nested format call finds its own SET clause', () =
       toSqlString: () =>
         format('SELECT ? FROM s WHERE k IN ?', ['x', { c: 3 }]),
     };
-    const actual = format('UPDATE t SET ?, note = (?), ?', [
+    const actual = formatSqlStrings('UPDATE t SET ?, note = (?), ?', [
       { a: 1 },
       subquery,
       { b: 2 },
@@ -965,7 +968,10 @@ describe('expandObjects: each nested format call finds its own SET clause', () =
     const assignment = {
       toSqlString: () => format('UPDATE u SET ?', [{ c: 3 }]),
     };
-    const actual = format('SELECT (?), ?', [assignment, { id: true }]);
+    const actual = formatSqlStrings('SELECT (?), ?', [
+      assignment,
+      { id: true },
+    ]);
 
     assert.strictEqual(
       actual,

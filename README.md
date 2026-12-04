@@ -68,8 +68,8 @@ import { escape, escapeId, expand, format, raw } from 'sql-escaper';
 escape("Hello 'World'");
 // => "'Hello \\'World\\''"
 
-escapeId('table.column');
-// => '`table`.`column`'
+escapeId('users');
+// => '`users`'
 
 format('SELECT * FROM ?? WHERE id = ?', ['users', 42]);
 // => 'SELECT * FROM `users` WHERE id = 42'
@@ -117,7 +117,7 @@ type EscapeOptions = {
 - `sqlMode`: the [SQL mode](#sql-mode) of the server.
 - `unsafe`: every use the package does not recommend is asked for here, by name, as [Unsafe uses](#unsafe-uses) describes.
 
-`escapeId` takes only `forbidQualified`, and `toPositional` only `sqlMode`.
+`escapeId` takes only `unsafe: { qualifiedNames }`, and `toPositional` only `sqlMode`.
 
 Each call reads only the object's own properties, as they are at that call, unless the object came from [`createOptions`](#createoptions). A value of the wrong type throws a `TypeError`, and so does an unknown name, inside `sqlMode` and `unsafe` too. The exceptions are `format` with no values or an empty array, and `toPositional` on a query without a placeholder, which only check that the options are an object, without reading them.
 
@@ -151,7 +151,7 @@ escape(new Date(Date.UTC(2012, 4, 7, 11, 42, 3, 2)), options);
 
 It validates every option when it is called, as strictly as each call does, so an invalid setting throws a `TypeError` there, even one that a call would not have read, such as `format` with no values.
 
-The prepared object is a snapshot: later changes to the object passed in, or to what its getters return, are ignored, so create a new one to change a setting. A function given an option it does not take still throws a `TypeError`, as it does for the same plain object, so `forbidQualified` goes in an object of its own, for `escapeId`. Another copy of the package, such as the CommonJS build loaded next to the ESM one, reads a prepared object as plain options and writes the same output.
+The prepared object is a snapshot: later changes to the object passed in, or to what its getters return, are ignored, so create a new one to change a setting. A function given an option or an unsafe use it does not take still throws a `TypeError`, as it does for the same plain object, so `escapeId` takes an object of its own, holding at most `qualifiedNames`. Another copy of the package, such as the CommonJS build loaded next to the ESM one, reads a prepared object as plain options and writes the same output.
 
 ---
 
@@ -235,17 +235,11 @@ escape({ a: 'b' });
 
 An object without a `toString` method, such as `Object.create(null)` or `JSON.parse('{"toString": 1}')`, has no text to write and throws a `TypeError`.
 
-Objects with a `toSqlString` method are written as the SQL that method returns, without escaping:
+Only a value created by [`raw`](#raw) is written as SQL. An object with a `toSqlString` method is written like any other object, unless the call passes the unsafe use [`toSqlString`](#tosqlstring):
 
 ```js
 escape({ toSqlString: () => 'NOW()' });
-// => 'NOW()'
-```
-
-A result that cannot be written as SQL, such as `undefined`, `NaN`, a date, a `Symbol`, a function, or an object whose text is missing or is only its type, like a plain object or a `Promise`, throws a `TypeError`:
-
-```js
-escape({ toSqlString: async () => 'NOW()' }); // throws TypeError
+// => "'[object Object]'"
 ```
 
 An object marked with [`expand`](#expand) is converted to `key = value` pairs, limited to the columns it names:
@@ -315,25 +309,34 @@ escapeId(value: SqlValue, options?: EscapeIdOptions): string
 escapeId('id');
 // => '`id`'
 
-escapeId('table.column');
-// => '`table`.`column`'
-
 escapeId('i`d');
 // => '`i``d`'
 ```
 
-Qualified identifiers (with `.`) can be forbidden:
+A name is quoted whole, so a dot stays part of it and a name taken from input cannot reach another table or database. The same holds for `??` in [`format`](#format) and for each key of an [expanded](#expand) object:
 
 ```js
-escapeId('id1.id2', { forbidQualified: true });
-// => '`id1.id2`'
+escapeId('app.users');
+// => '`app.users`'
 ```
+
+Quote each part of a qualified name on its own, or bind each part to its own `??` in [`format`](#format):
+
+```js
+`${escapeId('users')}.${escapeId('name')}`;
+// => '`users`.`name`'
+
+format('SELECT ??.?? FROM ??', ['users', 'name', 'users']);
+// => 'SELECT `users`.`name` FROM `users`'
+```
+
+The unsafe use [`qualifiedNames`](#qualifiednames) splits a name or a key on each dot instead.
 
 Arrays are turned into comma-separated identifier lists:
 
 ```js
 escapeId(['a', 'b', 't.c']);
-// => '`a`, `b`, `t`.`c`'
+// => '`a`, `b`, `t.c`'
 ```
 
 A value with no name of its own throws a `TypeError` instead of being quoted as a name like `` `undefined` `` or `` `[object Object]` ``: `undefined`, `null`, a boolean, a `Symbol`, or an object or function whose text is missing, is its source code, or is only its type, as it is for a plain object, a `Map`, or an [`expand`](#expand) mark. Any other value is quoted as its text, like a number or an object with its own `toString` or `Symbol.toPrimitive`. The same holds for each item of an array, for `??` in [`format`](#format), and for the keys of a `Map` expanded into `key = value` pairs:
@@ -469,14 +472,13 @@ A string written in the query itself reads differently in each mode when it hold
 
 `format` does not throw this error when no values are provided, and an empty array counts as none.
 
-A value with a `toSqlString` method receives the SQL mode as its argument, to pass on to the `escape` or `format` calls that build its SQL. Text escaped before the outer call, such as a value escaped into a `raw` string, must be given the same mode by hand:
+Text escaped before the outer call, such as a query formatted into a [`raw`](#raw) value, must be given the same mode by hand:
 
 ```js
 const sqlMode = { noBackslashEscapes: true };
-const author = {
-  toSqlString: (mode) =>
-    format('SELECT id FROM users WHERE name = ?', ["it's"], { sqlMode: mode }),
-};
+const author = raw(
+  format('SELECT id FROM users WHERE name = ?', ["it's"], { sqlMode })
+);
 
 format('SELECT * FROM posts WHERE author_id IN (?)', [author], { sqlMode });
 // => "SELECT * FROM posts WHERE author_id IN (SELECT id FROM users WHERE name = 'it''s')"
@@ -495,6 +497,15 @@ raw(sql: string): Raw
 ```js
 escape(raw('NOW()'));
 // => 'NOW()'
+```
+
+`format` and `escape` write as SQL only a value `raw` created, by any copy of **SQL Escaper**, and read its SQL without calling any of its methods. Its `toSqlString` method returns the SQL, for code that reads it outside **SQL Escaper**. To write the SQL of an object of your own, wrap it:
+
+```js
+const point = { toSqlString: () => 'POINT(1, 2)' };
+
+format('SELECT ?', [raw(point.toSqlString())]);
+// => 'SELECT POINT(1, 2)'
 ```
 
 Inside an expanded object, raw values are preserved **(discouraged)**:
@@ -530,6 +541,13 @@ type ExpandOptions =
 - `unsafe`: [`allColumns`](#allcolumns) expands every own key instead.
 
 Giving neither `columns` nor `unsafe: { allColumns: true }`, or both, throws a `TypeError`. The options are read as strictly as [those of `escape`](#options).
+
+Each key becomes one column name, quoted [as `escapeId` quotes a name](#escapeid):
+
+```js
+escape(expand({ 'app.id': 1 }, { columns: ['app.id'] }));
+// => '`app.id` = 1'
+```
 
 > [!WARNING]
 >
@@ -691,6 +709,62 @@ escape(
 > [!CAUTION]
 >
 > Every key becomes a column name, so a value built from a request lets the client choose which columns the query reads or changes. Name the columns to expand with `columns` instead.
+
+#### toSqlString
+
+`escape`, `format`, and `createOptions` take `unsafe: { toSqlString: true }`, which writes any object with a `toSqlString` method as the SQL that method returns, without escaping. The method receives the SQL mode of the call, or `undefined` when no mode is on, to pass on to the `escape` or `format` calls that build its SQL:
+
+```js
+const options = { unsafe: { toSqlString: true } };
+const point = { toSqlString: () => 'POINT(1, 2)' };
+
+format('SELECT ?', [point], options);
+// => 'SELECT POINT(1, 2)'
+```
+
+A result that cannot be written as SQL, such as `undefined`, `NaN`, a date, a `Symbol`, a function, or an object whose text is missing or is only its type, like a plain object or a `Promise`, throws a `TypeError`:
+
+```js
+escape({ toSqlString: async () => 'NOW()' }, options); // throws TypeError
+```
+
+> [!CAUTION]
+>
+> The method is looked up through the prototype chain, so code that sets a function on `Object.prototype.toSqlString` makes every plain object, such as a request body parsed from JSON, write the SQL that function returns. Wrap the SQL your code builds with `raw(value.toSqlString())` instead.
+
+It is deprecated: it keeps the output of code written for **1.x** while that code moves to `raw`, and it goes away in a later major version.
+
+#### qualifiedNames
+
+`escape`, `format`, `escapeId`, and `createOptions` take `unsafe: { qualifiedNames: true }`, which splits a name given to `escapeId` or bound to `??`, and each key of an expanded object, on each dot into qualified parts:
+
+```js
+const options = { unsafe: { qualifiedNames: true } };
+
+escapeId('app.users', options);
+// => '`app`.`users`'
+
+format('SELECT * FROM ??', ['app.users'], options);
+// => 'SELECT * FROM `app`.`users`'
+
+escape(expand({ 'app.id': 1 }, { columns: ['app.id'] }), options);
+// => '`app`.`id` = 1'
+```
+
+> [!CAUTION]
+>
+> A name or a key taken from a request can hold a dot and name a column of another table, or a table of another database:
+>
+> ```js
+> const column = 'orders.total'; // e.g. a column name from a request
+>
+> format('SELECT ?? FROM users', [column], options);
+> // => 'SELECT `orders`.`total` FROM users'
+> ```
+>
+> Write a qualified name as `??.??`, or quote each part with `escapeId`, instead.
+
+It is deprecated: it keeps the output of code written for **1.x** while that code moves to separate parts, and it goes away in a later major version.
 
 ---
 

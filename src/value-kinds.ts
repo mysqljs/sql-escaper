@@ -1,11 +1,12 @@
 import type {
   Expand,
-  Raw,
+  SqlStringObject,
   SqlValue,
   StringConversions,
   TemporalValue,
 } from './types.js';
 import { EXPAND_SYMBOL } from './expand-symbol.js';
+import { RAW_SYMBOL } from './raw-symbol.js';
 
 export const hasOwnProperty = Object.prototype.hasOwnProperty;
 
@@ -24,7 +25,7 @@ export const isDate = (value: unknown): value is Date =>
 export const isTemporal = (value: unknown): value is TemporalValue =>
   Object.prototype.toString.call(value).startsWith('[object Temporal.');
 
-export const hasSqlString = (value: unknown): value is Raw =>
+export const hasSqlString = (value: unknown): value is SqlStringObject =>
   typeof value === 'object' &&
   value !== null &&
   'toSqlString' in value &&
@@ -35,12 +36,22 @@ const isOwn = <Key extends PropertyKey>(
   key: Key
 ): value is Record<Key, unknown> => hasOwnProperty.call(value, key);
 
+/** Returns the SQL of a value `raw()` created, in any installed copy, or `undefined` for any other value. */
+export const rawSqlOf = (value: object): string | undefined => {
+  // hasOwnProperty alone cost 5% more CPU instructions on Node for an object written as text
+  if (!(RAW_SYMBOL in value && isOwn(value, RAW_SYMBOL))) return undefined;
+
+  const sql = value[RAW_SYMBOL];
+
+  return typeof sql === 'string' ? sql : undefined;
+};
+
 export const isExpandable = (value: object): value is Expand['value'] =>
   !(
     Array.isArray(value) ||
     value instanceof Uint8Array ||
     value instanceof Date ||
-    hasSqlString(value) ||
+    rawSqlOf(value) !== undefined ||
     isDate(value)
   ) &&
   (isRecord(value) || value instanceof Map);

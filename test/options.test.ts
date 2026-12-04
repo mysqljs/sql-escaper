@@ -25,9 +25,10 @@ import { unknownSqlMode } from './__utils__/unknownSqlMode.ts';
 import { unknownUnsafeUse } from './__utils__/unknownUnsafeUse.ts';
 
 const escapeExample = "{ timezone: 'Z' }";
-const escapeIdExample = '{ forbidQualified: true }';
+const escapeIdExample = '{ unsafe: { qualifiedNames: true } }';
 const toPositionalExample = '{ sqlMode: { noBackslashEscapes: true } }';
 const escapeOptions = 'timezone, sqlMode, and unsafe';
+const escapeUses = 'expandObjects, toSqlString, and qualifiedNames';
 const date = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
 
 const nonEnumerable = (name: string, value: unknown) =>
@@ -180,8 +181,36 @@ describe('Options: each setting is read strictly', () => {
         notBoolean('sqlMode.ansiQuotes', received)
       );
       assert.throws(
-        callWith(escapeId, 'app.users', { forbidQualified: value }),
-        notBoolean('forbidQualified', received)
+        callWith(escapeId, 'app.users', { unsafe: { qualifiedNames: value } }),
+        notBoolean('unsafe.qualifiedNames', received)
+      );
+      assert.throws(
+        callWith(format, 'SELECT ?? FROM t', ['app.users'], {
+          unsafe: { qualifiedNames: value },
+        }),
+        notBoolean('unsafe.qualifiedNames', received)
+      );
+      assert.throws(
+        callWith(escape, expand({ 't.a': 1 }, { columns: ['t.a'] }), {
+          unsafe: { qualifiedNames: value },
+        }),
+        notBoolean('unsafe.qualifiedNames', received)
+      );
+      assert.throws(
+        callWith(
+          escape,
+          { toSqlString: () => 'NOW()' },
+          {
+            unsafe: { toSqlString: value },
+          }
+        ),
+        notBoolean('unsafe.toSqlString', received)
+      );
+      assert.throws(
+        callWith(format, 'SELECT ?', [{ toSqlString: () => 'NOW()' }], {
+          unsafe: { toSqlString: value },
+        }),
+        notBoolean('unsafe.toSqlString', received)
       );
     });
 
@@ -237,22 +266,35 @@ describe('Options: each setting is read strictly', () => {
       timezone: '+02:00',
     });
     const inheritedAnsiQuotes: SqlMode = Object.create({ ansiQuotes: true });
-    const inheritedForbid: EscapeIdOptions = Object.create({
-      forbidQualified: true,
+    const inheritedQualified: EscapeIdOptions = Object.create({
+      unsafe: { qualifiedNames: true },
     });
+    const inheritedQualifiedUse: EscapeIdOptions = {
+      unsafe: Object.create({ qualifiedNames: true }),
+    };
+    const inheritedSqlStringUse: EscapeOptions = {
+      unsafe: Object.create({ toSqlString: true }),
+    };
     const stringified = escape({ id: 1 }, inheritedUnsafe);
     const stringifiedUse = escape({ id: 1 }, inheritedUnsafeUse);
     const timezone = escape(new Date(2026, 0, 2, 3, 4, 5), inheritedTimezone);
     const ansiQuotes = format('SELECT "dir\\" FROM t WHERE id = ?', [1], {
       sqlMode: inheritedAnsiQuotes,
     });
-    const qualified = escapeId('app.users', inheritedForbid);
+    const whole = escapeId('app.users', inheritedQualified);
+    const wholeUse = escapeId('app.users', inheritedQualifiedUse);
+    const sqlStringUse = escape(
+      { toSqlString: () => 'NOW()' },
+      inheritedSqlStringUse
+    );
 
     assert.strictEqual(stringified, "'[object Object]'");
     assert.strictEqual(stringifiedUse, "'[object Object]'");
     assert.strictEqual(timezone, "'2026-01-02 03:04:05.000'");
     assert.strictEqual(ansiQuotes, 'SELECT "dir\\" FROM t WHERE id = ?');
-    assert.strictEqual(qualified, '`app`.`users`');
+    assert.strictEqual(whole, '`app.users`');
+    assert.strictEqual(wholeUse, '`app.users`');
+    assert.strictEqual(sqlStringUse, "'[object Object]'");
   });
 
   it('should read a setting that is not enumerable as one that is', () => {
@@ -268,7 +310,9 @@ describe('Options: each setting is read strictly', () => {
       { id: 1 },
       { sqlMode: nonEnumerable('ansiQuotes', true) }
     );
-    const whole = escapeId('app.users', nonEnumerable('forbidQualified', true));
+    const qualified = escapeId('app.users', {
+      unsafe: nonEnumerable('qualifiedNames', true),
+    });
 
     assert.strictEqual(inSqlMode, "'it''s'");
     assert.strictEqual(inOptions, "'it''s'");
@@ -276,7 +320,7 @@ describe('Options: each setting is read strictly', () => {
       sql: 'SELECT "dir\\" FROM t WHERE id = ?',
       values: [1],
     });
-    assert.strictEqual(whole, '`app.users`');
+    assert.strictEqual(qualified, '`app`.`users`');
     assert.throws(
       callWith(escape, "it's", {
         sqlMode: nonEnumerable('noBackslashEscapes', 'yes'),
@@ -329,7 +373,7 @@ describe('Options: an unknown name throws instead of being ignored', () => {
     );
     assert.throws(
       callWith(escapeId, 'app.users', { qualified: false }),
-      unknownOption('qualified', 'forbidQualified')
+      unknownOption('qualified', 'unsafe')
     );
     assert.throws(
       callWith(toPositional, 'SELECT :id', { id: 1 }, { timezone: 'Z' }),
@@ -352,7 +396,7 @@ describe('Options: an unknown name throws instead of being ignored', () => {
     );
     assert.throws(
       callWith(escapeId, 'app.users', { noBackslashEscapes: true }),
-      unknownOption('noBackslashEscapes', 'forbidQualified')
+      unknownOption('noBackslashEscapes', 'unsafe')
     );
   });
 
@@ -363,7 +407,7 @@ describe('Options: an unknown name throws instead of being ignored', () => {
     );
     assert.throws(
       callWith(escapeId, 'app.users', nonEnumerable('qualified', false)),
-      unknownOption('qualified', 'forbidQualified')
+      unknownOption('qualified', 'unsafe')
     );
     assert.throws(
       callWith(escape, "it's", {
@@ -375,7 +419,7 @@ describe('Options: an unknown name throws instead of being ignored', () => {
       callWith(format, 'UPDATE t SET ?', [{ id: 1 }], {
         unsafe: nonEnumerable('expandObject', true),
       }),
-      unknownUnsafeUse('expandObject', 'expandObjects')
+      unknownUnsafeUse('expandObject', escapeUses)
     );
   });
 
@@ -390,17 +434,45 @@ describe('Options: an unknown name throws instead of being ignored', () => {
 
   for (const value of unsafeValues)
     it(`should reject a name inside unsafe that escape and format do not take, even set to ${value}`, () => {
-      const error = unknownUnsafeUse('allColumns', 'expandObjects');
-
       assert.throws(
         callWith(escape, { id: 1 }, { unsafe: { allColumns: value } }),
-        error
+        unknownUnsafeUse('allColumns', escapeUses)
       );
       assert.throws(
         callWith(format, 'UPDATE t SET ?', [{ id: 1 }], {
           unsafe: { allColumns: value },
         }),
-        error
+        unknownUnsafeUse('allColumns', escapeUses)
+      );
+    });
+
+  for (const value of unsafeValues)
+    it(`should reject an unsafe use that escapeId does not take, even set to ${value}`, () => {
+      assert.throws(
+        callWith(escapeId, 'app.users', { unsafe: { toSqlString: value } }),
+        unknownUnsafeUse('toSqlString', 'qualifiedNames')
+      );
+      assert.throws(
+        callWith(escapeId, 'app.users', { unsafe: { expandObjects: value } }),
+        unknownUnsafeUse('expandObjects', 'qualifiedNames')
+      );
+    });
+
+  for (const value of unsafeValues)
+    it(`should reject forbidQualified as an unknown option, even set to ${value}`, () => {
+      assert.throws(
+        callWith(escapeId, 'app.users', { forbidQualified: value }),
+        unknownOption('forbidQualified', 'unsafe')
+      );
+      assert.throws(
+        callWith(format, 'SELECT ?? FROM t', ['app.users'], {
+          forbidQualified: value,
+        }),
+        unknownOption('forbidQualified', escapeOptions)
+      );
+      assert.throws(
+        callWith(createOptions, { forbidQualified: value }),
+        unknownOption('forbidQualified', escapeOptions)
       );
     });
 
@@ -452,7 +524,7 @@ describe('Options: stringifyObjects throws, saying what replaces it and pointing
   it('should list the options of a function that never took stringifyObjects', () => {
     assert.throws(
       callWith(escapeId, 'app.users', { stringifyObjects: true }),
-      unknownOption('stringifyObjects', 'forbidQualified')
+      unknownOption('stringifyObjects', 'unsafe')
     );
     assert.throws(
       callWith(
@@ -541,14 +613,16 @@ describe('Options: each call reads the options as they are when it runs', () => 
     ]);
   });
 
-  it('should follow expandObjects and forbidQualified changed on the same object between calls', () => {
+  it('should follow expandObjects and qualifiedNames changed on the same object between calls', () => {
     const options: EscapeOptions = { unsafe: { expandObjects: true } };
-    const identifierOptions = { forbidQualified: false };
+    const identifierOptions: EscapeIdOptions = {
+      unsafe: { qualifiedNames: true },
+    };
     const expanded = escape({ id: 1 }, options);
     const qualified = escapeId('app.users', identifierOptions);
 
     options.unsafe = { expandObjects: false };
-    identifierOptions.forbidQualified = true;
+    identifierOptions.unsafe = { qualifiedNames: false };
 
     const stringified = escape({ id: 1 }, options);
     const whole = escapeId('app.users', identifierOptions);

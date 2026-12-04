@@ -17,16 +17,18 @@ import {
   hasSqlString,
   isDate,
   isDefaultText,
+  isExpandable,
   isMark,
   isRecord,
   isTemporal,
+  rawSqlOf,
 } from '../value-kinds.js';
 import { writeDate } from './date.js';
-import { escapeId, toIdentifier } from './identifier.js';
+import { quoteIdentifier, toIdentifier } from './identifier.js';
 import { escapeString, escapeText, toText } from './string.js';
 import { writeTemporal } from './temporal.js';
 
-/** Counts the texts returned by `toSqlString`: any other value writes text that is empty or cannot form a comment with the characters around it. */
+/** Counts the SQL texts written as they are, from `raw()` or a `toSqlString` method: any other value writes text that is empty or cannot form a comment with the characters around it. */
 export let sqlStringsWritten = 0;
 
 /** Counts the objects `writeNonEmptyAssignments` writes as `key = value` pairs. */
@@ -50,7 +52,10 @@ const writeAssignments = (
       if (typeof value === 'function') continue;
 
       if (sql.length > 0) sql += ', ';
-      sql += escapeId(typeof key === 'string' ? key : toIdentifier(key));
+      sql += quoteIdentifier(
+        typeof key === 'string' ? key : toIdentifier(key),
+        modeFlags
+      );
       sql += ' = ';
       sql += escapeValue(value, false, modeFlags, true);
     }
@@ -66,7 +71,7 @@ const writeAssignments = (
     if (typeof value === 'function') continue;
 
     if (sql.length > 0) sql += ', ';
-    sql += escapeId(key);
+    sql += quoteIdentifier(key, modeFlags);
     sql += ' = ';
     sql += escapeValue(value, false, modeFlags, true);
   }
@@ -121,6 +126,34 @@ const writeSqlStringResult = (result: unknown): string => {
 
   return isDefaultText(result, text) ? rejectSqlStringResult() : text;
 };
+
+/** Writes the SQL of a value `raw()` created, or with `unsafe.toSqlString` what the `toSqlString` method of any object returns, or returns `undefined`. */
+const writeRawSql = (value: object, modeFlags: number): string | undefined => {
+  const rawSql = rawSqlOf(value);
+
+  if (rawSql !== undefined) {
+    sqlStringsWritten = (sqlStringsWritten + 1) | 0;
+
+    return rawSql;
+  }
+
+  if ((modeFlags & optionFlag.toSqlString) === 0 || !hasSqlString(value))
+    return undefined;
+
+  sqlStringsWritten = (sqlStringsWritten + 1) | 0;
+
+  const sql: unknown = value.toSqlString(sqlModeOf(modeFlags));
+
+  return typeof sql === 'string' ? sql : writeSqlStringResult(sql);
+};
+
+/** Tells whether `format` with `unsafe.expandObjects` may expand the value into `key = value` pairs: an object or a `Map` it does not write as SQL. */
+export const isExpandableIn = (
+  value: object,
+  modeFlags: number
+): value is Expand['value'] =>
+  isExpandable(value) &&
+  ((modeFlags & optionFlag.toSqlString) === 0 || !hasSqlString(value));
 
 export const writeNumber = (value: number): string => {
   const zeroIfFinite = value - value;
@@ -231,13 +264,10 @@ export const writeObjectUnlessText = (
   if (value instanceof Set) return writeList(Array.from(value), modeFlags);
   if (Buffer.isBuffer(value)) return bufferToString(value);
   if (value instanceof Uint8Array) return bufferToString(Buffer.from(value));
-  if (hasSqlString(value)) {
-    sqlStringsWritten = (sqlStringsWritten + 1) | 0;
 
-    const sql: unknown = value.toSqlString(sqlModeOf(modeFlags));
+  const sql = writeRawSql(value, modeFlags);
 
-    return typeof sql === 'string' ? sql : writeSqlStringResult(sql);
-  }
+  if (sql !== undefined) return sql;
   if (!topLevel) return undefined;
   if (isMark(value)) return writeNonEmptyAssignments(value.value, modeFlags);
   if (
@@ -259,15 +289,10 @@ const writeColumnObject = (
   if (value instanceof Set) return writeOnlyValue(Array.from(value), modeFlags);
   if (Buffer.isBuffer(value)) return bufferToString(value);
   if (value instanceof Uint8Array) return bufferToString(Buffer.from(value));
-  if (hasSqlString(value)) {
-    sqlStringsWritten = (sqlStringsWritten + 1) | 0;
 
-    const sql: unknown = value.toSqlString(sqlModeOf(modeFlags));
+  const sql = writeRawSql(value, modeFlags);
 
-    return typeof sql === 'string' ? sql : writeSqlStringResult(sql);
-  }
-
-  return writeObjectAsText(value, modeFlags);
+  return sql === undefined ? writeObjectAsText(value, modeFlags) : sql;
 };
 
 export const escapeNonDateObject = (

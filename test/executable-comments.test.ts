@@ -16,6 +16,7 @@ describe('Executable comments: a value that would end or nest the comment is rej
     sql: string;
     values: SqlValue[];
     sqlMode?: SqlMode;
+    toSqlString?: true;
     position: number;
   }[] = [
     {
@@ -88,6 +89,7 @@ describe('Executable comments: a value that would end or nest the comment is rej
       name: 'the text of toSqlString',
       sql: 'SELECT 1 /*!99999 , ? */',
       values: [{ toSqlString: () => '/*' }],
+      toSqlString: true,
       position: 20,
     },
     {
@@ -137,10 +139,14 @@ describe('Executable comments: a value that would end or nest the comment is rej
     },
   ];
 
-  for (const { name, sql, values, sqlMode, position } of cases)
+  for (const { name, sql, values, sqlMode, toSqlString, position } of cases)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, values, { unsafe: { expandObjects: true }, sqlMode }),
+        () =>
+          format(sql, values, {
+            unsafe: { expandObjects: true, toSqlString },
+            sqlMode,
+          }),
         commentDelimiterAt(position)
       );
     });

@@ -1,10 +1,11 @@
 import type { EscapeOptions, Expand, SqlValue } from '../types.js';
 import { writeDate } from '../escaping/date.js';
-import { escapeId } from '../escaping/identifier.js';
+import { quoteIdentifier } from '../escaping/identifier.js';
 import {
   assignmentsWritten,
   escapeNonDateObject,
   escapeValue,
+  isExpandableIn,
   rejectListBufferOrDateToSet,
   sqlStringsWritten,
   writeBoundAssignments,
@@ -104,7 +105,8 @@ const writeQuery = (
     const sqlStringsBefore = sqlStringsWritten;
     let escapedValue: string;
 
-    if (placeholderLength === 2) escapedValue = escapeId(currentValue);
+    if (placeholderLength === 2)
+      escapedValue = quoteIdentifier(currentValue, modeFlags);
     else if (typeof currentValue === 'number')
       escapedValue = writeNumber(currentValue);
     else if (typeof currentValue === 'bigint') escapedValue = `${currentValue}`;
@@ -163,7 +165,7 @@ const writeQuery = (
         written === undefined
           ? writeObjectAsText(currentValue, modeFlags)
           : written;
-    } else if (!isExpandable(currentValue)) {
+    } else if (!isExpandableIn(currentValue, modeFlags)) {
       if (isDate(currentValue)) {
         if (followsLetterOrComma(sql, chunkIndex, placeholderPosition)) {
           if (firstPossibleKeyword === NOT_SEARCHED)

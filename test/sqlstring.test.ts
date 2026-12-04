@@ -3,7 +3,7 @@
  * MIT LICENSE: https://github.com/mysqljs/sqlstring/blob/cd528556b4b6bcf300c3db515026935dedf7cfa1/LICENSE
  */
 
-import type { EscapeOptions } from '../src/index.ts';
+import type { EscapeIdOptions, EscapeOptions } from '../src/index.ts';
 import { Buffer } from 'node:buffer';
 import vm from 'node:vm';
 import { assert, test } from 'poku';
@@ -12,6 +12,8 @@ import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { noOwnName } from './__utils__/noOwnName.ts';
 
 const expandObjects: EscapeOptions = { unsafe: { expandObjects: true } };
+const sqlStrings: EscapeOptions = { unsafe: { toSqlString: true } };
+const qualifiedNames: EscapeIdOptions = { unsafe: { qualifiedNames: true } };
 
 test('value is quoted', () => {
   assert.strictEqual(escapeId('id'), '`id`');
@@ -48,26 +50,29 @@ test('value containing escapes is quoted', () => {
 });
 
 test('value containing separator is quoted', () => {
-  assert.strictEqual(escapeId('id1.id2'), '`id1`.`id2`');
+  assert.strictEqual(escapeId('id1.id2', qualifiedNames), '`id1`.`id2`');
 });
 
 test('value containing separator and escapes is quoted', () => {
-  assert.strictEqual(escapeId('id`1.i`d2'), '`id``1`.`i``d2`');
+  assert.strictEqual(escapeId('id`1.i`d2', qualifiedNames), '`id``1`.`i``d2`');
 });
 
-test('value containing separator is fully escaped when forbidQualified', () => {
-  assert.strictEqual(
-    escapeId('id1.id2', { forbidQualified: true }),
-    '`id1.id2`'
-  );
+test('value containing separator is fully escaped unless qualifiedNames is set', () => {
+  assert.strictEqual(escapeId('id1.id2'), '`id1.id2`');
 });
 
 test('arrays are turned into identifier lists', () => {
-  assert.strictEqual(escapeId(['a', 'b', 't.c']), '`a`, `b`, `t`.`c`');
+  assert.strictEqual(
+    escapeId(['a', 'b', 't.c'], qualifiedNames),
+    '`a`, `b`, `t`.`c`'
+  );
 });
 
 test('nested arrays are flattened', () => {
-  assert.strictEqual(escapeId(['a', ['b', ['t.c']]]), '`a`, `b`, `t`.`c`');
+  assert.strictEqual(
+    escapeId(['a', ['b', ['t.c']]], qualifiedNames),
+    '`a`, `b`, `t`.`c`'
+  );
 });
 
 test('undefined -> NULL', () => {
@@ -117,7 +122,7 @@ test('object values toSqlString is called', () => {
           toSqlString: () => 'LAST_INSERT_ID()',
         },
       },
-      expandObjects
+      { unsafe: { expandObjects: true, toSqlString: true } }
     ),
     '`id` = LAST_INSERT_ID()'
   );
@@ -125,18 +130,24 @@ test('object values toSqlString is called', () => {
 
 test('objects toSqlString is called', () => {
   assert.strictEqual(
-    escape({
-      toSqlString: () => '@foo_id',
-    }),
+    escape(
+      {
+        toSqlString: () => '@foo_id',
+      },
+      sqlStrings
+    ),
     '@foo_id'
   );
 });
 
 test('objects toSqlString is not quoted', () => {
   assert.strictEqual(
-    escape({
-      toSqlString: () => 'CURRENT_TIMESTAMP()',
-    }),
+    escape(
+      {
+        toSqlString: () => 'CURRENT_TIMESTAMP()',
+      },
+      sqlStrings
+    ),
     'CURRENT_TIMESTAMP()'
   );
 });
@@ -418,9 +429,13 @@ test('objects is not converted to values', () => {
   const fromToString = format('?', {
     toString: () => 'hello',
   });
-  const fromToSqlString = format('?', {
-    toSqlString: () => '@foo',
-  });
+  const fromToSqlString = format(
+    '?',
+    {
+      toSqlString: () => '@foo',
+    },
+    sqlStrings
+  );
 
   assert.strictEqual(fromPlainObject, "'[object Object]'");
   assert.strictEqual(fromToString, "'hello'");

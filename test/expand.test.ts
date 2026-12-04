@@ -32,6 +32,7 @@ import { unknownUnsafeUse } from './__utils__/unknownUnsafeUse.ts';
 const MARK = Symbol.for('sql-escaper.expand');
 const allColumns: ExpandOptions = { unsafe: { allColumns: true } };
 const expandObjects: EscapeOptions = { unsafe: { expandObjects: true } };
+const qualifiedNames: EscapeOptions = { unsafe: { qualifiedNames: true } };
 
 describe('expand: a marked object expands wherever it is bound', () => {
   const positions = [
@@ -169,7 +170,7 @@ describe('expand: marking an object never changes the text a SET clause produces
     {
       name: 'a dotted key',
       value: { 'a.b': 1 },
-      expected: 'UPDATE t SET `a`.`b` = 1',
+      expected: 'UPDATE t SET `a.b` = 1',
     },
     {
       name: 'a nested object',
@@ -220,6 +221,27 @@ describe('expand: marking an object never changes the text a SET clause produces
       assert.strictEqual(unmarked, expected);
     });
   }
+
+  it('should split a dotted key with qualifiedNames the same whether the object is marked, limited to its own keys, or not', () => {
+    const value = { 'a.b': 1 };
+    const marked = format(
+      'UPDATE t SET ?',
+      [expand(value, allColumns)],
+      qualifiedNames
+    );
+    const limited = format(
+      'UPDATE t SET ?',
+      [expand(value, { columns: ['a.b'] })],
+      qualifiedNames
+    );
+    const unmarked = format('UPDATE t SET ?', [value], {
+      unsafe: { expandObjects: true, qualifiedNames: true },
+    });
+
+    assert.strictEqual(marked, 'UPDATE t SET `a`.`b` = 1');
+    assert.strictEqual(limited, 'UPDATE t SET `a`.`b` = 1');
+    assert.strictEqual(unmarked, 'UPDATE t SET `a`.`b` = 1');
+  });
 });
 
 describe('expand: only a list of one value can be the value of a column', () => {
@@ -442,6 +464,7 @@ describe('expand: only the mark itself counts, never a lookalike', () => {
     {
       name: 'the description of the symbol used as a string key',
       value: { 'sql-escaper.expand': true, value: { id: 1 } },
+      uses: { qualifiedNames: true },
       inSet:
         "UPDATE t SET `sql-escaper`.`expand` = true, `value` = '[object Object]'",
     },
@@ -515,10 +538,12 @@ describe('expand: only the mark itself counts, never a lookalike', () => {
     { name: 'an array holding a mark', value: [expand({ id: 1 }, allColumns)] },
   ];
 
-  for (const { name, value, inSet } of lookalikes) {
+  for (const { name, value, uses, inSet } of lookalikes) {
     it(`should handle ${name} as the ordinary object it is`, () => {
       const inWhere = format('SELECT * FROM t WHERE ?', [value]);
-      const inSetClause = format('UPDATE t SET ?', [value], expandObjects);
+      const inSetClause = format('UPDATE t SET ?', [value], {
+        unsafe: { ...uses, expandObjects: true },
+      });
       const stringified = escape(value);
 
       assert.strictEqual(inWhere, "SELECT * FROM t WHERE '[object Object]'");
