@@ -21,15 +21,9 @@
 - Support for the [`NO_BACKSLASH_ESCAPES`](#sql-mode) SQL mode.
 - Support from **Node.js 12** onward _(**sqlstring** supports **Node.js 0.6**)_.
 
-> [!TIP]
->
-> **SQL Escaper** has the same API as the original [**sqlstring**](https://github.com/mysqljs/sqlstring) <sup>1</sup>, so it can be used as a drop-in replacement. If it breaks any **sqlstring** usage, please report it as a bug.
-
 > [!IMPORTANT]
 >
 > 🔐 **SQL Escaper** is intended to fix a potential [**SQL Injection vulnerability**](https://flattsecurity.medium.com/finding-an-unseen-sql-injection-by-bypassing-escape-functions-in-mysqljs-mysql-90b27f6542b4) reported in 2022. When the original [**sqlstring**](https://github.com/mysqljs/sqlstring) is combined with [**mysqljs/mysql**](https://github.com/mysqljs/mysql) or [**MySQL2**](https://github.com/sidorares/node-mysql2), objects passed as values can be expanded into SQL fragments, potentially allowing attackers to manipulate the query structure. See [sidorares/node-mysql2#4051](https://github.com/sidorares/node-mysql2/issues/4051) for details.
->
-> <sup>1</sup> In `format`, regardless of the `stringifyObjects` value, objects used outside of `SET` or `ON DUPLICATE KEY UPDATE` contexts are stringified as `'[object Object]'` unless you mark them with [**`expand`**](#expand). This is a security measure against that vulnerability and is not considered a breaking change for **sqlstring** usage.
 
 ---
 
@@ -60,21 +54,6 @@ deno add npm:sql-escaper
 npm i mysql2@latest
 ```
 
-### [mysqljs/mysql](https://github.com/mysqljs/mysql)
-
-You can use an override in your _package.json_:
-
-```json
-"dependencies": {
-  "mysql": "^2.18.1"
-},
-"overrides": {
-  "sqlstring": "npm:sql-escaper"
-}
-```
-
-Next, clean the `node_modules` and reinstall the dependencies (`npm i`).
-
 ---
 
 ## Usage
@@ -86,7 +65,7 @@ For _up-to-date_ documentation, always follow the [**README.md**](https://github
 ```js
 import { escape, escapeId, expand, format, raw } from 'sql-escaper';
 
-escape("Hello 'World'", true);
+escape("Hello 'World'");
 // => "'Hello \\'World\\''"
 
 escapeId('table.column');
@@ -103,7 +82,7 @@ format('INSERT INTO users SET ?', [
 format('SELECT * FROM users WHERE ?', [expand({ id: 42 })]);
 // => 'SELECT * FROM users WHERE `id` = 42'
 
-escape(raw('NOW()'), true);
+escape(raw('NOW()'));
 // => 'NOW()'
 ```
 
@@ -117,21 +96,78 @@ const { escape, escapeId, expand, format, raw } = require('sql-escaper');
 
 ## API
 
+### Options
+
+`escape` and `format` take their settings in one options object:
+
+```ts
+type EscapeOptions = {
+  stringifyObjects?: boolean;
+  timezone?: Timezone;
+  sqlMode?: SqlMode;
+  unsafe?: UnsafeUses;
+};
+```
+
+- `stringifyObjects`: writes an object not marked with [`expand`](#expand) as a string, as [Objects](#objects) and [Objects in SET clauses](#objects-in-set-clauses) describe.
+- `timezone`: the timezone [dates](#dates) are written in, `'local'` by default.
+- `sqlMode`: the [SQL mode](#sql-mode) of the server.
+- `unsafe`: every use the package does not recommend is asked for here, by name. None exists, so any name throws a `TypeError`.
+
+`escapeId` takes only `forbidQualified`, and `toPositional` only `sqlMode`.
+
+Each call reads only the object's own properties, as they are at that call, unless the object came from [`createOptions`](#createoptions). A value of the wrong type throws a `TypeError`, and so does an unknown name, inside `sqlMode` and `unsafe` too. The exceptions are `format` with no values or an empty array, and `toPositional` on a query without a placeholder, which only check that the options are an object, without reading them.
+
+> [!NOTE]
+>
+> **1.x** took these settings as positional arguments, which now throw a `TypeError`. The [**migration guide**](https://github.com/mysqljs/sql-escaper/blob/main/MIGRATION.md) shows the **2.0** call for each one.
+
+---
+
+### createOptions
+
+Reads the options once and returns them as a frozen object, which every function that takes options uses without reading them again. Create one for each set of settings passed on every call, as a driver keeps one for each connection or SQL mode:
+
+```ts
+createOptions(options?: EscapeOptions): PreparedOptions<EscapeOptions>
+createOptions(options: EscapeIdOptions): PreparedOptions<EscapeIdOptions>
+```
+
+```js
+const options = createOptions({
+  stringifyObjects: true,
+  timezone: 'Z',
+  sqlMode: { noBackslashEscapes: true },
+});
+
+format('SELECT * FROM users WHERE name = ?', ["it's"], options);
+// => "SELECT * FROM users WHERE name = 'it''s'"
+
+escape(new Date(Date.UTC(2012, 4, 7, 11, 42, 3, 2)), options);
+// => "'2012-05-07 11:42:03.002'"
+```
+
+It validates every option when it is called, as strictly as each call does, so an invalid setting throws a `TypeError` there, even one that a call would not have read, such as `format` with no values.
+
+The prepared object is a snapshot: later changes to the object passed in, or to what its getters return, are ignored, so create a new one to change a setting. A function given an option it does not take still throws a `TypeError`, as it does for the same plain object, so `forbidQualified` goes in an object of its own, for `escapeId`. Another copy of the package, such as the CommonJS build loaded next to the ESM one, reads a prepared object as plain options and writes the same output.
+
+---
+
 ### escape
 
 Escapes a value for safe use in SQL queries.
 
 ```ts
-escape(value: SqlValue, stringifyObjects?: boolean, timezone?: Timezone, sqlMode?: SqlMode): string
+escape(value: SqlValue, options?: EscapeOptions): string
 ```
 
 ```js
-escape(undefined, true); // 'NULL'
-escape(null, true); // 'NULL'
-escape(true, true); // 'true'
-escape(false, true); // 'false'
-escape(5, true); // '5'
-escape("Hello 'World", true); // "'Hello \\'World'"
+escape(undefined); // 'NULL'
+escape(null); // 'NULL'
+escape(true); // 'true'
+escape(false); // 'false'
+escape(5); // '5'
+escape("Hello 'World"); // "'Hello \\'World'"
 ```
 
 #### Dates
@@ -139,35 +175,35 @@ escape("Hello 'World", true); // "'Hello \\'World'"
 Dates are converted to `YYYY-MM-DD HH:mm:ss.sss` format:
 
 ```js
-escape(new Date(2012, 4, 7, 11, 42, 3, 2), true);
+escape(new Date(2012, 4, 7, 11, 42, 3, 2));
 // => "'2012-05-07 11:42:03.002'"
 ```
 
 Invalid dates return `NULL`:
 
 ```js
-escape(new Date(NaN), true); // 'NULL'
+escape(new Date(NaN)); // 'NULL'
 ```
 
-You can specify a timezone:
+The `timezone` option writes them in another timezone:
 
 ```js
 const date = new Date(Date.UTC(2012, 4, 7, 11, 42, 3, 2));
 
-escape(date, true, 'Z'); // "'2012-05-07 11:42:03.002'"
-escape(date, true, '+01'); // "'2012-05-07 12:42:03.002'"
-escape(date, true, '-05:00'); // "'2012-05-07 06:42:03.002'"
+escape(date, { timezone: 'Z' }); // "'2012-05-07 11:42:03.002'"
+escape(date, { timezone: '+01' }); // "'2012-05-07 12:42:03.002'"
+escape(date, { timezone: '-05:00' }); // "'2012-05-07 06:42:03.002'"
 ```
 
 #### Temporal
 
-Among [Temporal](https://tc39.es/proposal-temporal/) values, `Temporal.Instant` and `Temporal.ZonedDateTime` are absolute points in time and honor the `timezone` argument exactly like `Date`, with millisecond precision:
+Among [Temporal](https://tc39.es/proposal-temporal/) values, `Temporal.Instant` and `Temporal.ZonedDateTime` are absolute points in time and honor the `timezone` option exactly like `Date`, with millisecond precision:
 
 ```js
 const instant = Temporal.Instant.from('2012-05-07T11:42:03.002Z');
 
-escape(instant, true, 'Z'); // "'2012-05-07 11:42:03.002'"
-escape(instant, true, '+0200'); // "'2012-05-07 13:42:03.002'"
+escape(instant, { timezone: 'Z' }); // "'2012-05-07 11:42:03.002'"
+escape(instant, { timezone: '+0200' }); // "'2012-05-07 13:42:03.002'"
 ```
 
 `Temporal.PlainDateTime`, `Temporal.PlainDate`, and `Temporal.PlainTime` are wall-clock values and are emitted verbatim as `DATETIME` / `DATE` / `TIME` literals, ignoring `timezone`:
@@ -182,16 +218,16 @@ escape(Temporal.PlainTime.from('11:42:03')); // "'11:42:03'"
 Buffers are converted to hex strings:
 
 ```js
-escape(Buffer.from([0, 1, 254, 255]), true);
+escape(Buffer.from([0, 1, 254, 255]));
 // => "X'0001feff'"
 ```
 
 #### Objects
 
-When `stringifyObjects` is set to a non-nullish value **(recommended)**, objects are stringified instead of being expanded into `key = value` pairs, unless marked with [`expand`](#expand):
+When `stringifyObjects` is `true` **(recommended)** or `false`, objects are stringified instead of being expanded into `key = value` pairs, unless marked with [`expand`](#expand):
 
 ```js
-escape({ a: 'b' }, true);
+escape({ a: 'b' }, { stringifyObjects: true });
 // => "'[object Object]'"
 ```
 
@@ -200,14 +236,14 @@ An object without a `toString` method, such as `Object.create(null)` or `JSON.pa
 Objects with a `toSqlString` method are written as the SQL that method returns, without escaping:
 
 ```js
-escape({ toSqlString: () => 'NOW()' }, true);
+escape({ toSqlString: () => 'NOW()' });
 // => 'NOW()'
 ```
 
 A result that cannot be written as SQL, such as `undefined`, `NaN`, a date, a `Symbol`, a function, or an object whose text is missing or is only its type, like a plain object or a `Promise`, throws a `TypeError`:
 
 ```js
-escape({ toSqlString: async () => 'NOW()' }, true); // throws TypeError
+escape({ toSqlString: async () => 'NOW()' }); // throws TypeError
 ```
 
 Without `stringifyObjects`, plain objects are converted to `key = value` pairs **(discouraged)**:
@@ -275,20 +311,17 @@ escape({ tags: ['a', 'b'] }); // throws TypeError
 Arrays are turned into comma-separated lists:
 
 ```js
-escape([1, 2, 'c'], true);
+escape([1, 2, 'c']);
 // => "1, 2, 'c'"
 ```
 
 Nested arrays are turned into grouped lists (useful for bulk inserts):
 
 ```js
-escape(
-  [
-    [1, 2, 3],
-    [4, 5, 6],
-  ],
-  true
-);
+escape([
+  [1, 2, 3],
+  [4, 5, 6],
+]);
 // => '(1, 2, 3), (4, 5, 6)'
 ```
 
@@ -297,7 +330,7 @@ escape(
 Sets are treated like arrays:
 
 ```js
-escape(new Set([1, 2, 3]), true);
+escape(new Set([1, 2, 3]));
 // => '1, 2, 3'
 ```
 
@@ -308,7 +341,7 @@ escape(new Set([1, 2, 3]), true);
 Escapes an identifier (database, table, or column name).
 
 ```ts
-escapeId(value: SqlValue, forbidQualified?: boolean): string
+escapeId(value: SqlValue, options?: EscapeIdOptions): string
 ```
 
 ```js
@@ -325,7 +358,7 @@ escapeId('i`d');
 Qualified identifiers (with `.`) can be forbidden:
 
 ```js
-escapeId('id1.id2', true);
+escapeId('id1.id2', { forbidQualified: true });
 // => '`id1.id2`'
 ```
 
@@ -356,7 +389,7 @@ escapeId({ id: 1 }); // throws TypeError
 Formats a SQL query by replacing `?` placeholders with escaped values and `??` with escaped identifiers.
 
 ```ts
-format(sql: string, values?: SqlValue | SqlValue[], stringifyObjects?: boolean, timezone?: Timezone, sqlMode?: SqlMode): string
+format(sql: string, values?: SqlValue | SqlValue[], options?: EscapeOptions): string
 ```
 
 ```js
@@ -387,7 +420,7 @@ format('SELECT ??');
 >
 > The keys of an object expanded here become column names, so a request body bound as it arrives lets the client choose which columns the query changes. Set `stringifyObjects` to `true` so that only marked objects expand, and mark such an object with the columns it may expand through [`expand`](#expand).
 
-When `stringifyObjects` is falsy, objects used in `SET` or `ON DUPLICATE KEY UPDATE` contexts are expanded into `key = value` pairs [as `escape` expands them](#objects):
+When `stringifyObjects` is left out or `false`, objects used in `SET` or `ON DUPLICATE KEY UPDATE` contexts are expanded into `key = value` pairs [as `escape` expands them](#objects):
 
 ```js
 format('UPDATE users SET ?', [{ name: 'foo', email: 'bar@test.com' }]);
@@ -400,12 +433,12 @@ format(
 // => "INSERT INTO users (name, email) VALUES ('foo', 'bar@test.com') ON DUPLICATE KEY UPDATE `name` = 'foo', `email` = 'bar@test.com'"
 ```
 
-When `stringifyObjects` is truthy, only objects marked with [`expand`](#expand) are expanded in these contexts, and an unmarked object or `Map` throws a `TypeError` instead of producing a query the server rejects. Whatever `stringifyObjects` is, an array, a `Set`, a `Buffer`, a `Uint8Array`, a `Date`, or a `Temporal` value throws a `TypeError` there too, since it has no `key = value` pair to expand. Only an array or a `Set` that holds [`raw`](#raw) SQL is written as it is, since the raw SQL may set the columns:
+When `stringifyObjects` is `true`, only objects marked with [`expand`](#expand) are expanded in these contexts, and an unmarked object or `Map` throws a `TypeError` instead of producing a query the server rejects. Whatever `stringifyObjects` is, an array, a `Set`, a `Buffer`, a `Uint8Array`, a `Date`, or a `Temporal` value throws a `TypeError` there too, since it has no `key = value` pair to expand. Only an array or a `Set` that holds [`raw`](#raw) SQL is written as it is, since the raw SQL may set the columns:
 
 ```js
-format('UPDATE users SET ?', [{ name: 'foo' }], true); // throws TypeError
+format('UPDATE users SET ?', [{ name: 'foo' }], { stringifyObjects: true }); // throws TypeError
 format('UPDATE users SET ?', [['foo', 'bar@test.com']]); // throws TypeError
-format('UPDATE users SET ?', [new Date()], true); // throws TypeError
+format('UPDATE users SET ?', [new Date()], { stringifyObjects: true }); // throws TypeError
 ```
 
 #### Maps in SET clauses
@@ -436,7 +469,7 @@ When the server runs with the [`ANSI_QUOTES`](https://dev.mysql.com/doc/refman/5
 ```js
 const sqlMode = { ansiQuotes: true };
 
-format('SELECT "dir\\" FROM t WHERE id = ?', [1], false, 'local', sqlMode);
+format('SELECT "dir\\" FROM t WHERE id = ?', [1], { sqlMode });
 // => 'SELECT "dir\\" FROM t WHERE id = 1'
 ```
 
@@ -445,10 +478,10 @@ When the server runs with the [`NO_BACKSLASH_ESCAPES`](https://dev.mysql.com/doc
 ```js
 const sqlMode = { noBackslashEscapes: true };
 
-format('SELECT ? AS dir, ? AS name', ['C:\\', "it's"], false, 'local', sqlMode);
+format('SELECT ? AS dir, ? AS name', ['C:\\', "it's"], { sqlMode });
 // => "SELECT REPLACE('C:\\%', '\\%', LEFT('\\%', 1)) AS dir, 'it''s' AS name"
 
-format("SELECT 'C:\\' AS dir, ? AS name", ["it's"], false, 'local', sqlMode);
+format("SELECT 'C:\\' AS dir, ? AS name", ["it's"], { sqlMode });
 // throws TypeError
 ```
 
@@ -456,7 +489,7 @@ Also set `noBackslashEscapes` whenever the mode cannot be known for sure, for ex
 
 A string written in the query itself reads differently in each mode when it holds a backslash, so pass that text as a value instead. With the option set, `format` throws a `TypeError` where a quote follows an odd number of backslashes, as in the last query above.
 
-Setting `noBackslashEscapes` to anything other than a boolean throws a `TypeError`. `format` throws neither error when no values are provided, and an empty array counts as none.
+`format` does not throw this error when no values are provided, and an empty array counts as none.
 
 A value with a `toSqlString` method receives the SQL mode as its argument, to pass on to the `escape` or `format` calls that build its SQL. Text escaped before the outer call, such as a value escaped into a `raw` string, must be given the same mode by hand:
 
@@ -464,22 +497,10 @@ A value with a `toSqlString` method receives the SQL mode as its argument, to pa
 const sqlMode = { noBackslashEscapes: true };
 const author = {
   toSqlString: (mode) =>
-    format(
-      'SELECT id FROM users WHERE name = ?',
-      ["it's"],
-      false,
-      'local',
-      mode
-    ),
+    format('SELECT id FROM users WHERE name = ?', ["it's"], { sqlMode: mode }),
 };
 
-format(
-  'SELECT * FROM posts WHERE author_id IN (?)',
-  [author],
-  false,
-  'local',
-  sqlMode
-);
+format('SELECT * FROM posts WHERE author_id IN (?)', [author], { sqlMode });
 // => "SELECT * FROM posts WHERE author_id IN (SELECT id FROM users WHERE name = 'it''s')"
 ```
 
@@ -494,7 +515,7 @@ raw(sql: string): Raw
 ```
 
 ```js
-escape(raw('NOW()'), true);
+escape(raw('NOW()'));
 // => 'NOW()'
 ```
 
@@ -550,11 +571,11 @@ format('SELECT ?? FROM ?? WHERE ? AND status IN (?) LIMIT ?', [
 format(
   'UPDATE users SET ? WHERE id = ?',
   [expand({ name: 'foo' }), { id: true }],
-  true
+  { stringifyObjects: true }
 );
 // => "UPDATE users SET `name` = 'foo' WHERE id = '[object Object]'"
 
-escape(expand({ id: 1 }), true);
+escape(expand({ id: 1 }), { stringifyObjects: true });
 // => '`id` = 1'
 ```
 
@@ -604,7 +625,7 @@ isExpand({ id: 1 });
 Turns named placeholders into positional ones, `:name` into `?` and `::name` into `??`, and returns the values in placeholder order. It reads the query by the same rules as `format` and escapes nothing, so the result can go to `format` or to a prepared statement.
 
 ```ts
-toPositional(sql: string, values?: object, sqlMode?: SqlMode): PositionalQuery
+toPositional(sql: string, values?: object, options?: { sqlMode?: SqlMode }): PositionalQuery
 ```
 
 ```js
@@ -637,13 +658,17 @@ You can import the available types:
 
 ```ts
 import type {
+  EscapeIdOptions,
+  EscapeOptions,
   Expand,
   PositionalQuery,
+  PreparedOptions,
   Raw,
   SqlMode,
   SqlValue,
   TemporalValue,
   Timezone,
+  UnsafeUses,
 } from 'sql-escaper';
 ```
 
@@ -680,7 +705,7 @@ Each benchmark formats `10,000` queries using `format` with `100` values, compar
 This library performs **client-side escaping** to generate SQL strings. The syntax for `format` may look similar to a prepared statement, but it is not one. The escaped SQL is safe only on a connection where:
 
 - The character set cannot turn another character into a quote, a backslash, or a backtick, as with `utf8mb4`.
-- The [`NO_BACKSLASH_ESCAPES`](https://dev.mysql.com/doc/refman/5.7/en/sql-mode.html#sqlmode_no_backslash_escapes) SQL mode is disabled (the default for **MySQL** servers), unless `noBackslashEscapes` is set in the [SQL mode](#sql-mode) argument.
+- The [`NO_BACKSLASH_ESCAPES`](https://dev.mysql.com/doc/refman/5.7/en/sql-mode.html#sqlmode_no_backslash_escapes) SQL mode is disabled (the default for **MySQL** servers), unless `noBackslashEscapes` is set in the [SQL mode](#sql-mode) option.
 
 ### Structured user input
 

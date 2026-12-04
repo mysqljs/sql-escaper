@@ -371,7 +371,7 @@ describe('Named placeholders: ANSI quotes', () => {
     const actual = toPositional(
       'SELECT "dir\\" FROM t WHERE id = :id',
       values,
-      ansiQuotes
+      { sqlMode: ansiQuotes }
     );
 
     assert.deepStrictEqual(actual, {
@@ -381,11 +381,9 @@ describe('Named placeholders: ANSI quotes', () => {
   });
 
   it('should leave a name inside a double-quoted identifier as written', () => {
-    const actual = toPositional(
-      'SELECT "a:b" FROM t WHERE id = :id',
-      values,
-      ansiQuotes
-    );
+    const actual = toPositional('SELECT "a:b" FROM t WHERE id = :id', values, {
+      sqlMode: ansiQuotes,
+    });
 
     assert.deepStrictEqual(actual, {
       sql: 'SELECT "a:b" FROM t WHERE id = ?',
@@ -460,14 +458,14 @@ describe('Named placeholders: a quote that the two modes read differently', () =
   for (const { name, sql, position } of rejected) {
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => toPositional(sql, values, noBackslashEscapes),
+        () => toPositional(sql, values, { sqlMode: noBackslashEscapes }),
         ambiguousQuoteAt(position)
       );
     });
 
     it(`should reject ${name} when the values are undefined`, () => {
       assert.throws(
-        () => toPositional(sql, undefined, noBackslashEscapes),
+        () => toPositional(sql, undefined, { sqlMode: noBackslashEscapes }),
         ambiguousQuoteAt(position)
       );
     });
@@ -475,17 +473,17 @@ describe('Named placeholders: a quote that the two modes read differently', () =
 
   for (const { name, sql } of keptAsWritten)
     it(`should return ${name} as written, even without values`, () => {
-      const actual = toPositional(sql, undefined, noBackslashEscapes);
+      const actual = toPositional(sql, undefined, {
+        sqlMode: noBackslashEscapes,
+      });
 
       assert.deepStrictEqual(actual, { sql, values: [] });
     });
 
   it('should convert the placeholders before the string and keep it as written', () => {
-    const actual = toPositional(
-      "SELECT :id, 'C:\\' AS path",
-      values,
-      noBackslashEscapes
-    );
+    const actual = toPositional("SELECT :id, 'C:\\' AS path", values, {
+      sqlMode: noBackslashEscapes,
+    });
 
     assert.deepStrictEqual(actual, {
       sql: "SELECT ?, 'C:\\' AS path",
@@ -494,11 +492,9 @@ describe('Named placeholders: a quote that the two modes read differently', () =
   });
 
   it('should convert the placeholders before an executable comment that holds the string and ends right before *', () => {
-    const actual = toPositional(
-      "SELECT :id /*!40101 'C:\\' */*2",
-      values,
-      noBackslashEscapes
-    );
+    const actual = toPositional("SELECT :id /*!40101 'C:\\' */*2", values, {
+      sqlMode: noBackslashEscapes,
+    });
 
     assert.deepStrictEqual(actual, {
       sql: "SELECT ? /*!40101 'C:\\' */*2",
@@ -510,7 +506,7 @@ describe('Named placeholders: a quote that the two modes read differently', () =
     const actual = toPositional(
       "SELECT /*M! :name 'C:\\' */* FROM t WHERE id = :id",
       values,
-      noBackslashEscapes
+      { sqlMode: noBackslashEscapes }
     );
 
     assert.deepStrictEqual(actual, {
@@ -521,11 +517,9 @@ describe('Named placeholders: a quote that the two modes read differently', () =
 
   it('should convert the name before thousands of MariaDB comments that hold the string and end right before *', () => {
     const comments = "/*M! 'C:\\' */* 1 ".repeat(20000);
-    const actual = toPositional(
-      `SELECT :id ${comments}`,
-      values,
-      noBackslashEscapes
-    );
+    const actual = toPositional(`SELECT :id ${comments}`, values, {
+      sqlMode: noBackslashEscapes,
+    });
 
     assert.deepStrictEqual(actual, {
       sql: `SELECT ? ${comments}`,
@@ -537,7 +531,7 @@ describe('Named placeholders: a quote that the two modes read differently', () =
     const actual = toPositional(
       "SELECT :id, 'C:\\' AS path, @total := total:",
       values,
-      noBackslashEscapes
+      { sqlMode: noBackslashEscapes }
     );
 
     assert.deepStrictEqual(actual, {
@@ -550,7 +544,7 @@ describe('Named placeholders: a quote that the two modes read differently', () =
     const actual = toPositional(
       "SELECT 'C:\\\\' AS path, 'it''s :name' AS note FROM t WHERE id = :id",
       values,
-      noBackslashEscapes
+      { sqlMode: noBackslashEscapes }
     );
 
     assert.deepStrictEqual(actual, {

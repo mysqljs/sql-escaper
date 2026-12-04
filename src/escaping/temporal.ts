@@ -1,19 +1,18 @@
-import type { SqlMode, TemporalValue, Timezone } from '../types.js';
-import { toModeFlags } from '../mode-flags.js';
+import type { EscapeOptions, TemporalValue } from '../types.js';
+import {
+  readOptions,
+  rejectPositionalSettings,
+  valueOptions,
+} from '../options.js';
 import { writeDate } from './date.js';
 import { escapeText } from './string.js';
 
 export const writeTemporal = (
   value: TemporalValue,
-  timezone: Timezone | undefined,
   modeFlags: number
 ): string => {
   if (typeof value.epochMilliseconds === 'number')
-    return writeDate(
-      new Date(value.epochMilliseconds),
-      timezone || 'local',
-      modeFlags
-    );
+    return writeDate(new Date(value.epochMilliseconds), modeFlags);
 
   if (value[Symbol.toStringTag] === 'Temporal.PlainDateTime')
     return escapeText(value.toString().replace('T', ' '), modeFlags);
@@ -21,8 +20,13 @@ export const writeTemporal = (
   return escapeText(value.toString(), modeFlags);
 };
 
-export const temporalToString = (
+/** Writes a `Temporal` value as a quoted string: an instant in the timezone of the options, and a wall-clock value as it is. */
+export const temporalToString: (
   value: TemporalValue,
-  timezone?: Timezone,
-  sqlMode?: SqlMode
-): string => writeTemporal(value, timezone, toModeFlags(sqlMode));
+  options?: Pick<EscapeOptions, 'timezone' | 'sqlMode'>
+) => string = (value, options, positionalSqlMode?: unknown) => {
+  if (positionalSqlMode !== undefined)
+    rejectPositionalSettings(options, valueOptions);
+
+  return writeTemporal(value, readOptions(options, valueOptions));
+};

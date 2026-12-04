@@ -1,6 +1,12 @@
-import type { Expand, SqlMode, SqlValue, Timezone } from '../types.js';
+import type { EscapeOptions, Expand, SqlValue } from '../types.js';
 import { Buffer } from 'buffer';
-import { sqlModeByFlags, toModeFlags } from '../mode-flags.js';
+import { optionFlag, sqlModeOf } from '../mode-flags.js';
+import {
+  escapeOptions,
+  readOptions,
+  rejectPositionalSettings,
+  valueOptions,
+} from '../options.js';
 import {
   hasOwnProperty,
   hasSqlString,
@@ -29,7 +35,6 @@ const rejectListNotOneValue = (): never => {
 
 const writeAssignments = (
   object: Expand['value'],
-  timezone: Timezone | undefined,
   modeFlags: number,
   omittedKey?: string
 ): string => {
@@ -42,7 +47,7 @@ const writeAssignments = (
       if (sql.length > 0) sql += ', ';
       sql += escapeId(typeof key === 'string' ? key : toIdentifier(key));
       sql += ' = ';
-      sql += escapeValue(value, true, timezone, false, modeFlags, true);
+      sql += escapeValue(value, false, modeFlags, true);
     }
 
     return sql;
@@ -58,7 +63,7 @@ const writeAssignments = (
     if (sql.length > 0) sql += ', ';
     sql += escapeId(key);
     sql += ' = ';
-    sql += escapeValue(value, true, timezone, false, modeFlags, true);
+    sql += escapeValue(value, false, modeFlags, true);
   }
 
   return sql;
@@ -123,11 +128,10 @@ export const writeNumber = (value: number): string => {
 
 export const writeNonEmptyAssignments = (
   object: Expand['value'],
-  timezone: Timezone | undefined,
   modeFlags: number,
   omittedKey?: string
 ): string => {
-  const sql = writeAssignments(object, timezone, modeFlags, omittedKey);
+  const sql = writeAssignments(object, modeFlags, omittedKey);
 
   if (sql.length === 0) rejectNoColumnToSet();
 
@@ -139,11 +143,10 @@ export const writeNonEmptyAssignments = (
 /** Writes the value bound to a placeholder that starts an assignment, where a Temporal with no column to set is refused as the date it is. */
 export const writeBoundAssignments = (
   object: Expand['value'],
-  timezone: Timezone | undefined,
   modeFlags: number,
   omittedKey?: string
 ): string => {
-  const sql = writeAssignments(object, timezone, modeFlags, omittedKey);
+  const sql = writeAssignments(object, modeFlags, omittedKey);
 
   if (sql.length === 0) {
     if (isTemporal(object)) rejectListBufferOrDateToSet();
@@ -155,20 +158,20 @@ export const writeBoundAssignments = (
 };
 
 /** Turns every own key of the object into a column. For an object the code did not build, limit the columns with `escape(expand(object, columns))` instead. */
-export const objectToValues = (
+export const objectToValues: (
   object: Record<string, SqlValue> | Map<string, SqlValue>,
-  timezone?: Timezone,
-  sqlMode?: SqlMode
-): string => writeAssignments(object, timezone, toModeFlags(sqlMode));
+  options?: Pick<EscapeOptions, 'timezone' | 'sqlMode'>
+) => string = (object, options, positionalSqlMode?: unknown) => {
+  if (positionalSqlMode !== undefined)
+    rejectPositionalSettings(options, valueOptions);
+
+  return writeAssignments(object, readOptions(options, valueOptions));
+};
 
 export const bufferToString = (buffer: Buffer): string =>
   `X${escapeString(buffer.toString('hex'))}`;
 
-const writeList = (
-  array: SqlValue[],
-  timezone: Timezone | undefined,
-  modeFlags: number
-): string => {
+const writeList = (array: SqlValue[], modeFlags: number): string => {
   const length = array.length;
   let sql = '';
 
@@ -177,70 +180,66 @@ const writeList = (
 
     const value = array[index];
 
-    if (Array.isArray(value))
-      sql += `(${writeList(value, timezone, modeFlags)})`;
+    if (Array.isArray(value)) sql += `(${writeList(value, modeFlags)})`;
     else if (value instanceof Set)
-      sql += `(${writeList(Array.from(value), timezone, modeFlags)})`;
-    else sql += escapeValue(value, true, timezone, false, modeFlags);
+      sql += `(${writeList(Array.from(value), modeFlags)})`;
+    else sql += escapeValue(value, false, modeFlags);
   }
 
   return sql;
 };
 
-const writeOnlyValue = (
-  list: SqlValue[],
-  timezone: Timezone | undefined,
-  modeFlags: number
-): string => {
+const writeOnlyValue = (list: SqlValue[], modeFlags: number): string => {
   if (list.length !== 1) rejectListNotOneValue();
 
   const value = list[0];
 
-  if (Array.isArray(value))
-    return `(${writeOnlyValue(value, timezone, modeFlags)})`;
+  if (Array.isArray(value)) return `(${writeOnlyValue(value, modeFlags)})`;
   if (value instanceof Set)
-    return `(${writeOnlyValue(Array.from(value), timezone, modeFlags)})`;
+    return `(${writeOnlyValue(Array.from(value), modeFlags)})`;
 
-  return escapeValue(value, true, timezone, false, modeFlags);
+  return escapeValue(value, false, modeFlags);
 };
 
-export const arrayToList = (
+/** Writes a list as comma-separated values, and each nested list as a group in parentheses. */
+export const arrayToList: (
   array: SqlValue[],
-  timezone?: Timezone,
-  sqlMode?: SqlMode
-): string => writeList(array, timezone, toModeFlags(sqlMode));
+  options?: Pick<EscapeOptions, 'timezone' | 'sqlMode'>
+) => string = (array, options, positionalSqlMode?: unknown) => {
+  if (positionalSqlMode !== undefined)
+    rejectPositionalSettings(options, valueOptions);
+
+  return writeList(array, readOptions(options, valueOptions));
+};
 
 export const writeObjectAsText = (value: object, modeFlags: number): string =>
   escapeText(objectToText(value), modeFlags);
 
-// biome-ignore lint/complexity/useMaxParams: an options object would allocate on every escaped value
+/** Writes an object that has a form other than text, or returns `undefined`. An unmarked object expands only at the top level of an `escape` call that leaves `stringifyObjects` out. */
 export const writeObjectUnlessText = (
   value: Extract<SqlValue, object>,
-  stringifyObjects: boolean | undefined,
-  timezone: Timezone | undefined,
   topLevel: boolean,
   modeFlags: number
 ): string | undefined => {
-  if (isTemporal(value)) return writeTemporal(value, timezone, modeFlags);
-  if (Array.isArray(value)) return writeList(value, timezone, modeFlags);
-  if (value instanceof Set)
-    return writeList(Array.from(value), timezone, modeFlags);
+  if (isTemporal(value)) return writeTemporal(value, modeFlags);
+  if (Array.isArray(value)) return writeList(value, modeFlags);
+  if (value instanceof Set) return writeList(Array.from(value), modeFlags);
   if (Buffer.isBuffer(value)) return bufferToString(value);
   if (value instanceof Uint8Array) return bufferToString(Buffer.from(value));
   if (hasSqlString(value)) {
     sqlStringsWritten = (sqlStringsWritten + 1) | 0;
 
-    const sql: unknown = value.toSqlString(sqlModeByFlags[modeFlags]);
+    const sql: unknown = value.toSqlString(sqlModeOf(modeFlags));
 
     return typeof sql === 'string' ? sql : writeSqlStringResult(sql);
   }
-  if (topLevel && isMark(value))
-    return writeNonEmptyAssignments(value.value, timezone, modeFlags);
+  if (!topLevel) return undefined;
+  if (isMark(value)) return writeNonEmptyAssignments(value.value, modeFlags);
   if (
-    (stringifyObjects === undefined || stringifyObjects === null) &&
+    (modeFlags & optionFlag.stringifyObjectsGiven) === 0 &&
     (isRecord(value) || value instanceof Map)
   )
-    return writeNonEmptyAssignments(value, timezone, modeFlags);
+    return writeNonEmptyAssignments(value, modeFlags);
 
   return undefined;
 };
@@ -248,19 +247,17 @@ export const writeObjectUnlessText = (
 // A copy of the dispatch in writeObjectUnlessText: a branch there grows it past the bytecode V8 inlines into format.
 const writeColumnObject = (
   value: Extract<SqlValue, object>,
-  timezone: Timezone | undefined,
   modeFlags: number
 ): string => {
-  if (isTemporal(value)) return writeTemporal(value, timezone, modeFlags);
-  if (Array.isArray(value)) return writeOnlyValue(value, timezone, modeFlags);
-  if (value instanceof Set)
-    return writeOnlyValue(Array.from(value), timezone, modeFlags);
+  if (isTemporal(value)) return writeTemporal(value, modeFlags);
+  if (Array.isArray(value)) return writeOnlyValue(value, modeFlags);
+  if (value instanceof Set) return writeOnlyValue(Array.from(value), modeFlags);
   if (Buffer.isBuffer(value)) return bufferToString(value);
   if (value instanceof Uint8Array) return bufferToString(Buffer.from(value));
   if (hasSqlString(value)) {
     sqlStringsWritten = (sqlStringsWritten + 1) | 0;
 
-    const sql: unknown = value.toSqlString(sqlModeByFlags[modeFlags]);
+    const sql: unknown = value.toSqlString(sqlModeOf(modeFlags));
 
     return typeof sql === 'string' ? sql : writeSqlStringResult(sql);
   }
@@ -268,33 +265,21 @@ const writeColumnObject = (
   return writeObjectAsText(value, modeFlags);
 };
 
-// biome-ignore lint/complexity/useMaxParams: an options object would allocate on every escaped value
 export const escapeNonDateObject = (
   value: Extract<SqlValue, object>,
-  stringifyObjects: boolean | undefined,
-  timezone: Timezone | undefined,
   topLevel: boolean,
   modeFlags: number,
   columnValue?: boolean
 ): string => {
-  if (columnValue) return writeColumnObject(value, timezone, modeFlags);
+  if (columnValue) return writeColumnObject(value, modeFlags);
 
-  const written = writeObjectUnlessText(
-    value,
-    stringifyObjects,
-    timezone,
-    topLevel,
-    modeFlags
-  );
+  const written = writeObjectUnlessText(value, topLevel, modeFlags);
 
   return written === undefined ? writeObjectAsText(value, modeFlags) : written;
 };
 
-// biome-ignore lint/complexity/useMaxParams: an options object would allocate on every escaped value
 export const escapeValue = (
   value: SqlValue,
-  stringifyObjects: boolean | undefined,
-  timezone: Timezone | undefined,
   topLevel: boolean,
   modeFlags: number,
   columnValue?: boolean
@@ -313,15 +298,8 @@ export const escapeValue = (
 
     case 'object':
       return isDate(value)
-        ? writeDate(value, timezone || 'local', modeFlags)
-        : escapeNonDateObject(
-            value,
-            stringifyObjects,
-            timezone,
-            topLevel,
-            modeFlags,
-            columnValue
-          );
+        ? writeDate(value, modeFlags)
+        : escapeNonDateObject(value, topLevel, modeFlags, columnValue);
 
     case 'string':
       return escapeText(value, modeFlags);
@@ -331,17 +309,15 @@ export const escapeValue = (
   }
 };
 
-export const escape = (
-  value: SqlValue,
-  stringifyObjects?: boolean,
-  timezone?: Timezone,
-  sqlMode?: SqlMode
-): string =>
-  escapeValue(
-    value,
-    stringifyObjects,
-    timezone,
-    true,
-    toModeFlags(sqlMode),
-    false
-  );
+/** Escapes a value for use in SQL: a string as a quoted literal, a list as comma-separated values, and an object as `key = value` pairs or a quoted string, as `stringifyObjects` sets. */
+export const escape: (value: SqlValue, options?: EscapeOptions) => string = (
+  value,
+  options,
+  positionalTimezone?: unknown,
+  positionalSqlMode?: unknown
+) => {
+  if (positionalTimezone !== undefined || positionalSqlMode !== undefined)
+    rejectPositionalSettings(options, escapeOptions);
+
+  return escapeValue(value, true, readOptions(options, escapeOptions), false);
+};

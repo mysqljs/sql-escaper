@@ -13,7 +13,8 @@ class Price {
 }
 
 const price: { amount: number } = new Price();
-const format = (sql: string, values?: SqlValue) => _format(sql, values, true);
+const format = (sql: string, values?: SqlValue) =>
+  _format(sql, values, { stringifyObjects: true });
 
 describe('stringifyObjects as true: an object bound where a value is expected stays one quoted string', () => {
   it('should not generate a SQL fragment for object { email: 1 }', () => {

@@ -1,0 +1,551 @@
+import type { EscapeIdOptions, EscapeOptions, SqlMode } from '../src/index.ts';
+import { Temporal } from '@js-temporal/polyfill';
+import { assert, describe, it } from 'poku';
+import {
+  arrayToList,
+  dateToString,
+  escape,
+  escapeId,
+  format,
+  objectToValues,
+  temporalToString,
+  toPositional,
+} from '../src/index.ts';
+
+type Callee = (...args: never[]) => unknown;
+
+const migrationGuide =
+  'https://github.com/mysqljs/sql-escaper/blob/main/MIGRATION.md';
+const escapeExample = "{ timezone: 'Z' }";
+const escapeIdExample = '{ forbidQualified: true }';
+const toPositionalExample = '{ sqlMode: { noBackslashEscapes: true } }';
+const date = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
+
+const callWith =
+  (callee: Callee, ...args: unknown[]) =>
+  () =>
+    Reflect.apply(callee, undefined, args);
+
+const nonEnumerable = (name: string, value: unknown) =>
+  Object.defineProperty({}, name, { value });
+
+const notOptionsObject = (received: string, example: string) => ({
+  name: 'TypeError',
+  message: `argument options must be an object, received ${received}: pass the settings in one object, such as ${example}, instead of positional arguments, as the migration guide shows: ${migrationGuide}`,
+});
+
+const argumentAfterOptions = (example: string) => ({
+  name: 'TypeError',
+  message: `received an argument after options: pass the settings in one object, such as ${example}, instead of positional arguments, as the migration guide shows: ${migrationGuide}`,
+});
+
+const notBoolean = (path: string, received: string) => ({
+  name: 'TypeError',
+  message: `${path} must be a boolean, received ${received}`,
+});
+
+const notObject = (path: string, received: string) => ({
+  name: 'TypeError',
+  message: `${path} must be an object, received ${received}`,
+});
+
+const unknownOption = (name: string, options: string) => ({
+  name: 'TypeError',
+  message: `${name} is not an option: the options are ${options}`,
+});
+
+describe('Options: a 1.x call with positional settings throws, pointing to the migration guide', () => {
+  const calls = [
+    {
+      name: 'escape given stringifyObjects',
+      call: callWith(escape, { id: 1 }, true),
+      error: notOptionsObject('boolean', escapeExample),
+    },
+    {
+      name: 'escape given stringifyObjects and a timezone',
+      call: callWith(escape, date, false, 'Z'),
+      error: notOptionsObject('boolean', escapeExample),
+    },
+    {
+      name: 'escape given a timezone after an undefined stringifyObjects',
+      call: callWith(escape, date, undefined, 'Z'),
+      error: argumentAfterOptions(escapeExample),
+    },
+    {
+      name: 'escape given a SQL mode after undefined settings',
+      call: callWith(escape, "it's", undefined, undefined, {
+        noBackslashEscapes: true,
+      }),
+      error: argumentAfterOptions(escapeExample),
+    },
+    {
+      name: 'format given stringifyObjects',
+      call: callWith(format, 'UPDATE t SET ?', [{ id: 1 }], false),
+      error: notOptionsObject('boolean', escapeExample),
+    },
+    {
+      name: 'format given stringifyObjects and no value to write',
+      call: callWith(format, 'SELECT 1', [], true),
+      error: notOptionsObject('boolean', escapeExample),
+    },
+    {
+      name: 'format given null as stringifyObjects',
+      call: callWith(format, 'SELECT ?', [1], null),
+      error: notOptionsObject('null', escapeExample),
+    },
+    {
+      name: 'format given a timezone after an undefined stringifyObjects',
+      call: callWith(format, 'SELECT ?', [date], undefined, 'Z'),
+      error: argumentAfterOptions(escapeExample),
+    },
+    {
+      name: 'format given a SQL mode after undefined settings',
+      call: callWith(format, 'SELECT ?', ["it's"], undefined, undefined, {
+        noBackslashEscapes: true,
+      }),
+      error: argumentAfterOptions(escapeExample),
+    },
+    {
+      name: 'escapeId given forbidQualified',
+      call: callWith(escapeId, 'app.users', true),
+      error: notOptionsObject('boolean', escapeIdExample),
+    },
+    {
+      name: 'toPositional given null as the SQL mode',
+      call: callWith(toPositional, 'SELECT :id', { id: 1 }, null),
+      error: notOptionsObject('null', toPositionalExample),
+    },
+    {
+      name: 'arrayToList given a timezone',
+      call: callWith(arrayToList, [date], 'Z'),
+      error: notOptionsObject('string', escapeExample),
+    },
+    {
+      name: 'objectToValues given a SQL mode after an undefined timezone',
+      call: callWith(objectToValues, { name: "it's" }, undefined, {
+        noBackslashEscapes: true,
+      }),
+      error: argumentAfterOptions(escapeExample),
+    },
+    {
+      name: 'dateToString given a timezone',
+      call: callWith(dateToString, date, 'Z'),
+      error: notOptionsObject('string', escapeExample),
+    },
+    {
+      name: 'temporalToString given a timezone',
+      call: callWith(
+        temporalToString,
+        Temporal.Instant.from('2026-01-02T03:04:05Z'),
+        'Z'
+      ),
+      error: notOptionsObject('string', escapeExample),
+    },
+    {
+      name: 'escape given an array as its options',
+      call: callWith(escape, 'a', []),
+      error: notOptionsObject('array', escapeExample),
+    },
+  ];
+
+  for (const { name, call, error } of calls)
+    it(`should throw for ${name}`, () => {
+      assert.throws(call, error);
+    });
+});
+
+describe('Options: each setting is read strictly', () => {
+  const notBooleans = [
+    { value: 1, received: 'number' },
+    { value: 'true', received: 'string' },
+    { value: null, received: 'null' },
+  ];
+
+  for (const { value, received } of notBooleans)
+    it(`should reject ${JSON.stringify(value)} as a boolean setting, naming the type it received`, () => {
+      assert.throws(
+        callWith(escape, { id: 1 }, { stringifyObjects: value }),
+        notBoolean('stringifyObjects', received)
+      );
+      assert.throws(
+        callWith(format, 'UPDATE t SET ?', [{ id: 1 }], {
+          stringifyObjects: value,
+        }),
+        notBoolean('stringifyObjects', received)
+      );
+      assert.throws(
+        callWith(format, 'SELECT "a" FROM t WHERE id = ?', [1], {
+          sqlMode: { ansiQuotes: value },
+        }),
+        notBoolean('sqlMode.ansiQuotes', received)
+      );
+      assert.throws(
+        callWith(
+          toPositional,
+          'SELECT :id',
+          { id: 1 },
+          {
+            sqlMode: { ansiQuotes: value },
+          }
+        ),
+        notBoolean('sqlMode.ansiQuotes', received)
+      );
+      assert.throws(
+        callWith(escapeId, 'app.users', { forbidQualified: value }),
+        notBoolean('forbidQualified', received)
+      );
+    });
+
+  const notStrings = [
+    { value: 2, received: 'number' },
+    { value: null, received: 'null' },
+    { value: new Date(0), received: 'object' },
+  ];
+
+  for (const { value, received } of notStrings)
+    it(`should reject ${JSON.stringify(value)} as the timezone, even with no date to write`, () => {
+      const error = {
+        name: 'TypeError',
+        message: `timezone must be a string such as 'local', 'Z', or '+02:00', received ${received}`,
+      };
+
+      assert.throws(callWith(escape, 'a', { timezone: value }), error);
+      assert.throws(
+        callWith(format, 'SELECT ?', ['a'], { timezone: value }),
+        error
+      );
+      assert.throws(callWith(arrayToList, ['a'], { timezone: value }), error);
+    });
+
+  const notObjects = [
+    { value: true, received: 'boolean' },
+    { value: 'NO_BACKSLASH_ESCAPES', received: 'string' },
+    { value: null, received: 'null' },
+    { value: ['noBackslashEscapes'], received: 'array' },
+  ];
+
+  for (const { value, received } of notObjects)
+    it(`should reject ${JSON.stringify(value)} as the SQL mode or the unsafe uses`, () => {
+      assert.throws(
+        callWith(escape, "it's", { sqlMode: value }),
+        notObject('sqlMode', received)
+      );
+      assert.throws(
+        callWith(toPositional, 'SELECT :id', { id: 1 }, { sqlMode: value }),
+        notObject('sqlMode', received)
+      );
+      assert.throws(
+        callWith(format, 'SELECT ?', ['a'], { unsafe: value }),
+        notObject('unsafe', received)
+      );
+    });
+
+  it('should ignore inherited settings', () => {
+    const inheritedStringify: EscapeOptions = Object.create({
+      stringifyObjects: true,
+    });
+    const inheritedTimezone: EscapeOptions = Object.create({
+      timezone: '+02:00',
+    });
+    const inheritedAnsiQuotes: SqlMode = Object.create({ ansiQuotes: true });
+    const inheritedForbid: EscapeIdOptions = Object.create({
+      forbidQualified: true,
+    });
+    const stringified = escape({ id: 1 }, inheritedStringify);
+    const timezone = escape(new Date(2026, 0, 2, 3, 4, 5), inheritedTimezone);
+    const ansiQuotes = format('SELECT "dir\\" FROM t WHERE id = ?', [1], {
+      sqlMode: inheritedAnsiQuotes,
+    });
+    const qualified = escapeId('app.users', inheritedForbid);
+
+    assert.strictEqual(stringified, '`id` = 1');
+    assert.strictEqual(timezone, "'2026-01-02 03:04:05.000'");
+    assert.strictEqual(ansiQuotes, 'SELECT "dir\\" FROM t WHERE id = ?');
+    assert.strictEqual(qualified, '`app`.`users`');
+  });
+
+  it('should read a setting that is not enumerable as one that is', () => {
+    const inSqlMode = escape("it's", {
+      sqlMode: nonEnumerable('noBackslashEscapes', true),
+    });
+    const inOptions = escape(
+      "it's",
+      nonEnumerable('sqlMode', { noBackslashEscapes: true })
+    );
+    const converted = toPositional(
+      'SELECT "dir\\" FROM t WHERE id = :id',
+      { id: 1 },
+      { sqlMode: nonEnumerable('ansiQuotes', true) }
+    );
+    const whole = escapeId('app.users', nonEnumerable('forbidQualified', true));
+
+    assert.strictEqual(inSqlMode, "'it''s'");
+    assert.strictEqual(inOptions, "'it''s'");
+    assert.deepStrictEqual(converted, {
+      sql: 'SELECT "dir\\" FROM t WHERE id = ?',
+      values: [1],
+    });
+    assert.strictEqual(whole, '`app.users`');
+    assert.throws(
+      callWith(escape, "it's", {
+        sqlMode: nonEnumerable('noBackslashEscapes', 'yes'),
+      }),
+      notBoolean('sqlMode.noBackslashEscapes', 'string')
+    );
+  });
+
+  it('should read a setting set to undefined as left out', () => {
+    const options: EscapeOptions = {
+      stringifyObjects: undefined,
+      timezone: undefined,
+      sqlMode: { ansiQuotes: undefined, noBackslashEscapes: undefined },
+      unsafe: undefined,
+    };
+    const actual = format('UPDATE t SET ? WHERE note = ?', [
+      { at: new Date(2026, 0, 2, 3, 4, 5) },
+      "it's",
+    ]);
+    const withOptions = format(
+      'UPDATE t SET ? WHERE note = ?',
+      [{ at: new Date(2026, 0, 2, 3, 4, 5) }, "it's"],
+      options
+    );
+
+    assert.strictEqual(
+      actual,
+      "UPDATE t SET `at` = '2026-01-02 03:04:05.000' WHERE note = 'it\\'s'"
+    );
+    assert.strictEqual(withOptions, actual);
+  });
+});
+
+describe('Options: an unknown name throws instead of being ignored', () => {
+  it('should reject an unknown option, listing the options the function takes', () => {
+    const escapeOptions = 'stringifyObjects, timezone, sqlMode, and unsafe';
+
+    assert.throws(
+      callWith(escape, date, { timezon: 'Z' }),
+      unknownOption('timezon', escapeOptions)
+    );
+    assert.throws(
+      callWith(format, 'SELECT ?', [date], { tz: 'Z' }),
+      unknownOption('tz', escapeOptions)
+    );
+    assert.throws(
+      callWith(escapeId, 'app.users', { qualified: false }),
+      unknownOption('qualified', 'forbidQualified')
+    );
+    assert.throws(
+      callWith(toPositional, 'SELECT :id', { id: 1 }, { timezone: 'Z' }),
+      unknownOption('timezone', 'sqlMode')
+    );
+    assert.throws(
+      callWith(arrayToList, [date], { stringifyObjects: true }),
+      unknownOption('stringifyObjects', 'timezone and sqlMode')
+    );
+  });
+
+  it('should reject a SQL mode given where the options go, as toPositional took it in 1.x, pointing to the migration guide', () => {
+    const insideSqlMode = (name: string) => ({
+      name: 'TypeError',
+      message: `${name} is not an option: set it inside sqlMode, such as { sqlMode: { ${name}: true } }, as the migration guide shows: ${migrationGuide}`,
+    });
+
+    assert.throws(
+      callWith(toPositional, 'SELECT :id', { id: 1 }, { ansiQuotes: true }),
+      insideSqlMode('ansiQuotes')
+    );
+    assert.throws(
+      callWith(format, 'SELECT ?', ["it's"], { noBackslashEscapes: true }),
+      insideSqlMode('noBackslashEscapes')
+    );
+    assert.throws(
+      callWith(escapeId, 'app.users', { noBackslashEscapes: true }),
+      unknownOption('noBackslashEscapes', 'forbidQualified')
+    );
+  });
+
+  it('should reject an unknown name that is not enumerable', () => {
+    assert.throws(
+      callWith(escape, date, nonEnumerable('timezon', 'Z')),
+      unknownOption(
+        'timezon',
+        'stringifyObjects, timezone, sqlMode, and unsafe'
+      )
+    );
+    assert.throws(
+      callWith(escapeId, 'app.users', nonEnumerable('qualified', false)),
+      unknownOption('qualified', 'forbidQualified')
+    );
+    assert.throws(
+      callWith(escape, "it's", {
+        sqlMode: nonEnumerable('noBackslashEscape', true),
+      }),
+      {
+        name: 'TypeError',
+        message:
+          'sqlMode.noBackslashEscape is not a SQL mode: the SQL modes are ansiQuotes and noBackslashEscapes',
+      }
+    );
+    assert.throws(
+      callWith(format, 'UPDATE t SET ?', [{ id: 1 }], {
+        unsafe: nonEnumerable('expandObjects', true),
+      }),
+      {
+        name: 'TypeError',
+        message:
+          'unsafe.expandObjects is not an unsafe use: there is none to turn on, so leave unsafe out',
+      }
+    );
+  });
+
+  it('should reject an unknown SQL mode', () => {
+    assert.throws(
+      callWith(escape, "it's", { sqlMode: { noBackslashEscape: true } }),
+      {
+        name: 'TypeError',
+        message:
+          'sqlMode.noBackslashEscape is not a SQL mode: the SQL modes are ansiQuotes and noBackslashEscapes',
+      }
+    );
+  });
+
+  const unsafeValues = [true, false, undefined];
+
+  for (const value of unsafeValues)
+    it(`should reject any name inside unsafe, even set to ${value}`, () => {
+      const error = {
+        name: 'TypeError',
+        message:
+          'unsafe.expandObjects is not an unsafe use: there is none to turn on, so leave unsafe out',
+      };
+
+      assert.throws(
+        callWith(escape, { id: 1 }, { unsafe: { expandObjects: value } }),
+        error
+      );
+      assert.throws(
+        callWith(format, 'UPDATE t SET ?', [{ id: 1 }], {
+          unsafe: { expandObjects: value },
+        }),
+        error
+      );
+    });
+
+  it('should write with an empty unsafe what it writes without options', () => {
+    const actual = format('SELECT * FROM t WHERE a = ? AND b = ?', [
+      { id: 1 },
+      "it's",
+    ]);
+    const withEmptyUnsafe = format(
+      'SELECT * FROM t WHERE a = ? AND b = ?',
+      [{ id: 1 }, "it's"],
+      { unsafe: {} }
+    );
+
+    assert.strictEqual(
+      actual,
+      "SELECT * FROM t WHERE a = '[object Object]' AND b = 'it\\'s'"
+    );
+    assert.strictEqual(withEmptyUnsafe, actual);
+  });
+});
+
+describe('Options: each call reads the options as they are when it runs', () => {
+  it('should follow a SQL mode changed on the same object between calls', () => {
+    const sqlMode: SqlMode = { noBackslashEscapes: false };
+    const options: EscapeOptions = { sqlMode };
+    const before = escape("it's", options);
+    const formattedBefore = format('SELECT ?', ["it's"], options);
+
+    sqlMode.noBackslashEscapes = true;
+
+    const after = escape("it's", options);
+    const formattedAfter = format('SELECT ?', ["it's"], options);
+
+    options.sqlMode = { noBackslashEscapes: false };
+
+    const replaced = escape("it's", options);
+
+    Reflect.deleteProperty(options, 'sqlMode');
+
+    const removed = escape("it's", options);
+
+    assert.strictEqual(before, "'it\\'s'");
+    assert.strictEqual(formattedBefore, "SELECT 'it\\'s'");
+    assert.strictEqual(after, "'it''s'");
+    assert.strictEqual(formattedAfter, "SELECT 'it''s'");
+    assert.strictEqual(replaced, "'it\\'s'");
+    assert.strictEqual(removed, "'it\\'s'");
+  });
+
+  it('should follow a SQL mode changed on the same object between toPositional calls', () => {
+    const options = { sqlMode: { ansiQuotes: false } };
+    const sql = 'SELECT "dir\\" FROM t WHERE id = :id';
+    const before = toPositional(sql, { id: 1 }, options);
+
+    options.sqlMode.ansiQuotes = true;
+
+    const after = toPositional(sql, { id: 1 }, options);
+
+    assert.deepStrictEqual(before, { sql, values: [] });
+    assert.deepStrictEqual(after, {
+      sql: 'SELECT "dir\\" FROM t WHERE id = ?',
+      values: [1],
+    });
+  });
+
+  it('should follow a timezone changed on the same object between calls', () => {
+    const options: EscapeOptions = { timezone: 'Z' };
+    const written: string[] = [];
+
+    for (const timezone of ['Z', '+02:00', 'Z', '-05:30', '-05:30', 'Z']) {
+      options.timezone = timezone;
+      written.push(escape(date, options));
+    }
+
+    assert.deepStrictEqual(written, [
+      "'2026-01-02 03:04:05.000'",
+      "'2026-01-02 05:04:05.000'",
+      "'2026-01-02 03:04:05.000'",
+      "'2026-01-01 21:34:05.000'",
+      "'2026-01-01 21:34:05.000'",
+      "'2026-01-02 03:04:05.000'",
+    ]);
+  });
+
+  it('should follow stringifyObjects and forbidQualified changed on the same object between calls', () => {
+    const options: EscapeOptions = {};
+    const identifierOptions = { forbidQualified: false };
+    const expanded = escape({ id: 1 }, options);
+    const qualified = escapeId('app.users', identifierOptions);
+
+    options.stringifyObjects = true;
+    identifierOptions.forbidQualified = true;
+
+    const stringified = escape({ id: 1 }, options);
+    const whole = escapeId('app.users', identifierOptions);
+
+    assert.strictEqual(expanded, '`id` = 1');
+    assert.strictEqual(qualified, '`app`.`users`');
+    assert.strictEqual(stringified, "'[object Object]'");
+    assert.strictEqual(whole, '`app.users`');
+  });
+
+  it('should read a getter of a frozen object again on each call', () => {
+    let noBackslashEscapes = false;
+    const options: EscapeOptions = Object.freeze({
+      get sqlMode() {
+        return { noBackslashEscapes };
+      },
+    });
+    const before = escape("it's", options);
+
+    noBackslashEscapes = true;
+
+    const after = escape("it's", options);
+
+    assert.strictEqual(before, "'it\\'s'");
+    assert.strictEqual(after, "'it''s'");
+  });
+});

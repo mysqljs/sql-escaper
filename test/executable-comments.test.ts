@@ -140,7 +140,7 @@ describe('Executable comments: a value that would end or nest the comment is rej
   for (const { name, sql, values, sqlMode, position } of cases)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, values, false, 'local', sqlMode),
+        () => format(sql, values, { stringifyObjects: false, sqlMode }),
         commentDelimiterAt(position)
       );
     });
@@ -239,7 +239,7 @@ describe('Executable comments: values that keep the comment intact are bound', (
 
   for (const { name, sql, values, sqlMode, expected } of cases)
     it(`should bind ${name}`, () => {
-      const actual = format(sql, values, false, 'local', sqlMode);
+      const actual = format(sql, values, { stringifyObjects: false, sqlMode });
 
       assert.strictEqual(actual, expected);
     });
@@ -392,7 +392,7 @@ describe('Executable comments: a delimiter hidden in the query rejects the place
   for (const { name, sql, sqlMode, delimiter, position } of cases)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, ['x'], false, 'local', sqlMode),
+        () => format(sql, ['x'], { stringifyObjects: false, sqlMode }),
         hiddenCommentDelimiterAt(delimiter, position)
       );
     });
@@ -961,7 +961,7 @@ describe('Executable comments: a placeholder that a server reads as SQL after a 
   for (const { name, sql, values, sqlMode, delimiter, position } of rejected)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, values, false, 'local', sqlMode),
+        () => format(sql, values, { stringifyObjects: false, sqlMode }),
         hiddenCommentDelimiterAt(delimiter, position)
       );
     });
@@ -1038,14 +1038,22 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
   for (const { name, sql, values, position } of rejected)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, values, false, 'local', noBackslashEscapes),
+        () =>
+          format(sql, values, {
+            stringifyObjects: false,
+            sqlMode: noBackslashEscapes,
+          }),
         overlappingCommentEndAt(position)
       );
     });
 
   for (const { name, sql, expected } of converted)
     it(`should convert ${name}`, () => {
-      const actual = toPositional(sql, { a: 1, b: 2 }, noBackslashEscapes);
+      const actual = toPositional(
+        sql,
+        { a: 1, b: 2 },
+        { sqlMode: noBackslashEscapes }
+      );
 
       assert.deepStrictEqual(actual, expected);
     });
@@ -1127,7 +1135,7 @@ describe('MariaDB executable comments: the placeholders inside are replaced', ()
 
   for (const { name, sql, values, sqlMode, expected } of cases)
     it(`should bind ${name}`, () => {
-      const actual = format(sql, values, false, 'local', sqlMode);
+      const actual = format(sql, values, { stringifyObjects: false, sqlMode });
 
       assert.strictEqual(actual, expected);
     });
@@ -1216,7 +1224,7 @@ describe('MariaDB executable comments: a value that would end or nest the commen
   for (const { name, sql, values, sqlMode, position } of cases)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, values, false, 'local', sqlMode),
+        () => format(sql, values, { stringifyObjects: false, sqlMode }),
         commentDelimiterAt(position)
       );
     });
@@ -1303,7 +1311,7 @@ describe('MariaDB executable comments: a delimiter hidden in the query rejects t
   for (const { name, sql, sqlMode, delimiter, position } of cases)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, ['x'], false, 'local', sqlMode),
+        () => format(sql, ['x'], { stringifyObjects: false, sqlMode }),
         hiddenCommentDelimiterAt(delimiter, position)
       );
     });

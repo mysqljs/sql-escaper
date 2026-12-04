@@ -65,7 +65,7 @@ describe('Literals and comments: a placeholder inside them is never bound', () =
       `SELECT * FROM users -- is this ok?
        WHERE id = ?`,
       [1],
-      false
+      { stringifyObjects: false }
     );
 
     assert.strictEqual(
@@ -80,7 +80,7 @@ describe('Literals and comments: a placeholder inside them is never bound', () =
       `SELECT * FROM users /* TODO: why? */
        WHERE id = ?`,
       [1],
-      false
+      { stringifyObjects: false }
     );
 
     assert.strictEqual(
@@ -139,7 +139,10 @@ describe('Literals and comments: a value never lands inside them', () => {
 
   for (const { name, sql, values, expected } of placements)
     it(`should bind a hostile value at the real placeholder after ${name}`, () => {
-      assert.strictEqual(format(sql, values, false), expected);
+      assert.strictEqual(
+        format(sql, values, { stringifyObjects: false }),
+        expected
+      );
     });
 });
 

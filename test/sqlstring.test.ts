@@ -53,7 +53,10 @@ test('value containing separator and escapes is quoted', () => {
 });
 
 test('value containing separator is fully escaped when forbidQualified', () => {
-  assert.strictEqual(escapeId('id1.id2', true), '`id1.id2`');
+  assert.strictEqual(
+    escapeId('id1.id2', { forbidQualified: true }),
+    '`id1.id2`'
+  );
 });
 
 test('arrays are turned into identifier lists', () => {
@@ -246,7 +249,7 @@ test('dates are converted to YYYY-MM-DD HH:II:SS.sss', () => {
 test('dates are converted to specified time zone "Z"', () => {
   const expected = '2012-05-07 11:42:03.002';
   const date = new Date(Date.UTC(2012, 4, 7, 11, 42, 3, 2));
-  const string = escape(date, false, 'Z');
+  const string = escape(date, { stringifyObjects: false, timezone: 'Z' });
 
   assert.strictEqual(string, `'${expected}'`);
 });
@@ -254,7 +257,7 @@ test('dates are converted to specified time zone "Z"', () => {
 test('dates are converted to specified time zone "+01"', () => {
   const expected = '2012-05-07 12:42:03.002';
   const date = new Date(Date.UTC(2012, 4, 7, 11, 42, 3, 2));
-  const string = escape(date, false, '+01');
+  const string = escape(date, { stringifyObjects: false, timezone: '+01' });
 
   assert.strictEqual(string, `'${expected}'`);
 });
@@ -262,7 +265,7 @@ test('dates are converted to specified time zone "+01"', () => {
 test('dates are converted to specified time zone "+0200"', () => {
   const expected = '2012-05-07 13:42:03.002';
   const date = new Date(Date.UTC(2012, 4, 7, 11, 42, 3, 2));
-  const string = escape(date, false, '+0200');
+  const string = escape(date, { stringifyObjects: false, timezone: '+0200' });
 
   assert.strictEqual(string, `'${expected}'`);
 });
@@ -270,7 +273,7 @@ test('dates are converted to specified time zone "+0200"', () => {
 test('dates are converted to specified time zone "-05:00"', () => {
   const expected = '2012-05-07 06:42:03.002';
   const date = new Date(Date.UTC(2012, 4, 7, 11, 42, 3, 2));
-  const string = escape(date, false, '-05:00');
+  const string = escape(date, { stringifyObjects: false, timezone: '-05:00' });
 
   assert.strictEqual(string, `'${expected}'`);
 });
@@ -278,7 +281,7 @@ test('dates are converted to specified time zone "-05:00"', () => {
 test('dates are converted to UTC for unknown time zone', () => {
   const expected = '2012-05-07 11:42:03.002';
   const date = new Date(Date.UTC(2012, 4, 7, 11, 42, 3, 2));
-  const string = escape(date, false, 'foo');
+  const string = escape(date, { stringifyObjects: false, timezone: 'foo' });
 
   assert.strictEqual(string, `'${expected}'`);
 });
@@ -363,38 +366,42 @@ test('question marks within values do not cause issues', () => {
 });
 
 test('undefined is ignored', () => {
-  const sql = format('?', undefined, false);
+  const sql = format('?', undefined, { stringifyObjects: false });
 
   assert.strictEqual(sql, '?');
 });
 
 test('unsafe objects is not converted to values', () => {
-  const sql = format('?', { hello: 'world' }, false);
+  const sql = format('?', { hello: 'world' }, { stringifyObjects: false });
 
   assert.strictEqual(sql, "'[object Object]'");
 });
 
 test('objects is converted to values', () => {
-  const sql = format('SET ?', { hello: 'world' }, false);
+  const sql = format('SET ?', { hello: 'world' }, { stringifyObjects: false });
 
   assert.strictEqual(sql, "SET `hello` = 'world'");
 });
 
 test('objects is not converted to values', () => {
-  const fromPlainObject = format('?', { hello: 'world' }, true);
+  const fromPlainObject = format(
+    '?',
+    { hello: 'world' },
+    { stringifyObjects: true }
+  );
   const fromToString = format(
     '?',
     {
       toString: () => 'hello',
     },
-    true
+    { stringifyObjects: true }
   );
   const fromToSqlString = format(
     '?',
     {
       toSqlString: () => '@foo',
     },
-    true
+    { stringifyObjects: true }
   );
 
   assert.strictEqual(fromPlainObject, "'[object Object]'");
