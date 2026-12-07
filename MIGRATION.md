@@ -436,7 +436,7 @@ escape(
 
 ### A key holding a list
 
-A key of an expanded object or `Map` whose value is an empty list, or a list of several values, throws a `TypeError`. It is removed on purpose: **1.x** wrote the whole list after the column, which every server rejects, as a syntax error, or for a nested list, as an operand with the wrong number of columns. A list of one value still sets the column to that value, so `['a']` writes `'a'` and `[[1]]` writes `(1)`. Join the values into one string, or write one row per value:
+A key of an expanded object or `Map` whose value is an empty list, or a list of several values, throws a `TypeError`, and so does a list of one value that is itself such a list, at any depth, such as `[[1, 2]]` or `[new Set([1, 2])]`. It is removed on purpose: **1.x** wrote the whole list after the column, which every server rejects, as a syntax error, or for a nested list, such as `` `a` = (1, 2) `` for `[[1, 2]]`, as an operand with the wrong number of columns. Any other list of one value still sets the column to that value, so `['a']` writes `'a'` and `[[1]]` writes `(1)`. Join the values into one string, or write one row per value:
 
 ```js
 // 1.x
@@ -799,7 +799,7 @@ format(
 
 ### A toSqlString result that is not SQL
 
-With `unsafe: { toSqlString: true }`, a result that [cannot be written as SQL](https://github.com/mysqljs/sql-escaper#tosqlstring), such as `undefined`, `NaN`, `{}`, or the `Promise` of an `async` method, throws a `TypeError`. It is removed on purpose: **1.x** wrote its text as SQL, which every server rejects, as an unknown column for `undefined` and `NaN` unless the table has one of that name, and as a syntax error for `[object Object]`. A string, a finite number, a boolean, a `bigint`, `null`, and an object with text of its own are still written:
+With `unsafe: { toSqlString: true }`, a result that [cannot be written as SQL](https://github.com/mysqljs/sql-escaper#tosqlstring), such as `undefined`, `NaN`, `{}`, a `Date`, a Temporal value, or the `Promise` of an `async` method, throws a `TypeError`. It is removed on purpose: **1.x** wrote its text as SQL. Every server rejects that text, as an unknown column for `undefined` and `NaN` unless the table has one of that name, and as a syntax error for `[object Object]` and the text of a `Date`, or reads it as other SQL, such as `2026-01-02`, the text of a `Temporal.PlainDate`, as a subtraction. A string, a finite number, a boolean, a `bigint`, `null`, and an object with text of its own, other than a `Date` or a Temporal value, are still written:
 
 ```js
 const missing = { toSqlString: () => undefined };
