@@ -359,7 +359,7 @@ escapeId({ id: 1 }); // throws TypeError
 Formats a SQL query by replacing `?` placeholders with escaped values and `??` with escaped identifiers.
 
 ```ts
-format(sql: string, values?: SqlValue | SqlValue[], options?: EscapeOptions): string
+format(sql: string, values?: SqlValue[], options?: EscapeOptions): string
 ```
 
 ```js
@@ -368,6 +368,12 @@ format('SELECT * FROM ?? WHERE id = ?', ['users', 42]);
 
 format('? and ?', ['a', 'b']);
 // => "'a' and 'b'"
+```
+
+The values go in an array, each one taking the next placeholder. A value given outside an array, `null` included, throws a `TypeError`, so a single value is never mistaken for a list of values:
+
+```js
+format('SELECT * FROM users WHERE id = ?', 42); // throws TypeError
 ```
 
 Triple (or more) question marks are ignored:

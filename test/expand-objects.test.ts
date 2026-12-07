@@ -10,10 +10,10 @@ import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 import { withoutStringForm } from './__utils__/withoutStringForm.ts';
 
-const format = (sql: string, values?: SqlValue) =>
+const format = (sql: string, values?: SqlValue[]) =>
   _format(sql, values, { unsafe: { expandObjects: true } });
 
-const formatSqlStrings = (sql: string, values?: SqlValue) =>
+const formatSqlStrings = (sql: string, values?: SqlValue[]) =>
   _format(sql, values, { unsafe: { expandObjects: true, toSqlString: true } });
 
 describe('expandObjects: an object bound where a value is expected stays one quoted string', () => {
@@ -754,14 +754,14 @@ describe('expandObjects: an object expands after the nearest SET of a multi-stat
     {
       name: 'INSERT SET ? when a session SET @var assigns a keyword value',
       sql: 'set @isActive = true; insert into Branches set ?;',
-      values: { id: 'abcdef123456', location: 'HQ' },
+      values: [{ id: 'abcdef123456', location: 'HQ' }],
       expected:
         "set @isActive = true; insert into Branches set `id` = 'abcdef123456', `location` = 'HQ';",
     },
     {
       name: 'INSERT SET ? when a session SET @var follows it',
       sql: 'insert into Branches set ?; set @isActive = true;',
-      values: { id: 'abcdef123456', location: 'HQ' },
+      values: [{ id: 'abcdef123456', location: 'HQ' }],
       expected:
         "insert into Branches set `id` = 'abcdef123456', `location` = 'HQ'; set @isActive = true;",
     },

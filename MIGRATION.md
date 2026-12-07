@@ -133,6 +133,34 @@ escape(["it's", { id: 1 }]);
 
 ---
 
+## Values
+
+`format` takes its values in an array, or `undefined` for none. A single value, which **1.x** wrapped in an array, throws a `TypeError`:
+
+```js
+// 1.x
+format('SELECT * FROM users WHERE id = ?', 42);
+
+// 2.0
+format('SELECT * FROM users WHERE id = ?', [42]);
+
+// => 'SELECT * FROM users WHERE id = 42'
+```
+
+So does `null`, which **1.x** read as no values. Leave the values out instead:
+
+```js
+// 1.x
+format('SELECT * FROM users WHERE id = ?', null);
+
+// 2.0
+format('SELECT * FROM users WHERE id = ?');
+
+// => 'SELECT * FROM users WHERE id = ?'
+```
+
+---
+
 ## Helpers
 
 **2.0** no longer exports `arrayToList`, `bufferToString`, `dateToString`, `temporalToString`, and `objectToValues`. `escape` writes what each one wrote, with the timezone and the SQL mode in its [options](#options-object).

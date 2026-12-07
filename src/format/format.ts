@@ -1,4 +1,5 @@
 import type { EscapeOptions, Expand, SqlValue } from '../types.js';
+import { invalidArgument, typeOf } from '../errors.js';
 import { writeDate } from '../escaping/date.js';
 import { quoteIdentifier } from '../escaping/identifier.js';
 import {
@@ -60,6 +61,14 @@ const queryAsWritten = (sql: string, options: unknown): string => {
   checkOptionsArgument(options);
 
   return sql;
+};
+
+const rejectValuesNotArray = (values: unknown): never => {
+  throw invalidArgument(
+    new TypeError(
+      `argument values must be an array, or undefined for no values, received ${typeOf(values)}`
+    )
+  );
 };
 
 // Kept apart from format: the options reader, inlined into this loop, took the inlining budget its callees need.
@@ -322,7 +331,7 @@ const writeQuery = (
 /** Replaces each `?` with an escaped value and each `??` with an escaped identifier, leaving the placeholders inside strings, identifiers, and comments as written. With no values, it returns the query as written. */
 export const format: (
   sql: string,
-  values?: SqlValue | SqlValue[],
+  values?: SqlValue[],
   options?: EscapeOptions
 ) => string = (
   sql,
@@ -334,13 +343,10 @@ export const format: (
   if (afterOptions !== undefined || secondAfterOptions !== undefined)
     rejectArgumentAfterOptions(options);
 
-  if (values === undefined || values === null)
-    return queryAsWritten(sql, options);
+  if (values === undefined) return queryAsWritten(sql, options);
+  if (!Array.isArray(values)) return rejectValuesNotArray(values);
+  if (values.length === 0) return queryAsWritten(sql, options);
 
-  const valuesArray: SqlValue[] = Array.isArray(values) ? values : [values];
-
-  if (valuesArray.length === 0) return queryAsWritten(sql, options);
-
-  return writeQuery(sql, valuesArray, readOptions(options, escapeOptions));
+  return writeQuery(sql, values, readOptions(options, escapeOptions));
 };
 // biome-ignore-end lint/complexity/useMaxParams: the last two parameters catch an argument given after the options

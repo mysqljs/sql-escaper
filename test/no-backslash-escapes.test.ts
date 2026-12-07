@@ -437,10 +437,10 @@ describe('No backslash escapes: a query string that the two modes end at differe
     },
   ];
   const ambiguousQuery = "SELECT 'C:\\' AS path, ? AS label";
-  const valuesToWrite: { name: string; given: SqlValue | SqlValue[] }[] = [
+  const valuesToWrite: { name: string; given: SqlValue[] }[] = [
     { name: 'an undefined value', given: [undefined] },
     { name: 'a sparse array', given: new Array<SqlValue>(1) },
-    { name: 'a value outside an array', given: 'label' },
+    { name: 'a single value', given: ['label'] },
   ];
 
   for (const { name, sql, position } of literals)

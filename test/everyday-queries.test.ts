@@ -1,12 +1,15 @@
 import type { EscapeOptions, SqlValue } from '../src/index.ts';
 import type { NonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { Buffer } from 'node:buffer';
+import vm from 'node:vm';
 import { assert, describe, it } from 'poku';
 import { escape, escapeId, expand, format, raw } from '../src/index.ts';
+import { callWith } from './__utils__/callWith.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
+import { valuesNotArray } from './__utils__/valuesNotArray.ts';
 
 const expandObjects: EscapeOptions = { unsafe: { expandObjects: true } };
 
@@ -672,34 +675,91 @@ describe('Everyday queries: a list or a buffer stays a value outside an assignme
     });
 });
 
-describe('Everyday queries: a single value given instead of an array takes the first placeholder', () => {
-  const queries = [
+describe('Everyday queries: a single value given instead of an array throws, and takes the first placeholder given in one', () => {
+  const queries: {
+    name: string;
+    sql: string;
+    value: SqlValue;
+    received: string;
+    expected: string;
+  }[] = [
     {
       name: 'a number',
       sql: 'SELECT * FROM t WHERE id = ?',
-      values: 42,
+      value: 42,
+      received: 'number',
       expected: 'SELECT * FROM t WHERE id = 42',
     },
     {
       name: 'a string',
       sql: 'SELECT * FROM t WHERE name = ?',
-      values: 'John',
+      value: 'John',
+      received: 'string',
       expected: "SELECT * FROM t WHERE name = 'John'",
     },
     {
       name: 'a boolean',
       sql: 'SELECT * FROM t WHERE active = ?',
-      values: true,
+      value: true,
+      received: 'boolean',
       expected: 'SELECT * FROM t WHERE active = true',
+    },
+    {
+      name: 'null',
+      sql: 'SELECT * FROM t WHERE name <=> ?',
+      value: null,
+      received: 'null',
+      expected: 'SELECT * FROM t WHERE name <=> NULL',
+    },
+    {
+      name: 'an object',
+      sql: 'SELECT * FROM t WHERE id = ?',
+      value: { id: 1 },
+      received: 'object',
+      expected: "SELECT * FROM t WHERE id = '[object Object]'",
+    },
+    {
+      name: 'a marked object',
+      sql: 'UPDATE t SET ?',
+      value: expand({ id: 1 }, { columns: ['id'] }),
+      received: 'object',
+      expected: 'UPDATE t SET `id` = 1',
+    },
+    {
+      name: 'a Set',
+      sql: 'SELECT * FROM t WHERE id IN (?)',
+      value: new Set([1, 2]),
+      received: 'object',
+      expected: 'SELECT * FROM t WHERE id IN (1, 2)',
+    },
+    {
+      name: 'a number for a query without a placeholder',
+      sql: 'SELECT 1',
+      value: 42,
+      received: 'number',
+      expected: 'SELECT 1',
     },
   ];
 
-  for (const { name, sql, values, expected } of queries)
-    it(`should bind ${name} given alone`, () => {
-      const actual = format(sql, values);
+  for (const { name, sql, value, received, expected } of queries)
+    it(`should refuse ${name} given alone, and bind it given in an array`, () => {
+      const actual = format(sql, [value]);
 
+      assert.throws(callWith(format, sql, value), valuesNotArray(received));
       assert.strictEqual(actual, expected);
     });
+
+  it('should tell an array by what it is: one from another realm is bound, and an object shaped as one throws', () => {
+    const sql = 'SELECT * FROM t WHERE id = ?';
+    const fromAnotherRealm: SqlValue[] = vm.runInNewContext('[42]');
+    const actual = format(sql, fromAnotherRealm);
+
+    assert.strictEqual(actual, 'SELECT * FROM t WHERE id = 42');
+    assert.throws(
+      callWith(format, sql, { 0: 42, length: 1 }),
+      valuesNotArray('object')
+    );
+  });
 });
 
 describe('Everyday queries: an empty array of values leaves the query as written', () => {
@@ -820,8 +880,8 @@ describe('Everyday queries: edge numbers and the empty string are written as the
         write: (number) => format('SELECT * FROM t LIMIT ?', [number]),
       },
       {
-        name: 'the single value given to format',
-        write: (number) => format('SELECT ?', number),
+        name: 'the only value given to format',
+        write: (number) => format('SELECT ?', [number]),
       },
       {
         name: 'an array',

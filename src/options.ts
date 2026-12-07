@@ -7,7 +7,7 @@ import type {
   PreparedOptions,
   ResolvedOptions,
 } from './types.js';
-import { invalidArgument } from './errors.js';
+import { invalidArgument, typeOf } from './errors.js';
 import { optionFlag, sqlModeFlag, utcOffsetFlags } from './mode-flags.js';
 
 const optionName = {
@@ -69,13 +69,6 @@ const expandOptions: AcceptedOptions = {
 
 let lastTimezone = 'Z';
 let lastTimezoneFlags: number = optionFlag.utcOffset;
-
-const typeOf = (value: unknown): string => {
-  if (value === null) return 'null';
-  if (Array.isArray(value)) return 'array';
-
-  return typeof value;
-};
 
 const isOptionsObject = (value: unknown): value is OptionsObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

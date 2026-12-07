@@ -406,35 +406,35 @@ test('undefined is ignored', () => {
 });
 
 test('unsafe objects is not converted to values', () => {
-  const sql = format(
-    '?',
-    { hello: 'world' },
-    { unsafe: { expandObjects: true } }
-  );
+  const sql = format('?', [{ hello: 'world' }], {
+    unsafe: { expandObjects: true },
+  });
 
   assert.strictEqual(sql, "'[object Object]'");
 });
 
 test('objects is converted to values', () => {
-  const sql = format(
-    'SET ?',
-    { hello: 'world' },
-    { unsafe: { expandObjects: true } }
-  );
+  const sql = format('SET ?', [{ hello: 'world' }], {
+    unsafe: { expandObjects: true },
+  });
 
   assert.strictEqual(sql, "SET `hello` = 'world'");
 });
 
 test('objects is not converted to values', () => {
-  const fromPlainObject = format('?', { hello: 'world' });
-  const fromToString = format('?', {
-    toString: () => 'hello',
-  });
+  const fromPlainObject = format('?', [{ hello: 'world' }]);
+  const fromToString = format('?', [
+    {
+      toString: () => 'hello',
+    },
+  ]);
   const fromToSqlString = format(
     '?',
-    {
-      toSqlString: () => '@foo',
-    },
+    [
+      {
+        toSqlString: () => '@foo',
+      },
+    ],
     sqlStrings
   );
 

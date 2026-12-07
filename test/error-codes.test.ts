@@ -34,6 +34,10 @@ const invalidArguments: CodedCall[] = [
     call: callWith(toPositional, 'SELECT :id'),
   },
   {
+    name: 'a single value given to format outside an array',
+    call: callWith(format, 'SELECT ?', 42),
+  },
+  {
     name: 'a string where the options of escape go',
     call: callWith(escape, 'a', 'Z'),
   },

@@ -99,9 +99,9 @@ describe('expand: a marked object expands wherever it is bound', () => {
     );
   });
 
-  it('should expand a marked object passed directly as the values of format', () => {
+  it('should expand a marked object passed as the only value of format', () => {
     assert.strictEqual(
-      format('SELECT * FROM users WHERE ?', expand({ id: 1 }, allColumns)),
+      format('SELECT * FROM users WHERE ?', [expand({ id: 1 }, allColumns)]),
       'SELECT * FROM users WHERE `id` = 1'
     );
   });

@@ -15,6 +15,7 @@ import {
 import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
+import { valuesNotArray } from './__utils__/valuesNotArray.ts';
 
 const seen = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
 const noBackslashEscapes = { noBackslashEscapes: true };
@@ -119,6 +120,30 @@ describe('Migrating from 1.x: a function passed straight to map receives the ind
 
     assert.deepStrictEqual(quoted, ['`app.users`', '`app.posts`']);
     assert.strictEqual(quotedList, '`app.users`, `app.posts`');
+  });
+});
+
+describe('Migrating from 1.x: format takes its values in an array', () => {
+  it('should write with the value in an array what format wrote for a single value, which now throws', () => {
+    const actual = format('SELECT * FROM users WHERE id = ?', [42]);
+
+    assert.strictEqual(actual, 'SELECT * FROM users WHERE id = 42');
+    assert.throws(
+      // @ts-expect-error: testing the single value 1.x wrapped in an array
+      () => format('SELECT * FROM users WHERE id = ?', 42),
+      valuesNotArray('number')
+    );
+  });
+
+  it('should return with the values left out what format returned for null, which now throws', () => {
+    const actual = format('SELECT * FROM users WHERE id = ?');
+
+    assert.strictEqual(actual, 'SELECT * FROM users WHERE id = ?');
+    assert.throws(
+      // @ts-expect-error: testing the null 1.x read as no values
+      () => format('SELECT * FROM users WHERE id = ?', null),
+      valuesNotArray('null')
+    );
   });
 });
 
