@@ -201,6 +201,14 @@ describe('escape: an object with no string form throws a TypeError that says so,
       },
     },
     {
+      name: 'toString getter',
+      value: {
+        get toString(): () => string {
+          throw ownError;
+        },
+      },
+    },
+    {
       name: 'valueOf',
       value: withoutPrototype({
         valueOf: (): number => {

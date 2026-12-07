@@ -427,6 +427,12 @@ describe('expandObjects: an object expands at a later position of the assignment
 });
 
 describe('expandObjects: an object at a value position of the assignment list stays one quoted string', () => {
+  it('should stringify an object that follows the previous value with only whitespace between them', () => {
+    const query = format('UPDATE t SET ? ?', [{ a: 1 }, { b: 2 }]);
+
+    assert.strictEqual(query, "UPDATE t SET `a` = 1 '[object Object]'");
+  });
+
   it('should stringify an object on the right-hand side of an assignment', () => {
     const query = format('UPDATE t SET a = ?', [{ x: 1 }]);
 

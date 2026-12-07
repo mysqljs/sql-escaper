@@ -864,6 +864,7 @@ describe('expand: the options name the columns to expand, read as strictly as th
       name: 'allColumns set to undefined',
       options: { unsafe: { allColumns: undefined } },
     },
+    { name: 'unsafe set to undefined', options: { unsafe: undefined } },
     {
       name: 'columns it only inherits',
       options: Object.create({ columns: ['name'] }),
@@ -950,6 +951,14 @@ describe('expand: the options name the columns to expand, read as strictly as th
 
     assert.strictEqual(limited, "`name` = 'Ana'");
     assert.strictEqual(everyKey, "`name` = 'Ana', `role` = 'admin'");
+  });
+
+  it('should expand only the columns given when unsafe is set to undefined', () => {
+    const actual = escape(
+      expand(body, { columns: ['name'], unsafe: undefined })
+    );
+
+    assert.strictEqual(actual, "`name` = 'Ana'");
   });
 
   it('should read the columns and allColumns when they are not enumerable, and ignore symbol keys', () => {

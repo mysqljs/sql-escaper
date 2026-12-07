@@ -348,6 +348,19 @@ describe('createOptions: a function throws for an option it does not take, as fo
     );
   });
 
+  it('should reject unsafe set to undefined in toPositional, which takes no unsafe use, as for the plain object', () => {
+    const prepared = createOptions({ unsafe: undefined });
+
+    assert.throws(
+      callWith(toPositional, 'SELECT :id', { id: 1 }, prepared),
+      unknownOption('unsafe', 'sqlMode')
+    );
+    assert.throws(
+      callWith(toPositional, 'SELECT :id', { id: 1 }, { unsafe: undefined }),
+      unknownOption('unsafe', 'sqlMode')
+    );
+  });
+
   it('should name the first option it does not take, in the order they were given', () => {
     const prepared = callWith(createOptions, {
       unsafe: {},

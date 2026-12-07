@@ -951,6 +951,12 @@ describe('Executable comments: a placeholder that a server reads as SQL after a 
       values: ['x'],
       expected: "SELECT 1 /*!99999 '*/???' */",
     },
+    {
+      name: 'a value left over when no question mark follows the end of the comment',
+      sql: "SELECT ? /*!99999 'a' */",
+      values: ['x', 'y'],
+      expected: "SELECT 'x' /*!99999 'a' */",
+    },
   ];
   const keptAsWritten = [
     {
