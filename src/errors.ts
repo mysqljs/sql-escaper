@@ -21,15 +21,25 @@ export const typeOf = (value: unknown): string => {
   return typeof value;
 };
 
-/*
- * An error's stack starts where the error is created: each function below takes one created where the input was rejected.
- * Object.defineProperty keeps the code an own property, where assignment would call a setter, or stop at a read-only code, that a prototype defines.
- */
+// Under a code that a prototype holds, an assignment may call its setter or stop at a read-only property, and defining costs more than assigning
+const withCode = (
+  error: TypeError & { code?: ErrorCode },
+  code: ErrorCode,
+  descriptor: PropertyDescriptor
+): TypeError => {
+  if ('code' in error) return Object.defineProperty(error, 'code', descriptor);
+
+  error.code = code;
+
+  return error;
+};
+
+// An error's stack starts where the error is created: each function below takes one created where the input was rejected
 export const invalidArgument = (error: TypeError): TypeError =>
-  Object.defineProperty(error, 'code', invalidArgumentCode);
+  withCode(error, 'ERR_SQL_ESCAPER_INVALID_ARGUMENT', invalidArgumentCode);
 
 export const invalidValue = (error: TypeError): TypeError =>
-  Object.defineProperty(error, 'code', invalidValueCode);
+  withCode(error, 'ERR_SQL_ESCAPER_INVALID_VALUE', invalidValueCode);
 
 export const ambiguousSql = (error: TypeError): TypeError =>
-  Object.defineProperty(error, 'code', ambiguousSqlCode);
+  withCode(error, 'ERR_SQL_ESCAPER_AMBIGUOUS_SQL', ambiguousSqlCode);
