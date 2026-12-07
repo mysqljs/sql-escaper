@@ -74,14 +74,18 @@ JUDGE_SEED=7 JUDGE_TEXTS=1000 bun run judge
 
 ### Parity with 1.x
 
-The parity check calls **1.10.3** and **2.0** on a fixed, seeded corpus, each call translated as the migration guide says, and fails when **2.0** writes something else or refuses for a reason the guide does not explain. It prints how many calls reach each verdict and each guide entry, and the smallest calls that reproduce each difference. **CI** runs it on every pull request, next to the judge. It needs only **Bun**:
+The parity check calls **1.10.3** and **2.0** on a fixed, seeded corpus, each call translated as the migration guide says, once with local time in UTC and once in a zone whose offset is not a whole number of hours. It fails when **2.0** writes something else, or refuses a call the guide does not say it refuses. It prints how many calls reach each verdict and each guide entry, and the smallest calls that reproduce each difference. **CI** runs it next to the judge, on every pull request and on each push to `main` and `next`. It needs only **Bun**:
 
 ```sh
 bun --bun run build:esm
 bun run parity
 ```
 
-The check explains a difference only through a guide entry it names by its heading, and fails when that heading is gone from the guide.
+The check explains a difference only through a guide entry it names by its heading, and fails when that heading is gone from the guide. It also pins how many calls reach each verdict and each entry, and fails when a count moves, so a call that changes verdict shows up even when the guide explains its new one. When a change moves a count on purpose, pin the new counts and commit them with it:
+
+```sh
+bun run parity --write-counts
+```
 
 ---
 
