@@ -83,6 +83,13 @@ test('Temporal.PlainTime is escaped as a TIME literal', () => {
   assert.strictEqual(escape(Temporal.PlainTime.from('11:42:03')), "'11:42:03'");
 });
 
+test('Temporal.PlainTime keeps every digit of its fraction, past microseconds too', () => {
+  assert.strictEqual(
+    escape(Temporal.PlainTime.from('11:42:03.123456789')),
+    "'11:42:03.123456789'"
+  );
+});
+
 test('Temporal types without a MySQL equivalent fall back to their ISO string', () => {
   assert.strictEqual(
     escape(Temporal.Duration.from({ hours: 2, minutes: 30 })),

@@ -71,6 +71,11 @@ describe('Identifiers: with qualifiedNames, each part of a name is quoted so it 
       expected: '`data->a`',
     },
     {
+      name: 'a JSON operator after the first dot',
+      value: 'data.doc->name',
+      expected: '`data.doc->name`',
+    },
+    {
       name: 'a JSON path with a backtick',
       value: "da`ta->'$.a'",
       expected: "`da``ta->'$.a'`",

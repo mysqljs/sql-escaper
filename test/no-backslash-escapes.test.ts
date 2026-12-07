@@ -71,6 +71,11 @@ describe('No backslash escapes: a string reads the same whether the session hono
       expected: "'\0\b\t\n\r\x1a\"'",
     },
     { name: 'no special character', value: 'plain', expected: "'plain'" },
+    {
+      name: 'quotes at the start, the middle, and the end of a string of several hundred characters',
+      value: ["'", "'", "'"].join('a'.repeat(150)),
+      expected: `'${["''", "''", "''"].join('a'.repeat(150))}'`,
+    },
   ];
   const writeEveryString = () =>
     strings.map(({ value }) => escape(value, { sqlMode: noBackslashEscapes }));

@@ -8,6 +8,35 @@ import { withoutStringForm } from './__utils__/withoutStringForm.ts';
 
 const expandObjects: EscapeOptions = { unsafe: { expandObjects: true } };
 
+describe('escape: a string escapes each character that needs it, however long', () => {
+  const characters = [
+    { name: 'a NUL character', character: '\0', escaped: '\\0' },
+    { name: 'a backspace', character: '\b', escaped: '\\b' },
+    { name: 'a tab', character: '\t', escaped: '\\t' },
+    { name: 'a line feed', character: '\n', escaped: '\\n' },
+    { name: 'a carriage return', character: '\r', escaped: '\\r' },
+    { name: 'a Control+Z', character: '\x1a', escaped: '\\Z' },
+    { name: 'a quote', character: "'", escaped: "\\'" },
+    { name: 'a double quote', character: '"', escaped: '\\"' },
+    { name: 'a backslash', character: '\\', escaped: '\\\\' },
+  ];
+  const lengths = [
+    { name: 'several hundred', run: 'a'.repeat(150) },
+    { name: 'tens of thousands of', run: 'a'.repeat(15_000) },
+  ];
+
+  for (const { name, character, escaped } of characters)
+    for (const { name: length, run } of lengths)
+      it(`should escape ${name} at the start, the middle, and the end of a string of ${length} characters`, () => {
+        const actual = escape([character, character, character].join(run));
+
+        assert.strictEqual(
+          actual,
+          `'${[escaped, escaped, escaped].join(run)}'`
+        );
+      });
+});
+
 describe('escape: an object not marked with expand stays one quoted string', () => {
   const value = { password: 1 };
   const expected = "'[object Object]'";

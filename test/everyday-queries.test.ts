@@ -519,6 +519,12 @@ describe('Everyday queries: a Uint8Array is written as a hex literal', () => {
       values: [new Uint8Array([])],
       expected: "SELECT * FROM files WHERE data = X''",
     },
+    {
+      name: 'a Uint8Array over part of a buffer, as only the bytes it views',
+      sql: 'SELECT * FROM files WHERE data = ?',
+      values: [new Uint8Array(new Uint8Array([1, 2, 3, 4]).buffer, 1, 2)],
+      expected: "SELECT * FROM files WHERE data = X'0203'",
+    },
   ];
 
   for (const { name, sql, values, expected } of queries)
