@@ -3,10 +3,20 @@ import type { NonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { Buffer } from 'node:buffer';
 import vm from 'node:vm';
 import { assert, describe, it } from 'poku';
-import { escape, escapeId, expand, format, raw } from '../src/index.ts';
+import {
+  createOptions,
+  escape,
+  escapeId,
+  expand,
+  format,
+  raw,
+} from '../src/index.ts';
 import { callWith } from './__utils__/callWith.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
+import { notObject } from './__utils__/notObject.ts';
+import { sqlNotString } from './__utils__/sqlNotString.ts';
+import { unknownOption } from './__utils__/unknownOption.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
 import { valuesNotArray } from './__utils__/valuesNotArray.ts';
 
@@ -757,6 +767,46 @@ describe('Everyday queries: a single value given instead of an array throws, and
     assert.throws(
       callWith(format, sql, { 0: 42, length: 1 }),
       valuesNotArray('object')
+    );
+  });
+});
+
+describe('Everyday queries: a query that is not a string throws, with values or without', () => {
+  const prepared = createOptions({ timezone: 'Z' });
+  // biome-ignore lint/style/useConsistentBuiltinInstantiation: testing a String object at runtime
+  const stringObject = new String('SELECT ?');
+  const queries: { name: string; sql: unknown }[] = [
+    { name: 'a number', sql: 42 },
+    { name: 'a BigInt', sql: 42n },
+    { name: 'undefined', sql: undefined },
+    { name: 'null', sql: null },
+    { name: 'a boolean', sql: true },
+    { name: 'an object', sql: { sql: 'SELECT ?' } },
+    { name: 'a String object', sql: stringObject },
+    { name: 'an array', sql: ['SELECT ?'] },
+    { name: 'a symbol', sql: Symbol('SELECT ?') },
+    { name: 'a function', sql: () => 'SELECT ?' },
+  ];
+
+  for (const { name, sql } of queries)
+    it(`should refuse ${name} as the query, with no values, an empty array, or a value to write`, () => {
+      assert.throws(callWith(format, sql), sqlNotString);
+      assert.throws(callWith(format, sql, [], prepared), sqlNotString);
+      assert.throws(
+        callWith(format, sql, ['a'], { timezone: 'Z' }),
+        sqlNotString
+      );
+    });
+
+  it('should report a wrong values or options argument before a query that is not a string', () => {
+    assert.throws(callWith(format, 42, 42), valuesNotArray('number'));
+    assert.throws(
+      callWith(format, 42, [], true),
+      notObject('argument options', 'boolean')
+    );
+    assert.throws(
+      callWith(format, 42, ['a'], { timezon: 'Z' }),
+      unknownOption('timezon', 'timezone, sqlMode, and unsafe')
     );
   });
 });

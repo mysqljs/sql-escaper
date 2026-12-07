@@ -42,6 +42,10 @@ const invalidArguments: CodedCall[] = [
     call: callWith(toPositional, 'SELECT :id'),
   },
   {
+    name: 'a number given to format as the query',
+    call: callWith(format, 42),
+  },
+  {
     name: 'a single value given to format outside an array',
     call: callWith(format, 'SELECT ?', 42),
   },
