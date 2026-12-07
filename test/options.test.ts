@@ -1,31 +1,23 @@
 import type { EscapeIdOptions, EscapeOptions, SqlMode } from '../src/index.ts';
-import { Temporal } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
 import {
-  arrayToList,
   createOptions,
-  dateToString,
   escape,
   escapeId,
   expand,
   format,
-  objectToValues,
-  temporalToString,
   toPositional,
 } from '../src/index.ts';
 import { callWith } from './__utils__/callWith.ts';
-import { migrationGuide } from './__utils__/migrationGuide.ts';
+import { invalidTimezone } from './__utils__/invalidTimezone.ts';
 import { notBoolean } from './__utils__/notBoolean.ts';
 import { notObject } from './__utils__/notObject.ts';
-import { sqlModeGivenAsOption } from './__utils__/sqlModeGivenAsOption.ts';
-import { stringifyObjectsRemoved } from './__utils__/stringifyObjectsRemoved.ts';
+import { thrownBy } from './__utils__/thrownBy.ts';
 import { timezoneNotString } from './__utils__/timezoneNotString.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unknownSqlMode } from './__utils__/unknownSqlMode.ts';
 import { unknownUnsafeUse } from './__utils__/unknownUnsafeUse.ts';
 
-const escapeExample = "{ timezone: 'Z' }";
-const toPositionalExample = '{ sqlMode: { noBackslashEscapes: true } }';
 const escapeOptions = 'timezone, sqlMode, and unsafe';
 const escapeUses = 'expandObjects, toSqlString, and qualifiedNames';
 const date = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
@@ -33,110 +25,90 @@ const date = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
 const nonEnumerable = (name: string, value: unknown) =>
   Object.defineProperty({}, name, { value });
 
-const notOptionsObject = (received: string, example: string) => ({
+const argumentAfterOptions = {
   name: 'TypeError',
-  message: `argument options must be an object, received ${received}: pass the settings in one object, such as ${example}, instead of positional arguments, as the migration guide shows: ${migrationGuide}`,
-});
+  message:
+    'received an argument after options: options is the last argument, and every setting goes inside it',
+};
 
-const argumentAfterOptions = (example: string) => ({
-  name: 'TypeError',
-  message: `received an argument after options: pass the settings in one object, such as ${example}, instead of positional arguments, as the migration guide shows: ${migrationGuide}`,
-});
+const messageOf = (thrown: unknown): string =>
+  thrown instanceof TypeError ? thrown.message : '';
 
-describe('Options: a 1.x call with positional settings throws, pointing to the migration guide', () => {
+describe('Options: a 1.x call with positional settings throws', () => {
   const calls = [
     {
       name: 'escape given stringifyObjects',
       call: callWith(escape, { id: 1 }, true),
-      error: notOptionsObject('boolean', escapeExample),
+      error: notObject('argument options', 'boolean'),
     },
     {
       name: 'escape given stringifyObjects and a timezone',
       call: callWith(escape, date, false, 'Z'),
-      error: notOptionsObject('boolean', escapeExample),
+      error: notObject('argument options', 'boolean'),
     },
     {
       name: 'escape given a timezone after an undefined stringifyObjects',
       call: callWith(escape, date, undefined, 'Z'),
-      error: argumentAfterOptions(escapeExample),
+      error: argumentAfterOptions,
     },
     {
       name: 'escape given a SQL mode after undefined settings',
       call: callWith(escape, "it's", undefined, undefined, {
         noBackslashEscapes: true,
       }),
-      error: argumentAfterOptions(escapeExample),
+      error: argumentAfterOptions,
     },
     {
       name: 'format given stringifyObjects',
       call: callWith(format, 'UPDATE t SET ?', [{ id: 1 }], false),
-      error: notOptionsObject('boolean', escapeExample),
+      error: notObject('argument options', 'boolean'),
     },
     {
       name: 'format given stringifyObjects and no value to write',
       call: callWith(format, 'SELECT 1', [], true),
-      error: notOptionsObject('boolean', escapeExample),
+      error: notObject('argument options', 'boolean'),
     },
     {
       name: 'format given null as stringifyObjects',
       call: callWith(format, 'SELECT ?', [1], null),
-      error: notOptionsObject('null', escapeExample),
+      error: notObject('argument options', 'null'),
     },
     {
       name: 'format given a timezone after an undefined stringifyObjects',
       call: callWith(format, 'SELECT ?', [date], undefined, 'Z'),
-      error: argumentAfterOptions(escapeExample),
+      error: argumentAfterOptions,
     },
     {
       name: 'format given a SQL mode after undefined settings',
       call: callWith(format, 'SELECT ?', ["it's"], undefined, undefined, {
         noBackslashEscapes: true,
       }),
-      error: argumentAfterOptions(escapeExample),
+      error: argumentAfterOptions,
     },
     {
-      name: 'escapeId given forbidQualified, without suggesting an unsafe use',
+      name: 'escapeId given forbidQualified',
       call: callWith(escapeId, 'app.users', true),
-      error: {
-        name: 'TypeError',
-        message: `argument options must be an object, received boolean: pass the settings in one object instead of positional arguments, as the migration guide shows: ${migrationGuide}`,
-      },
+      error: notObject('argument options', 'boolean'),
     },
     {
       name: 'toPositional given null as the SQL mode',
       call: callWith(toPositional, 'SELECT :id', { id: 1 }, null),
-      error: notOptionsObject('null', toPositionalExample),
+      error: notObject('argument options', 'null'),
     },
     {
-      name: 'arrayToList given a timezone',
-      call: callWith(arrayToList, [date], 'Z'),
-      error: notOptionsObject('string', escapeExample),
+      name: 'escape given a timezone where the options go',
+      call: callWith(escape, date, 'Z'),
+      error: notObject('argument options', 'string'),
     },
     {
-      name: 'objectToValues given a SQL mode after an undefined timezone',
-      call: callWith(objectToValues, { name: "it's" }, undefined, {
-        noBackslashEscapes: true,
-      }),
-      error: argumentAfterOptions(escapeExample),
-    },
-    {
-      name: 'dateToString given a timezone',
-      call: callWith(dateToString, date, 'Z'),
-      error: notOptionsObject('string', escapeExample),
-    },
-    {
-      name: 'temporalToString given a timezone',
-      call: callWith(
-        temporalToString,
-        Temporal.Instant.from('2026-01-02T03:04:05Z'),
-        'Z'
-      ),
-      error: notOptionsObject('string', escapeExample),
+      name: 'escape given a list and a timezone where the options go',
+      call: callWith(escape, [date], 'Z'),
+      error: notObject('argument options', 'string'),
     },
     {
       name: 'escape given an array as its options',
       call: callWith(escape, 'a', []),
-      error: notOptionsObject('array', escapeExample),
+      error: notObject('argument options', 'array'),
     },
   ];
 
@@ -149,7 +121,9 @@ describe('Options: a 1.x call with positional settings throws, pointing to the m
 describe('Options: each setting is read strictly', () => {
   const notBooleans = [
     { value: 1, received: 'number' },
+    { value: 0, received: 'number' },
     { value: 'true', received: 'string' },
+    { value: '', received: 'string' },
     { value: null, received: 'null' },
   ];
 
@@ -231,7 +205,144 @@ describe('Options: each setting is read strictly', () => {
         callWith(format, 'SELECT ?', ['a'], { timezone: value }),
         error
       );
-      assert.throws(callWith(arrayToList, ['a'], { timezone: value }), error);
+    });
+
+  const notTimezones = [
+    { timezone: 'UTC', received: '"UTC"' },
+    { timezone: 'GMT', received: '"GMT"' },
+    { timezone: 'z', received: '"z"' },
+    { timezone: 'LOCAL', received: '"LOCAL"' },
+    { timezone: '', received: '""' },
+    { timezone: ' 05:30', received: '" 05:30"' },
+    { timezone: '05:30', received: '"05:30"' },
+    { timezone: '+5:30', received: '"+5:30"' },
+    { timezone: '+05:3', received: '"+05:3"' },
+    { timezone: '+05:', received: '"+05:"' },
+    { timezone: '+053', received: '"+053"' },
+    { timezone: '+05-30', received: '"+05-30"' },
+    { timezone: '+24:00', received: '"+24:00"' },
+    { timezone: '+05:60', received: '"+05:60"' },
+    { timezone: 'foo+0530bar', received: '"foo+0530bar"' },
+    { timezone: '+05:30 ', received: '"+05:30 "' },
+    { timezone: 'Z\n', received: '"Z\\n"' },
+    { timezone: '"Z"', received: '"\\"Z\\""' },
+    { timezone: '\\u2212', received: '"\\\\u2212"' },
+    { timezone: '~05:00', received: '"~05:00"' },
+    { timezone: 'Z\u007f', received: '"Z\\u007f"' },
+    { timezone: 'Z\u0085', received: '"Z\\u0085"' },
+    { timezone: '+02:00\u00a0', received: '"+02:00\\u00a0"' },
+    { timezone: '+\u0660\u0665', received: '"+\\u0660\\u0665"' },
+    { timezone: '\u202e00:20+', received: '"\\u202e00:20+"' },
+    { timezone: 'Z\u2028', received: '"Z\\u2028"' },
+    { timezone: 'Z\u2029', received: '"Z\\u2029"' },
+    { timezone: '\u221202:00', received: '"\\u221202:00"' },
+    { timezone: 'Z\ud835', received: '"Z\\ud835"' },
+    {
+      timezone: '+\ud835\udfce\ud835\udfd0',
+      received: '"+\\ud835\\udfce\\ud835\\udfd0"',
+    },
+  ];
+
+  for (const { timezone, received } of notTimezones)
+    it(`should reject ${received} as the timezone in each call that reads it and in createOptions, even with no date to write`, () => {
+      const error = invalidTimezone(received);
+
+      assert.throws(callWith(escape, date, { timezone }), error);
+      assert.throws(callWith(escape, 'a', { timezone }), error);
+      assert.throws(callWith(format, 'SELECT ?', [date], { timezone }), error);
+      assert.throws(callWith(createOptions, { timezone }), error);
+    });
+
+  it('should quote at most the first 32 characters of a timezone that is not one, with those outside printable ASCII as escapes', () => {
+    const longest = 'x'.repeat(32);
+    const cut = `${'\n'.repeat(32)}UTC`;
+    const minuses = '−'.repeat(33);
+    const halved = `${'x'.repeat(31)}😀`;
+    const huge = 'x'.repeat(10_000_000);
+
+    assert.throws(
+      callWith(escape, date, { timezone: longest }),
+      invalidTimezone(`"${longest}"`)
+    );
+    assert.throws(
+      callWith(escape, date, { timezone: cut }),
+      invalidTimezone(
+        `a string of 35 characters that starts with "${'\\n'.repeat(32)}"`
+      )
+    );
+    assert.throws(
+      callWith(escape, date, { timezone: minuses }),
+      invalidTimezone(
+        `a string of 33 characters that starts with "${'\\u2212'.repeat(32)}"`
+      )
+    );
+    assert.throws(
+      callWith(escape, date, { timezone: halved }),
+      invalidTimezone(
+        `a string of 33 characters that starts with "${'x'.repeat(31)}\\ud83d"`
+      )
+    );
+    assert.throws(
+      callWith(createOptions, { timezone: huge }),
+      invalidTimezone(
+        `a string of 10000000 characters that starts with "${longest}"`
+      )
+    );
+  });
+
+  it('should write a timezone that is not one in printable ASCII only, as text that JSON reads back as it was, whatever UTF-16 code units it holds', () => {
+    const start = invalidTimezone('').message;
+    const units = Array.from({ length: 32 }, (_, unit) => unit);
+    const timezones = Array.from({ length: 2048 }, (_, chunk) =>
+      String.fromCharCode(...units.map((unit) => chunk * 32 + unit))
+    );
+    const messages = timezones
+      .map((timezone) => thrownBy(callWith(escape, date, { timezone })))
+      .map((thrown) => (thrown instanceof TypeError ? thrown.message : ''));
+
+    assert.deepStrictEqual(
+      messages.filter((message) => !/^[\x20-\x7e]+$/.test(message)),
+      []
+    );
+    assert.deepStrictEqual(
+      messages.map((message) => JSON.parse(message.slice(start.length))),
+      timezones
+    );
+  });
+
+  const offsetLimits = [
+    {
+      name: 'the latest offset',
+      last: '+23:59',
+      written: "'2026-01-03 03:03:05.000'",
+      past: '+24:00',
+      received: '"+24:00"',
+    },
+    {
+      name: 'the earliest offset',
+      last: '-23:59',
+      written: "'2026-01-01 03:05:05.000'",
+      past: '-24:00',
+      received: '"-24:00"',
+    },
+    {
+      name: 'the last minute of an hour',
+      last: '+00:59',
+      written: "'2026-01-02 04:03:05.000'",
+      past: '+00:60',
+      received: '"+00:60"',
+    },
+  ];
+
+  for (const { name, last, written, past, received } of offsetLimits)
+    it(`should write a date at ${name}, ${last}, and reject ${past}`, () => {
+      const actual = escape(date, { timezone: last });
+
+      assert.strictEqual(actual, written);
+      assert.throws(
+        callWith(escape, date, { timezone: past }),
+        invalidTimezone(received)
+      );
     });
 
   const notObjects = [
@@ -315,6 +426,9 @@ describe('Options: each setting is read strictly', () => {
     const qualified = escapeId('app.users', {
       unsafe: nonEnumerable('qualifiedNames', true),
     });
+    const expanded = format('UPDATE t SET ?', [{ id: 1 }], {
+      unsafe: nonEnumerable('expandObjects', true),
+    });
 
     assert.strictEqual(inSqlMode, "'it''s'");
     assert.strictEqual(inOptions, "'it''s'");
@@ -323,6 +437,7 @@ describe('Options: each setting is read strictly', () => {
       values: [1],
     });
     assert.strictEqual(qualified, '`app`.`users`');
+    assert.strictEqual(expanded, 'UPDATE t SET `id` = 1');
     assert.throws(
       callWith(escape, "it's", {
         sqlMode: nonEnumerable('noBackslashEscapes', 'yes'),
@@ -364,6 +479,8 @@ describe('Options: each setting is read strictly', () => {
 });
 
 describe('Options: an unknown name throws instead of being ignored', () => {
+  const unsafeValues = [true, false, undefined];
+
   it('should reject an unknown option, listing the options the function takes', () => {
     assert.throws(
       callWith(escape, date, { timezon: 'Z' }),
@@ -381,20 +498,16 @@ describe('Options: an unknown name throws instead of being ignored', () => {
       callWith(toPositional, 'SELECT :id', { id: 1 }, { timezone: 'Z' }),
       unknownOption('timezone', 'sqlMode')
     );
-    assert.throws(
-      callWith(arrayToList, [date], { stringifyObjects: true }),
-      unknownOption('stringifyObjects', 'timezone and sqlMode')
-    );
   });
 
-  it('should reject a SQL mode given where the options go, as toPositional took it in 1.x, pointing to the migration guide', () => {
+  it('should reject a SQL mode given where the options go, as toPositional took it in 1.x, as any unknown option', () => {
     assert.throws(
       callWith(toPositional, 'SELECT :id', { id: 1 }, { ansiQuotes: true }),
-      sqlModeGivenAsOption('ansiQuotes')
+      unknownOption('ansiQuotes', 'sqlMode')
     );
     assert.throws(
       callWith(format, 'SELECT ?', ["it's"], { noBackslashEscapes: true }),
-      sqlModeGivenAsOption('noBackslashEscapes')
+      unknownOption('noBackslashEscapes', escapeOptions)
     );
     assert.throws(
       callWith(escapeId, 'app.users', { noBackslashEscapes: true }),
@@ -431,8 +544,6 @@ describe('Options: an unknown name throws instead of being ignored', () => {
       unknownSqlMode('noBackslashEscape')
     );
   });
-
-  const unsafeValues = [true, false, undefined];
 
   for (const value of unsafeValues)
     it(`should reject a name inside unsafe that escape and format do not take, even set to ${value}`, () => {
@@ -497,29 +608,142 @@ describe('Options: an unknown name throws instead of being ignored', () => {
   });
 });
 
-describe('Options: stringifyObjects throws, saying what replaces it and pointing to the migration guide', () => {
+describe('Options: an error writes an unknown name as it is, or quoted when the name is long or holds a character outside printable ASCII', () => {
+  const unknownNames: {
+    name: string;
+    call: (unknown: string) => () => unknown;
+    asItIs: (unknown: string) => string;
+    quoted: (quoted: string) => string;
+  }[] = [
+    {
+      name: 'an unknown option',
+      call: (unknown) => callWith(escape, date, { [unknown]: true }),
+      asItIs: (unknown) => unknownOption(unknown, escapeOptions).message,
+      quoted: (quoted) =>
+        `${quoted} is not an option: the options are ${escapeOptions}`,
+    },
+    {
+      name: 'an unknown option given to createOptions',
+      call: (unknown) => callWith(createOptions, { [unknown]: true }),
+      asItIs: (unknown) => unknownOption(unknown, escapeOptions).message,
+      quoted: (quoted) =>
+        `${quoted} is not an option: the options are ${escapeOptions}`,
+    },
+    {
+      name: 'an unknown option of expand',
+      call: (unknown) => callWith(expand, { id: 1 }, { [unknown]: true }),
+      asItIs: (unknown) => unknownOption(unknown, 'columns and unsafe').message,
+      quoted: (quoted) =>
+        `${quoted} is not an option: the options are columns and unsafe`,
+    },
+    {
+      name: 'an unknown SQL mode',
+      call: (unknown) =>
+        callWith(escape, date, { sqlMode: { [unknown]: true } }),
+      asItIs: (unknown) => unknownSqlMode(unknown).message,
+      quoted: (quoted) =>
+        `${quoted} in sqlMode is not a SQL mode: the SQL modes are ansiQuotes and noBackslashEscapes`,
+    },
+    {
+      name: 'an unknown unsafe use',
+      call: (unknown) =>
+        callWith(escape, date, { unsafe: { [unknown]: true } }),
+      asItIs: (unknown) => unknownUnsafeUse(unknown, escapeUses).message,
+      quoted: (quoted) =>
+        `${quoted} in unsafe is not an unsafe use: the unsafe uses are ${escapeUses}`,
+    },
+    {
+      name: 'an unknown unsafe use of expand',
+      call: (unknown) =>
+        callWith(expand, { id: 1 }, { unsafe: { [unknown]: true } }),
+      asItIs: (unknown) => unknownUnsafeUse(unknown, 'allColumns').message,
+      quoted: (quoted) =>
+        `${quoted} in unsafe is not an unsafe use: the unsafe uses are allColumns`,
+    },
+  ];
+  const writtenAsTheyAre = ['x'.repeat(32), ' "\\~'];
+  const writtenQuoted = [
+    {
+      unknown: 'x'.repeat(33),
+      quoted: `a string of 33 characters that starts with "${'x'.repeat(32)}"`,
+    },
+    {
+      unknown: 'x'.repeat(1_000_000),
+      quoted: `a string of 1000000 characters that starts with "${'x'.repeat(32)}"`,
+    },
+    {
+      unknown: `${'x'.repeat(31)}😀`,
+      quoted: `a string of 33 characters that starts with "${'x'.repeat(31)}\\ud83d"`,
+    },
+    { unknown: 'time\u001fzone', quoted: '"time\\u001fzone"' },
+    { unknown: 'time\u007fzone', quoted: '"time\\u007fzone"' },
+    { unknown: 'time\nzone', quoted: '"time\\nzone"' },
+    { unknown: 'timezone\u202e', quoted: '"timezone\\u202e"' },
+    { unknown: '"timezon\u00e9"', quoted: '"\\"timezon\\u00e9\\""' },
+  ];
+  const units = Array.from({ length: 32 }, (_, unit) => unit);
+  // Every run of 32 UTF-16 code units but the two that hold only printable ASCII, from U+0020 and from U+0040
+  const runsOutsidePrintableAscii = [
+    0,
+    ...Array.from({ length: 2045 }, (_, index) => index + 3),
+  ].map((run) => String.fromCharCode(...units.map((unit) => run * 32 + unit)));
+
+  for (const { name, call, asItIs, quoted } of unknownNames)
+    it(`should write ${name} of at most 32 characters, all printable ASCII, as it is, and quote any other by its first 32 characters, with those outside printable ASCII as escapes`, () => {
+      const messages = [
+        ...writtenAsTheyAre,
+        ...writtenQuoted.map(({ unknown }) => unknown),
+      ].map((unknown) => messageOf(thrownBy(call(unknown))));
+
+      assert.deepStrictEqual(messages, [
+        ...writtenAsTheyAre.map(asItIs),
+        ...writtenQuoted.map(({ quoted: shown }) => quoted(shown)),
+      ]);
+    });
+
+  for (const { name, call, quoted } of unknownNames)
+    it(`should write ${name} in printable ASCII only, as text that JSON reads back as it was, whatever UTF-16 code units outside printable ASCII it holds`, () => {
+      const afterTheName = quoted('').length;
+      const messages = runsOutsidePrintableAscii.map((unknown) =>
+        messageOf(thrownBy(call(unknown)))
+      );
+
+      assert.deepStrictEqual(
+        messages.filter((message) => !/^[\x20-\x7e]+$/.test(message)),
+        []
+      );
+      assert.deepStrictEqual(
+        messages.map((message) =>
+          JSON.parse(message.slice(0, message.length - afterTheName))
+        ),
+        runsOutsidePrintableAscii
+      );
+    });
+});
+
+describe('Options: stringifyObjects throws as any unknown option', () => {
   for (const value of [true, false, undefined])
     it(`should throw for stringifyObjects set to ${value} in escape, format, and createOptions`, () => {
       assert.throws(
         callWith(escape, { id: 1 }, { stringifyObjects: value }),
-        stringifyObjectsRemoved
+        unknownOption('stringifyObjects', escapeOptions)
       );
       assert.throws(
         callWith(format, 'UPDATE t SET ?', [{ id: 1 }], {
           stringifyObjects: value,
         }),
-        stringifyObjectsRemoved
+        unknownOption('stringifyObjects', escapeOptions)
       );
       assert.throws(
         callWith(createOptions, { stringifyObjects: value }),
-        stringifyObjectsRemoved
+        unknownOption('stringifyObjects', escapeOptions)
       );
     });
 
   it('should throw for stringifyObjects that is not enumerable', () => {
     assert.throws(
       callWith(escape, { id: 1 }, nonEnumerable('stringifyObjects', true)),
-      stringifyObjectsRemoved
+      unknownOption('stringifyObjects', escapeOptions)
     );
   });
 
@@ -612,6 +836,23 @@ describe('Options: each call reads the options as they are when it runs', () => 
       "'2026-01-01 21:34:05.000'",
       "'2026-01-01 21:34:05.000'",
       "'2026-01-02 03:04:05.000'",
+    ]);
+  });
+
+  it('should reject a timezone that is not one on every call, and read the ones around it', () => {
+    const outcomes = ['+02:00', 'UTC', 'UTC', '+02:00'].map((timezone) => {
+      try {
+        return escape(date, { timezone });
+      } catch (error) {
+        return error instanceof Error ? error.message : error;
+      }
+    });
+
+    assert.deepStrictEqual(outcomes, [
+      "'2026-01-02 05:04:05.000'",
+      invalidTimezone('"UTC"').message,
+      invalidTimezone('"UTC"').message,
+      "'2026-01-02 05:04:05.000'",
     ]);
   });
 

@@ -187,7 +187,7 @@ Invalid dates return `NULL`:
 escape(new Date(NaN)); // 'NULL'
 ```
 
-The `timezone` option writes them in another timezone:
+The `timezone` option writes them in another timezone: `'Z'` for UTC, or a UTC offset from `-23:59` to `+23:59` written as `'+01'`, `'+0100'`, or `'+01:00'`:
 
 ```js
 const date = new Date(Date.UTC(2012, 4, 7, 11, 42, 3, 2));
@@ -195,6 +195,12 @@ const date = new Date(Date.UTC(2012, 4, 7, 11, 42, 3, 2));
 escape(date, { timezone: 'Z' }); // "'2012-05-07 11:42:03.002'"
 escape(date, { timezone: '+01' }); // "'2012-05-07 12:42:03.002'"
 escape(date, { timezone: '-05:00' }); // "'2012-05-07 06:42:03.002'"
+```
+
+Apart from `'local'`, the default, any other string throws a `TypeError`, such as `'UTC'`, a timezone name, or an empty string:
+
+```js
+escape(date, { timezone: 'UTC' }); // throws TypeError
 ```
 
 #### Temporal
@@ -359,7 +365,7 @@ escapeId({ id: 1 }); // throws TypeError
 Formats a SQL query by replacing `?` placeholders with escaped values and `??` with escaped identifiers.
 
 ```ts
-format(sql: string, values?: SqlValue | SqlValue[], options?: EscapeOptions): string
+format(sql: string, values?: SqlValue[], options?: EscapeOptions): string
 ```
 
 ```js
@@ -368,6 +374,12 @@ format('SELECT * FROM ?? WHERE id = ?', ['users', 42]);
 
 format('? and ?', ['a', 'b']);
 // => "'a' and 'b'"
+```
+
+The values go in an array, each one taking the next placeholder. A value given outside an array, `null` included, throws a `TypeError`, so a single value is never mistaken for a list of values:
+
+```js
+format('SELECT * FROM users WHERE id = ?', 42); // throws TypeError
 ```
 
 Triple (or more) question marks are ignored:
@@ -382,6 +394,12 @@ If no values are provided, the SQL is returned unchanged:
 ```js
 format('SELECT ??');
 // => 'SELECT ??'
+```
+
+A query that is not a string, a `String` object included, throws a `TypeError`, with values or without:
+
+```js
+format(42); // throws TypeError
 ```
 
 #### Objects in SET clauses
@@ -768,12 +786,36 @@ It is deprecated: it keeps the output of code written for **1.x** while that cod
 
 ---
 
+### Errors
+
+Every error the package's own checks throw is a `TypeError` with a `code`, which stays the same when its message is reworded and tells who has to fix what:
+
+| Code                               | Meaning                                                                                                                                                 | Example                                                                        |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `ERR_SQL_ESCAPER_INVALID_ARGUMENT` | An argument or an option of the call is wrong, so the call fails whatever the data.                                                                     | An unknown option, or a number given to `raw`.                                 |
+| `ERR_SQL_ESCAPER_INVALID_VALUE`    | A value has no SQL form, anywhere or where it was placed.                                                                                               | `NaN`, or an unmarked object where a `SET` clause expects `key = value` pairs. |
+| `ERR_SQL_ESCAPER_AMBIGUOUS_SQL`    | A position in the SQL text is one that servers or SQL modes would read differently, or one where the value would change how the text around it is read. | A value that writes `*/` inside an [executable comment](#executable-comments). |
+
+```js
+try {
+  format('SELECT * FROM t LIMIT ?', [Number('abc')]);
+} catch (error) {
+  error.code;
+  // => 'ERR_SQL_ESCAPER_INVALID_VALUE'
+}
+```
+
+An error thrown while the package reads what it was given passes through as it is, with no code, whether it comes from your own code (a `toString`, `toSqlString`, or getter), a proxy, an object that only imitates a built-in type, or the runtime's stack limit. In **TypeScript**, `ErrorCode` is the union of the three codes.
+
+---
+
 ### TypeScript
 
 You can import the available types:
 
 ```ts
 import type {
+  ErrorCode,
   EscapeIdOptions,
   EscapeOptions,
   Expand,
@@ -787,7 +829,6 @@ import type {
   TemporalValue,
   Timezone,
   UnsafeUses,
-  ValueOptions,
 } from 'sql-escaper';
 ```
 
@@ -836,7 +877,7 @@ Validate the shape of structured user input before escaping it, since the escape
 
 ### `NaN` and `Infinity`
 
-SQL has no literal for `NaN`, `Infinity`, or `-Infinity`. Written as they are, **MySQL** and **MariaDB** read `NaN` and `Infinity` as column names: the query fails, or it uses a column with that name. `escape`, `format`, `arrayToList`, and `objectToValues` throw a `TypeError` for these numbers in any value, including inside arrays, `Set`s, objects and `Map`s expanded into `key = value` pairs, and [`expand`](#expand) marks. Untrusted input produces them easily:
+SQL has no literal for `NaN`, `Infinity`, or `-Infinity`. Written as they are, **MySQL** and **MariaDB** read `NaN` and `Infinity` as column names: the query fails, or it uses a column with that name. `escape` and `format` throw a `TypeError` for these numbers in any value, including inside arrays, `Set`s, objects and `Map`s expanded into `key = value` pairs, and [`expand`](#expand) marks. Untrusted input produces them easily:
 
 ```js
 format('SELECT * FROM t LIMIT ?', [Number('abc')]); // throws TypeError

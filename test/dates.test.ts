@@ -1,6 +1,6 @@
 import vm from 'node:vm';
 import { assert, describe, it } from 'poku';
-import { escape, expand, format, raw } from '../src/index.ts';
+import { escape, format, raw } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { joinedCommentAt } from './__utils__/joinedCommentAt.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
@@ -107,16 +107,16 @@ describe('Dates: written as a value everywhere else', () => {
 
   for (const { name, sql, expected } of valuePositions)
     it(`should write a Date ${name}`, () => {
-      const unset = format(sql, [makeDate()], {
+      const withExpandObjects = format(sql, [makeDate()], {
         unsafe: { expandObjects: true },
         timezone: 'Z',
       });
-      const stringified = format(sql, [makeDate()], {
+      const byDefault = format(sql, [makeDate()], {
         timezone: 'Z',
       });
 
-      assert.strictEqual(unset, expected);
-      assert.strictEqual(stringified, expected);
+      assert.strictEqual(withExpandObjects, expected);
+      assert.strictEqual(byDefault, expected);
     });
 
   it('should write Dates held in an array or a Set', () => {
@@ -158,31 +158,22 @@ describe('Dates: written as a value everywhere else', () => {
       unsafe: { expandObjects: true },
       timezone: 'Z',
     });
-    const mark = format(
-      'SELECT * FROM t WHERE ?',
-      [expand({ d: makeDate() }, { unsafe: { allColumns: true } })],
-      { unsafe: { expandObjects: true }, timezone: 'Z' }
-    );
 
     assert.strictEqual(object, "UPDATE t SET `d` = '2026-11-29 10:20:30.004'");
     assert.strictEqual(map, "UPDATE t SET `d` = '2026-11-29 10:20:30.004'");
-    assert.strictEqual(
-      mark,
-      "SELECT * FROM t WHERE `d` = '2026-11-29 10:20:30.004'"
-    );
   });
 
   it('should write a Date given to escape, which has no position', () => {
-    const nullish = escape(makeDate(), {
+    const withExpandObjects = escape(makeDate(), {
       unsafe: { expandObjects: true },
       timezone: 'Z',
     });
-    const unset = escape(makeDate(), {
+    const byDefault = escape(makeDate(), {
       timezone: 'Z',
     });
 
-    assert.strictEqual(nullish, "'2026-11-29 10:20:30.004'");
-    assert.strictEqual(unset, "'2026-11-29 10:20:30.004'");
+    assert.strictEqual(withExpandObjects, "'2026-11-29 10:20:30.004'");
+    assert.strictEqual(byDefault, "'2026-11-29 10:20:30.004'");
   });
 });
 

@@ -36,7 +36,7 @@ const sqlModeByFlags: readonly (Readonly<SqlMode> | undefined)[] = [
 export const sqlModeOf = (modeFlags: number): Readonly<SqlMode> | undefined =>
   sqlModeByFlags[modeFlags & sqlModeMask];
 
-/** Holds an offset of up to 99 hours and 99 minutes, as `timezoneOffsetOf` reads it back. */
+/** Holds an offset of up to 23 hours and 59 minutes, as `timezoneOffsetOf` reads it back. */
 export const utcOffsetFlags = (
   negative: boolean,
   hours: number,

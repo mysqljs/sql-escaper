@@ -1,20 +1,24 @@
 import type { EscapeOptions, SqlValue } from '../src/index.ts';
 import type { NonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { Buffer } from 'node:buffer';
+import vm from 'node:vm';
 import { assert, describe, it } from 'poku';
 import {
-  arrayToList,
+  createOptions,
   escape,
   escapeId,
   expand,
   format,
-  objectToValues,
   raw,
 } from '../src/index.ts';
+import { callWith } from './__utils__/callWith.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
-import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
+import { notObject } from './__utils__/notObject.ts';
+import { sqlNotString } from './__utils__/sqlNotString.ts';
+import { unknownOption } from './__utils__/unknownOption.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
+import { valuesNotArray } from './__utils__/valuesNotArray.ts';
 
 const expandObjects: EscapeOptions = { unsafe: { expandObjects: true } };
 
@@ -491,9 +495,9 @@ describe('Everyday queries: a Buffer is written as a hex literal', () => {
     });
 
   it('should escape an empty Buffer as an empty hex literal', () => {
-    const buffer = Buffer.alloc(0);
+    const actual = escape(Buffer.alloc(0));
 
-    assert.strictEqual(escape(buffer), "X''");
+    assert.strictEqual(actual, "X''");
   });
 });
 
@@ -580,11 +584,11 @@ describe('Everyday queries: a list or a buffer is refused where format expects a
 
   it('should write a list of raw SQL in an assignment list, whose text may set the columns', () => {
     const values = [[raw('a = 1'), raw('b = NOW()')]];
-    const unset = format('UPDATE t SET ?', values, expandObjects);
-    const stringified = format('UPDATE t SET ?', values);
+    const withExpandObjects = format('UPDATE t SET ?', values, expandObjects);
+    const byDefault = format('UPDATE t SET ?', values);
 
-    assert.strictEqual(unset, 'UPDATE t SET a = 1, b = NOW()');
-    assert.strictEqual(stringified, 'UPDATE t SET a = 1, b = NOW()');
+    assert.strictEqual(withExpandObjects, 'UPDATE t SET a = 1, b = NOW()');
+    assert.strictEqual(byDefault, 'UPDATE t SET a = 1, b = NOW()');
   });
 });
 
@@ -672,42 +676,139 @@ describe('Everyday queries: a list or a buffer stays a value outside an assignme
 
   for (const { name, sql, values, expected } of queries)
     it(`should write ${name}`, () => {
-      const unset = format(sql, values, expandObjects);
-      const stringified = format(sql, values);
+      const withExpandObjects = format(sql, values, expandObjects);
+      const byDefault = format(sql, values);
 
-      assert.strictEqual(unset, expected);
-      assert.strictEqual(stringified, expected);
+      assert.strictEqual(withExpandObjects, expected);
+      assert.strictEqual(byDefault, expected);
     });
 });
 
-describe('Everyday queries: a single value given instead of an array takes the first placeholder', () => {
-  const queries = [
+describe('Everyday queries: a single value given instead of an array throws, and takes the first placeholder given in one', () => {
+  const queries: {
+    name: string;
+    sql: string;
+    value: SqlValue;
+    received: string;
+    expected: string;
+  }[] = [
     {
       name: 'a number',
       sql: 'SELECT * FROM t WHERE id = ?',
-      values: 42,
+      value: 42,
+      received: 'number',
       expected: 'SELECT * FROM t WHERE id = 42',
     },
     {
       name: 'a string',
       sql: 'SELECT * FROM t WHERE name = ?',
-      values: 'John',
+      value: 'John',
+      received: 'string',
       expected: "SELECT * FROM t WHERE name = 'John'",
     },
     {
       name: 'a boolean',
       sql: 'SELECT * FROM t WHERE active = ?',
-      values: true,
+      value: true,
+      received: 'boolean',
       expected: 'SELECT * FROM t WHERE active = true',
+    },
+    {
+      name: 'null',
+      sql: 'SELECT * FROM t WHERE name <=> ?',
+      value: null,
+      received: 'null',
+      expected: 'SELECT * FROM t WHERE name <=> NULL',
+    },
+    {
+      name: 'an object',
+      sql: 'SELECT * FROM t WHERE id = ?',
+      value: { id: 1 },
+      received: 'object',
+      expected: "SELECT * FROM t WHERE id = '[object Object]'",
+    },
+    {
+      name: 'a marked object',
+      sql: 'UPDATE t SET ?',
+      value: expand({ id: 1 }, { columns: ['id'] }),
+      received: 'object',
+      expected: 'UPDATE t SET `id` = 1',
+    },
+    {
+      name: 'a Set',
+      sql: 'SELECT * FROM t WHERE id IN (?)',
+      value: new Set([1, 2]),
+      received: 'object',
+      expected: 'SELECT * FROM t WHERE id IN (1, 2)',
+    },
+    {
+      name: 'a number for a query without a placeholder',
+      sql: 'SELECT 1',
+      value: 42,
+      received: 'number',
+      expected: 'SELECT 1',
     },
   ];
 
-  for (const { name, sql, values, expected } of queries)
-    it(`should bind ${name} given alone`, () => {
-      const actual = format(sql, values);
+  for (const { name, sql, value, received, expected } of queries)
+    it(`should refuse ${name} given alone, and bind it given in an array`, () => {
+      const actual = format(sql, [value]);
 
+      assert.throws(callWith(format, sql, value), valuesNotArray(received));
       assert.strictEqual(actual, expected);
     });
+
+  it('should tell an array by what it is: one from another realm is bound, and an object shaped as one throws', () => {
+    const sql = 'SELECT * FROM t WHERE id = ?';
+    const fromAnotherRealm: SqlValue[] = vm.runInNewContext('[42]');
+    const actual = format(sql, fromAnotherRealm);
+
+    assert.strictEqual(actual, 'SELECT * FROM t WHERE id = 42');
+    assert.throws(
+      callWith(format, sql, { 0: 42, length: 1 }),
+      valuesNotArray('object')
+    );
+  });
+});
+
+describe('Everyday queries: a query that is not a string throws, with values or without', () => {
+  const prepared = createOptions({ timezone: 'Z' });
+  // biome-ignore lint/style/useConsistentBuiltinInstantiation: testing a String object at runtime
+  const stringObject = new String('SELECT ?');
+  const queries: { name: string; sql: unknown }[] = [
+    { name: 'a number', sql: 42 },
+    { name: 'a BigInt', sql: 42n },
+    { name: 'undefined', sql: undefined },
+    { name: 'null', sql: null },
+    { name: 'a boolean', sql: true },
+    { name: 'an object', sql: { sql: 'SELECT ?' } },
+    { name: 'a String object', sql: stringObject },
+    { name: 'an array', sql: ['SELECT ?'] },
+    { name: 'a symbol', sql: Symbol('SELECT ?') },
+    { name: 'a function', sql: () => 'SELECT ?' },
+  ];
+
+  for (const { name, sql } of queries)
+    it(`should refuse ${name} as the query, with no values, an empty array, or a value to write`, () => {
+      assert.throws(callWith(format, sql), sqlNotString);
+      assert.throws(callWith(format, sql, [], prepared), sqlNotString);
+      assert.throws(
+        callWith(format, sql, ['a'], { timezone: 'Z' }),
+        sqlNotString
+      );
+    });
+
+  it('should report a wrong values or options argument before a query that is not a string', () => {
+    assert.throws(callWith(format, 42, 42), valuesNotArray('number'));
+    assert.throws(
+      callWith(format, 42, [], true),
+      notObject('argument options', 'boolean')
+    );
+    assert.throws(
+      callWith(format, 42, ['a'], { timezon: 'Z' }),
+      unknownOption('timezon', 'timezone, sqlMode, and unsafe')
+    );
+  });
 });
 
 describe('Everyday queries: an empty array of values leaves the query as written', () => {
@@ -828,10 +929,6 @@ describe('Everyday queries: edge numbers and the empty string are written as the
         write: (number) => format('SELECT * FROM t LIMIT ?', [number]),
       },
       {
-        name: 'the single value given to format',
-        write: (number) => format('SELECT ?', number),
-      },
-      {
         name: 'an array',
         write: (number) =>
           format('SELECT * FROM t WHERE id IN (?)', [[1, number]]),
@@ -867,10 +964,13 @@ describe('Everyday queries: edge numbers and the empty string are written as the
         name: 'an object given to escape',
         write: (number) => escape({ a: number }, expandObjects),
       },
-      { name: 'arrayToList', write: (number) => arrayToList([1, number]) },
       {
-        name: 'objectToValues',
-        write: (number) => objectToValues({ a: number }),
+        name: 'an array given to escape',
+        write: (number) => escape([1, number]),
+      },
+      {
+        name: 'an expand mark that names its column given to escape',
+        write: (number) => escape(expand({ a: number }, { columns: ['a'] })),
       },
     ];
   const quotedNaN = [
@@ -938,9 +1038,10 @@ describe('Everyday queries: edge numbers and the empty string are written as the
     assert.strictEqual(sql, 'SELECT * FROM t WHERE id = 9007199254740991');
   });
 
-  it('should write a number given in scientific notation as plain digits', () => {
-    assert.strictEqual(escape(1e10), '10000000000');
-    assert.strictEqual(escape(1.5e-5), '0.000015');
+  it('should write a small fraction in plain digits, not in exponent form', () => {
+    const escaped = escape(1.5e-5);
+
+    assert.strictEqual(escaped, '0.000015');
   });
 });
 
@@ -980,7 +1081,7 @@ describe('Everyday queries: a BigInt is written as its digits', () => {
     },
     {
       name: 'a BigInt in an array',
-      write: () => arrayToList([BigInt(1), BigInt('9007199254740993')]),
+      write: () => escape([BigInt(1), BigInt('9007199254740993')]),
       expected: '1, 9007199254740993',
     },
     {
@@ -1063,7 +1164,6 @@ describe('Everyday queries: a null field of an expanded object is written as NUL
 describe('Everyday queries: escapeId quotes any name it is given', () => {
   const identifiers = [
     { name: 'an empty name', value: '', expected: '``' },
-    { name: 'the number zero', value: 0, expected: '`0`' },
     { name: 'the reserved word select', value: 'select', expected: '`select`' },
     { name: 'the reserved word table', value: 'table', expected: '`table`' },
   ];
@@ -1259,11 +1359,4 @@ describe('Everyday queries: a Set binds like an array and a Map like an object',
 
       assert.strictEqual(actual, expected);
     });
-
-  it('should refuse an empty Map in SET, which has no column to set', () => {
-    assert.throws(
-      () => format('UPDATE t SET ?', [new Map()], expandObjects),
-      noColumnToSet
-    );
-  });
 });

@@ -12,7 +12,6 @@ import {
   escapeId,
   expand,
   format,
-  objectToValues,
   raw,
 } from '../src/index.ts';
 import { noOwnName } from './__utils__/noOwnName.ts';
@@ -269,16 +268,16 @@ describe('Identifiers: each key of an expanded object stays one column name unle
     });
   }
 
-  it('should keep the dotted keys of a mark and of objectToValues whole with no options', () => {
+  it('should keep the dotted keys of a mark whole with no options', () => {
     const formatted = format('UPDATE t SET ?', [marked]);
     const escaped = escape(markedMap);
-    const assigned = objectToValues({ 't.a': 1, 'a`.`b': 2 });
-    const assignedMap = objectToValues(new Map([['t.a', 1]]));
+    const assigned = escape(
+      expand({ 't.a': 1, 'a`.`b': 2 }, { columns: ['t.a', 'a`.`b'] })
+    );
 
     assert.strictEqual(formatted, 'UPDATE t SET `t.a` = 1');
     assert.strictEqual(escaped, '`t.a` = 1');
     assert.strictEqual(assigned, '`t.a` = 1, `a``.``b` = 2');
-    assert.strictEqual(assignedMap, '`t.a` = 1');
   });
 
   it('should write values the same with qualifiedNames, which only splits names', () => {

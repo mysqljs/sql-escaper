@@ -4,6 +4,7 @@ import type {
   PositionalQuery,
   SqlValue,
 } from './types.js';
+import { invalidArgument } from './errors.js';
 import { maskForPositional } from './executable-comments/placeholder-exposure.js';
 import { scanFlag } from './mode-flags.js';
 import {
@@ -34,8 +35,10 @@ const rejectMissingValues = (
   placeholderPosition: number,
   values: null | undefined
 ): never => {
-  throw new TypeError(
-    `argument sql has a placeholder at position ${placeholderPosition}, but argument values is ${values}: pass an object that holds the value of each placeholder`
+  throw invalidArgument(
+    new TypeError(
+      `argument sql has a placeholder at position ${placeholderPosition}, but argument values is ${values}: pass an object that holds the value of each placeholder`
+    )
   );
 };
 
@@ -46,10 +49,10 @@ export const toPositional = (
   options?: Pick<EscapeOptions, 'sqlMode'>
 ): PositionalQuery => {
   if (typeof sql !== 'string')
-    throw new TypeError('argument sql must be a string');
+    throw invalidArgument(new TypeError('argument sql must be a string'));
 
   if (!mayHoldPlaceholder(sql)) {
-    checkOptionsArgument(options, sqlModeOptions);
+    checkOptionsArgument(options);
 
     return { sql, values: [] };
   }

@@ -97,7 +97,7 @@ export type UnsafeUses = {
  * @see https://github.com/mysqljs/sql-escaper#options
  */
 export type EscapeOptions = {
-  /** The timezone dates are written in: `'local'` (the default), `'Z'`, or an offset such as `'+02:00'`. */
+  /** The timezone dates are written in: `'local'` (the default), `'Z'`, or a UTC offset from `-23:59` to `+23:59` written as `'+02'`, `'+0200'`, or `'+02:00'`. Any other string throws a `TypeError`. */
   timezone?: Timezone;
   /** The SQL mode of the server that runs the query. */
   sqlMode?: SqlMode;
@@ -143,18 +143,30 @@ export type ExpandOptions =
       unsafe: ExpandUnsafeUses;
     };
 
-/** How `arrayToList`, `objectToValues`, `dateToString`, and `temporalToString` write values. */
-export type ValueOptions = Pick<EscapeOptions, 'timezone' | 'sqlMode'>;
+/**
+ * The `code` of every error the package throws, each one a `TypeError`, by who has to fix what:
+ *
+ * - `ERR_SQL_ESCAPER_INVALID_ARGUMENT`: an argument or an option of the call is wrong, so the call fails whatever the data.
+ * - `ERR_SQL_ESCAPER_INVALID_VALUE`: a value has no SQL form, anywhere or where it was placed.
+ * - `ERR_SQL_ESCAPER_AMBIGUOUS_SQL`: a position in the SQL text is one that servers or SQL modes would read differently, or one where the value would change how the text around it is read.
+ *
+ * An error thrown by the caller's own code, such as a `toString` method, passes through as it is, with no code.
+ *
+ * @see https://github.com/mysqljs/sql-escaper#errors
+ */
+export type ErrorCode =
+  | 'ERR_SQL_ESCAPER_INVALID_ARGUMENT'
+  | 'ERR_SQL_ESCAPER_INVALID_VALUE'
+  | 'ERR_SQL_ESCAPER_AMBIGUOUS_SQL';
 
 /** Any object received as options, before its settings are read. */
 export type OptionsObject = Readonly<Record<PropertyKey, unknown>>;
 
-/** Which options and unsafe uses a function takes and which removed options it rejects by name, how its errors list the options and the unsafe uses, and the example of its options object that its errors give, if any. */
+/** Which options and unsafe uses a function takes, and how its errors list them. */
 export type AcceptedOptions = {
   readonly names: number;
   readonly list: string;
   readonly uses: string;
-  readonly example: string;
 };
 
 /** What `createOptions` read from the options once: the flags of the calls that take them, and which options and unsafe uses were given. */

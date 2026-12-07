@@ -1,4 +1,5 @@
 import type { SetListReader } from '../types.js';
+import { invalidValue } from '../errors.js';
 import { scanFlag } from '../mode-flags.js';
 import {
   charCode,
@@ -14,8 +15,10 @@ import {
 } from './set-assignment-list.js';
 
 export const rejectUnmarkedObjectToSet = (): never => {
-  throw new TypeError(
-    'an object where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs is not marked to expand, so it would be written as a string that sets no column: mark it with expand() and the columns it may set'
+  throw invalidValue(
+    new TypeError(
+      'an object where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs is not marked to expand, so it would be written as a string that sets no column: mark it with expand() and the columns it may set'
+    )
   );
 };
 

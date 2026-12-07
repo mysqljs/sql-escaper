@@ -3,23 +3,18 @@ import type { Callee } from './__utils__/callWith.ts';
 import { Temporal } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
 import {
-  arrayToList,
   createOptions,
-  dateToString,
   escape,
   escapeId,
   expand,
   format,
-  objectToValues,
   raw,
-  temporalToString,
   toPositional,
 } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { callWith } from './__utils__/callWith.ts';
 import { notBoolean } from './__utils__/notBoolean.ts';
 import { notObject } from './__utils__/notObject.ts';
-import { sqlModeGivenAsOption } from './__utils__/sqlModeGivenAsOption.ts';
 import { timezoneNotString } from './__utils__/timezoneNotString.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unknownSqlMode } from './__utils__/unknownSqlMode.ts';
@@ -97,6 +92,9 @@ const functions: readonly {
       [raw('1')],
       [dottedMark],
       [new Map([['app.id', date]])],
+      [[date, "it's"]],
+      [expand({ at: date, note: "it's" }, { columns: ['at', 'note'] })],
+      [instant],
     ],
   },
   {
@@ -111,22 +109,6 @@ const functions: readonly {
       ['SELECT "dir\\" FROM t WHERE id = :id', { id: 1 }],
       ['SELECT 1', {}],
     ],
-  },
-  {
-    name: 'arrayToList',
-    callee: arrayToList,
-    argumentLists: [[[date, "it's"]]],
-  },
-  {
-    name: 'objectToValues',
-    callee: objectToValues,
-    argumentLists: [[{ at: date, note: "it's" }], [{ 'app.id': 1 }]],
-  },
-  { name: 'dateToString', callee: dateToString, argumentLists: [[date]] },
-  {
-    name: 'temporalToString',
-    callee: temporalToString,
-    argumentLists: [[instant]],
   },
 ];
 
@@ -146,8 +128,8 @@ const outcomesIn = (
   optionsOf: (options: Record<string, unknown>) => unknown
 ): Outcome[] =>
   combinations.flatMap((options) =>
-    argumentLists.map((args) =>
-      outcomeOf(() => callWith(callee, ...args, optionsOf(options))())
+    argumentLists.map((argumentList) =>
+      outcomeOf(() => callWith(callee, ...argumentList, optionsOf(options))())
     )
   );
 
@@ -178,7 +160,7 @@ describe('createOptions: the options are read once, when it is called, as strict
     {
       name: 'a SQL mode given where the options go',
       options: { noBackslashEscapes: true },
-      error: sqlModeGivenAsOption('noBackslashEscapes'),
+      error: unknownOption('noBackslashEscapes', escapeOptions),
     },
     {
       name: 'an own __proto__ SQL mode',
@@ -355,14 +337,6 @@ describe('createOptions: a function throws for an option it does not take, as fo
         createOptions({ sqlMode: { ansiQuotes: true }, timezone: 'Z' })
       ),
       unknownOption('timezone', 'sqlMode')
-    );
-    assert.throws(
-      callWith(
-        arrayToList,
-        [date],
-        createOptions({ unsafe: { expandObjects: true } })
-      ),
-      unknownOption('unsafe', 'timezone and sqlMode')
     );
     assert.throws(
       callWith(

@@ -1,4 +1,5 @@
 import type { SqlMode, SqlValue } from '../src/index.ts';
+import { Buffer } from 'node:buffer';
 import { assert, describe, it } from 'poku';
 import { format, raw, toPositional } from '../src/index.ts';
 import { commentDelimiterAt } from './__utils__/commentDelimiterAt.ts';

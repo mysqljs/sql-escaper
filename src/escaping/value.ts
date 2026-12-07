@@ -1,16 +1,11 @@
-import type {
-  EscapeOptions,
-  Expand,
-  SqlValue,
-  ValueOptions,
-} from '../types.js';
+import type { EscapeOptions, Expand, SqlValue } from '../types.js';
 import { Buffer } from 'buffer';
+import { invalidValue } from '../errors.js';
 import { optionFlag, sqlModeOf } from '../mode-flags.js';
 import {
   escapeOptions,
   readOptions,
-  rejectPositionalSettings,
-  valueOptions,
+  rejectArgumentAfterOptions,
 } from '../options.js';
 import {
   hasOwnProperty,
@@ -34,9 +29,14 @@ export let sqlStringsWritten = 0;
 /** Counts the objects `writeNonEmptyAssignments` writes as `key = value` pairs. */
 export let assignmentsWritten = 0;
 
+const sqlStringResultNotSql =
+  'a toSqlString method returned a value that cannot be written as SQL, such as undefined, NaN, a date, or an object whose text is [object Object]: return the SQL as a string';
+
 const rejectListNotOneValue = (): never => {
-  throw new TypeError(
-    'a key of an object expanded into key = value pairs holds a list of zero or several values, which cannot be the value of one column: join them into one string, such as with JSON.stringify, or write one row per value'
+  throw invalidValue(
+    new TypeError(
+      'a key of an object expanded into key = value pairs holds a list of zero or several values, which cannot be the value of one column: join them into one string, such as with JSON.stringify, or write one row per value'
+    )
   );
 };
 
@@ -80,20 +80,26 @@ const writeAssignments = (
 };
 
 const rejectNoColumnToSet = (): never => {
-  throw new TypeError(
-    'an object expanded into key = value pairs has no column to set: give it at least one column or skip the query'
+  throw invalidValue(
+    new TypeError(
+      'an object expanded into key = value pairs has no column to set: give it at least one column or skip the query'
+    )
   );
 };
 
 export const rejectListBufferOrDateToSet = (): never => {
-  throw new TypeError(
-    'a list, a buffer, or a date where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs would be written as values that set no column: assign it to a column, as in column = ?, or pass the columns to set as an object marked with expand()'
+  throw invalidValue(
+    new TypeError(
+      'a list, a buffer, or a date where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs would be written as values that set no column: assign it to a column, as in column = ?, or pass the columns to set as an object marked with expand()'
+    )
   );
 };
 
 const rejectNonFiniteNumber = (value: number): never => {
-  throw new TypeError(
-    `a value is the number ${value}, which has no SQL literal: pass a finite number, or null for no value`
+  throw invalidValue(
+    new TypeError(
+      `a value is the number ${value}, which has no SQL literal: pass a finite number, or null for no value`
+    )
   );
 };
 
@@ -103,11 +109,8 @@ const objectToText = (value: object): string =>
     'a value is an object with no toString method and no text to write: convert it to a string first, such as with JSON.stringify'
   );
 
-const sqlStringResultNotSql =
-  'a toSqlString method returned a value that cannot be written as SQL, such as undefined, NaN, a date, or an object whose text is [object Object]: return the SQL as a string';
-
 const rejectSqlStringResult = (): never => {
-  throw new TypeError(sqlStringResultNotSql);
+  throw invalidValue(new TypeError(sqlStringResultNotSql));
 };
 
 const writeSqlStringResult = (result: unknown): string => {
@@ -195,18 +198,7 @@ export const writeBoundAssignments = (
   return sql;
 };
 
-/** Turns every own key of the object into a column. For an object the code did not build, limit the columns with `escape(expand(object, { columns }))` instead. */
-export const objectToValues: (
-  object: Record<string, SqlValue> | Map<string, SqlValue>,
-  options?: ValueOptions
-) => string = (object, options, positionalSqlMode?: unknown) => {
-  if (positionalSqlMode !== undefined)
-    rejectPositionalSettings(options, valueOptions);
-
-  return writeAssignments(object, readOptions(options, valueOptions));
-};
-
-export const bufferToString = (buffer: Buffer): string =>
+const writeBuffer = (buffer: Buffer): string =>
   `X${escapeString(buffer.toString('hex'))}`;
 
 const writeList = (array: SqlValue[], modeFlags: number): string => {
@@ -239,17 +231,6 @@ const writeOnlyValue = (list: SqlValue[], modeFlags: number): string => {
   return escapeValue(value, false, modeFlags);
 };
 
-/** Writes a list as comma-separated values, and each nested list as a group in parentheses. */
-export const arrayToList: (
-  array: SqlValue[],
-  options?: ValueOptions
-) => string = (array, options, positionalSqlMode?: unknown) => {
-  if (positionalSqlMode !== undefined)
-    rejectPositionalSettings(options, valueOptions);
-
-  return writeList(array, readOptions(options, valueOptions));
-};
-
 export const writeObjectAsText = (value: object, modeFlags: number): string =>
   escapeText(objectToText(value), modeFlags);
 
@@ -262,8 +243,8 @@ export const writeObjectUnlessText = (
   if (isTemporal(value)) return writeTemporal(value, modeFlags);
   if (Array.isArray(value)) return writeList(value, modeFlags);
   if (value instanceof Set) return writeList(Array.from(value), modeFlags);
-  if (Buffer.isBuffer(value)) return bufferToString(value);
-  if (value instanceof Uint8Array) return bufferToString(Buffer.from(value));
+  if (Buffer.isBuffer(value)) return writeBuffer(value);
+  if (value instanceof Uint8Array) return writeBuffer(Buffer.from(value));
 
   const sql = writeRawSql(value, modeFlags);
 
@@ -287,8 +268,8 @@ const writeColumnObject = (
   if (isTemporal(value)) return writeTemporal(value, modeFlags);
   if (Array.isArray(value)) return writeOnlyValue(value, modeFlags);
   if (value instanceof Set) return writeOnlyValue(Array.from(value), modeFlags);
-  if (Buffer.isBuffer(value)) return bufferToString(value);
-  if (value instanceof Uint8Array) return bufferToString(Buffer.from(value));
+  if (Buffer.isBuffer(value)) return writeBuffer(value);
+  if (value instanceof Uint8Array) return writeBuffer(Buffer.from(value));
 
   const sql = writeRawSql(value, modeFlags);
 
@@ -343,11 +324,11 @@ export const escapeValue = (
 export const escape: (value: SqlValue, options?: EscapeOptions) => string = (
   value,
   options,
-  positionalTimezone?: unknown,
-  positionalSqlMode?: unknown
+  afterOptions?: unknown,
+  secondAfterOptions?: unknown
 ) => {
-  if (positionalTimezone !== undefined || positionalSqlMode !== undefined)
-    rejectPositionalSettings(options, escapeOptions);
+  if (afterOptions !== undefined || secondAfterOptions !== undefined)
+    rejectArgumentAfterOptions(options);
 
   return escapeValue(value, true, readOptions(options, escapeOptions), false);
 };

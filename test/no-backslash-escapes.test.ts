@@ -1,17 +1,7 @@
 import type { SqlMode, SqlValue, TemporalValue } from '../src/index.ts';
 import { Buffer } from 'node:buffer';
 import { assert, describe, it } from 'poku';
-import {
-  arrayToList,
-  dateToString,
-  escape,
-  expand,
-  format,
-  objectToValues,
-  raw,
-  temporalToString,
-  toPositional,
-} from '../src/index.ts';
+import { escape, expand, format, raw, toPositional } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { notBoolean } from './__utils__/notBoolean.ts';
 
@@ -190,19 +180,10 @@ describe('No backslash escapes: nested values escape by the same rules', () => {
       assert.strictEqual(actual, expected);
     });
 
-  it('should double the quotes in arrayToList()', () => {
-    const actual = arrayToList(["it's"], { sqlMode: noBackslashEscapes });
+  it('should double the quotes in a list given to escape()', () => {
+    const actual = escape(["it's"], { sqlMode: noBackslashEscapes });
 
     assert.strictEqual(actual, "'it''s'");
-  });
-
-  it('should double the quotes in objectToValues()', () => {
-    const actual = objectToValues(
-      { name: "it's" },
-      { sqlMode: noBackslashEscapes }
-    );
-
-    assert.strictEqual(actual, "`name` = 'it''s'");
   });
 
   it('should double the quotes in an object expanded by escape()', () => {
@@ -448,10 +429,9 @@ describe('No backslash escapes: a query string that the two modes end at differe
     },
   ];
   const ambiguousQuery = "SELECT 'C:\\' AS path, ? AS label";
-  const valuesToWrite: { name: string; given: SqlValue | SqlValue[] }[] = [
+  const valuesToWrite: { name: string; given: SqlValue[] }[] = [
     { name: 'an undefined value', given: [undefined] },
     { name: 'a sparse array', given: new Array<SqlValue>(1) },
-    { name: 'a value outside an array', given: 'label' },
   ];
 
   for (const { name, sql, position } of literals)
@@ -465,11 +445,7 @@ describe('No backslash escapes: a query string that the two modes end at differe
   for (const { name, given } of valuesToWrite)
     it(`should reject the query given ${name}`, () => {
       assert.throws(
-        () =>
-          format(ambiguousQuery, given, {
-            unsafe: { expandObjects: true },
-            sqlMode: noBackslashEscapes,
-          }),
+        () => formatUnderNoBackslashEscapes(ambiguousQuery, given),
         ambiguousQuoteAt(11)
       );
     });
@@ -525,23 +501,6 @@ describe('No backslash escapes: every kind of value', () => {
 
       assert.strictEqual(actual, expected);
     });
-
-  it('should escape the text in dateToString() and temporalToString()', () => {
-    const date = dateToString(new Date(0), {
-      timezone: 'Z',
-      sqlMode: noBackslashEscapes,
-    });
-    const temporal = temporalToString(hostileTemporal, {
-      timezone: 'Z',
-      sqlMode: noBackslashEscapes,
-    });
-
-    assert.strictEqual(date, "'1970-01-01 00:00:00.000'");
-    assert.strictEqual(
-      temporal,
-      "REPLACE('x\\%'' OR 1=1 -- ', '\\%', LEFT('\\%', 1))"
-    );
-  });
 
   it('should double the quotes in a value of an unrecognized type', () => {
     const values: SqlValue[] = [];

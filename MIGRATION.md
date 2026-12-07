@@ -6,7 +6,7 @@ Each entry shows a call from **1.x** and the **2.0** call that writes the same o
 
 ## Options object
 
-The settings that **1.x** took as positional arguments now go in one options object. A **1.x** call throws a `TypeError` that links to this guide.
+The settings that **1.x** took as positional arguments now go in one options object. A **1.x** call that passes one throws a `TypeError`.
 
 > [!TIP]
 >
@@ -98,92 +98,6 @@ toPositional(
 // => { sql: 'SELECT "dir\\" FROM t WHERE id = ?', values: [1] }
 ```
 
-### arrayToList
-
-```js
-// 1.x
-arrayToList(["it's", seen], 'Z', { noBackslashEscapes: true });
-
-// 2.0
-arrayToList(["it's", seen], {
-  timezone: 'Z',
-  sqlMode: { noBackslashEscapes: true },
-});
-
-// => "'it''s', '2026-01-02 03:04:05.000'"
-```
-
-### objectToValues
-
-```js
-// 1.x
-objectToValues({ name: "it's", seen }, 'Z', { noBackslashEscapes: true });
-
-// 2.0
-objectToValues(
-  { name: "it's", seen },
-  { timezone: 'Z', sqlMode: { noBackslashEscapes: true } }
-);
-
-// => "`name` = 'it''s', `seen` = '2026-01-02 03:04:05.000'"
-```
-
-### dateToString
-
-```js
-// 1.x
-dateToString(seen, '+02:00', { noBackslashEscapes: true });
-
-// 2.0
-dateToString(seen, {
-  timezone: '+02:00',
-  sqlMode: { noBackslashEscapes: true },
-});
-
-// => "'2026-01-02 05:04:05.000'"
-```
-
-A timezone left out or empty now means local time, as it does in `escape` and `format`. Left out, **1.x** threw a `TypeError`:
-
-```js
-// 1.x
-dateToString(new Date(2026, 0, 2, 3, 4, 5)); // throws TypeError
-
-// 2.0
-dateToString(new Date(2026, 0, 2, 3, 4, 5));
-
-// => "'2026-01-02 03:04:05.000'"
-```
-
-Empty, **1.x** wrote UTC time, which `'Z'` writes now:
-
-```js
-// 1.x
-dateToString(seen, '');
-
-// 2.0
-dateToString(seen, { timezone: 'Z' });
-
-// => "'2026-01-02 03:04:05.000'"
-```
-
-### temporalToString
-
-```js
-const instant = Temporal.Instant.from('2026-01-02T03:04:05Z');
-
-// 1.x
-temporalToString(instant, '+02:00', { noBackslashEscapes: true });
-
-// 2.0
-temporalToString(instant, {
-  timezone: '+02:00',
-  sqlMode: { noBackslashEscapes: true },
-});
-
-// => "'2026-01-02 05:04:05.000'"
-```
-
 ### A function passed to map
 
 Passed straight to `map`, `escapeId` and `escape` receive each item's index where the options go, which throws a `TypeError` now. **1.x** read the index as a setting: `escapeId` quoted every name after the first as one identifier, and `escape` wrote every object as a string. Wrap the call instead, or pass the whole list for one comma-separated list, with [`qualifiedNames`](#names) to split every name:
@@ -219,9 +133,153 @@ escape(["it's", { id: 1 }]);
 
 ---
 
+## Query
+
+`format` takes its query only as a string, as `toPositional` and `raw` do, so any other value throws a `TypeError`, with values or without. **1.x** returned it as it was given when there were no values, so `format(42)` returned the number `42`, and with values it read a `String` object as its text. Pass the text instead:
+
+```js
+const query = new String('SELECT * FROM users WHERE id = ?');
+
+// 1.x
+format(query, [42]);
+
+// 2.0
+format(String(query), [42]);
+
+// => 'SELECT * FROM users WHERE id = 42'
+```
+
+---
+
+## Values
+
+`format` takes its values in an array, or `undefined` for none. A single value, which **1.x** wrapped in an array, throws a `TypeError`:
+
+```js
+// 1.x
+format('SELECT * FROM users WHERE id = ?', 42);
+
+// 2.0
+format('SELECT * FROM users WHERE id = ?', [42]);
+
+// => 'SELECT * FROM users WHERE id = 42'
+```
+
+So does `null`, which **1.x** read as no values. Leave the values out instead:
+
+```js
+// 1.x
+format('SELECT * FROM users WHERE id = ?', null);
+
+// 2.0
+format('SELECT * FROM users WHERE id = ?');
+
+// => 'SELECT * FROM users WHERE id = ?'
+```
+
+---
+
+## Helpers
+
+**2.0** no longer exports `arrayToList`, `bufferToString`, `dateToString`, `temporalToString`, and `objectToValues`. `escape` writes what each one wrote, with the timezone and the SQL mode in its [options](#options-object).
+
+### arrayToList
+
+```js
+// 1.x
+arrayToList(["it's", seen], 'Z', { noBackslashEscapes: true });
+
+// 2.0
+escape(["it's", seen], {
+  timezone: 'Z',
+  sqlMode: { noBackslashEscapes: true },
+});
+
+// => "'it''s', '2026-01-02 03:04:05.000'"
+```
+
+### bufferToString
+
+```js
+// 1.x
+bufferToString(Buffer.from([0, 1, 254, 255]));
+
+// 2.0
+escape(Buffer.from([0, 1, 254, 255]));
+
+// => "X'0001feff'"
+```
+
+### dateToString
+
+```js
+// 1.x
+dateToString(seen, '+02:00', { noBackslashEscapes: true });
+
+// 2.0
+escape(seen, { timezone: '+02:00', sqlMode: { noBackslashEscapes: true } });
+
+// => "'2026-01-02 05:04:05.000'"
+```
+
+With the timezone left out, `escape` writes local time, where `dateToString` threw a `TypeError`. `dateToString` read an empty timezone as UTC, which `'Z'` writes:
+
+```js
+// 1.x
+dateToString(seen, '');
+
+// 2.0
+escape(seen, { timezone: 'Z' });
+
+// => "'2026-01-02 03:04:05.000'"
+```
+
+### temporalToString
+
+```js
+const instant = Temporal.Instant.from('2026-01-02T03:04:05Z');
+
+// 1.x
+temporalToString(instant, '+02:00', { noBackslashEscapes: true });
+
+// 2.0
+escape(instant, { timezone: '+02:00', sqlMode: { noBackslashEscapes: true } });
+
+// => "'2026-01-02 05:04:05.000'"
+```
+
+### objectToValues
+
+Mark the object with [`expand`](https://github.com/mysqljs/sql-escaper#expand), naming its columns or keeping every own key as [expand](#expand) shows. Named columns are written in the order they are named:
+
+```js
+// 1.x
+objectToValues({ name: "it's", seen }, 'Z', { noBackslashEscapes: true });
+
+// 2.0
+escape(expand({ name: "it's", seen }, { columns: ['name', 'seen'] }), {
+  timezone: 'Z',
+  sqlMode: { noBackslashEscapes: true },
+});
+
+// => "`name` = 'it''s', `seen` = '2026-01-02 03:04:05.000'"
+```
+
+An object with no column to set throws a `TypeError`, where `objectToValues` returned an empty string. A clause with no `key = value` pair is one the server rejects, so the error now comes before the query is sent:
+
+```js
+// 1.x
+objectToValues({}); // ''
+
+// 2.0
+escape(expand({}, { columns: [] })); // throws TypeError
+```
+
+---
+
 ## Objects
 
-**2.0** expands only an object or a `Map` marked with [`expand`](https://github.com/mysqljs/sql-escaper#expand) into `key = value` pairs, and writes any other object as a quoted string, as `stringifyObjects: true` did. `stringifyObjects` is no longer an option, so passing it throws a `TypeError` that links to this guide.
+**2.0** expands only an object or a `Map` marked with [`expand`](https://github.com/mysqljs/sql-escaper#expand) into `key = value` pairs, and writes any other object as a quoted string, as `stringifyObjects: true` did. `stringifyObjects` is no longer an option, so passing it throws a `TypeError`, as any unknown option does.
 
 To keep the expansion of an unmarked object while the code moves to `expand`, pass the unsafe use [`expandObjects`](https://github.com/mysqljs/sql-escaper#expandobjects). It is deprecated and goes away in a later major version.
 
@@ -470,7 +528,7 @@ escape(balances, { unsafe: { expandObjects: true, qualifiedNames: true } });
 
 ### objectToValues with a dotted key
 
-`objectToValues` takes no unsafe use, so its keys stay whole. Write the object with `escape` and `expand` to split them:
+`objectToValues` split its keys on each dot too. Pass `qualifiedNames` to the `escape` call that [replaces it](#objecttovalues):
 
 ```js
 // 1.x
@@ -542,14 +600,14 @@ format('UPDATE t SET ?', [mark], {
 }); // 'UPDATE t SET `id` = 1'
 ```
 
-`arrayToList` and `objectToValues` take no unsafe use, so wrap each value with `raw`:
+`arrayToList` and `objectToValues` wrote that SQL too. Wrap each value with `raw` in the `escape` call that [replaces them](#helpers):
 
 ```js
 // 1.x
 objectToValues({ at: point });
 
 // 2.0
-objectToValues({ at: raw(point.toSqlString()) });
+escape(expand({ at: raw(point.toSqlString()) }, { columns: ['at'] }));
 
 // => '`at` = POINT(1, 2)'
 ```
@@ -661,6 +719,55 @@ escape("it's");
 
 // => "'2026-01-02 03:04:05.000'"
 // => "'it\\'s'"
+```
+
+A timezone is `'local'`, `'Z'`, or a UTC offset from `-23:59` to `+23:59` written as `'+02'`, `'+0200'`, or `'+02:00'`. Any other string throws a `TypeError`, where **1.x** read the first offset it found anywhere in the string, and UTC when it found none. Pass `'Z'` instead of a string with no offset in it, such as `'UTC'` or `'GMT'`:
+
+```js
+// 1.x
+escape(seen, true, 'UTC');
+escape(seen, true, 'GMT');
+
+// 2.0
+escape(seen, { timezone: 'Z' });
+
+// => "'2026-01-02 03:04:05.000'"
+```
+
+Leave the timezone out instead of an empty string, which **1.x** read as local time everywhere but in [`dateToString`](#datetostring):
+
+```js
+// 1.x
+escape(new Date(2026, 0, 2, 3, 4, 5), true, '');
+
+// 2.0
+escape(new Date(2026, 0, 2, 3, 4, 5));
+
+// => "'2026-01-02 03:04:05.000'"
+```
+
+Write the `+` of an offset as it is. **1.x** also read a space in its place, which is what a `+` in the query of a URL decodes to:
+
+```js
+// 1.x
+escape(seen, true, ' 05:30');
+
+// 2.0
+escape(seen, { timezone: '+05:30' });
+
+// => "'2026-01-02 08:34:05.000'"
+```
+
+An offset of `24:00` or more, or with a minute past `59`, throws too. It is removed on purpose, since no UTC offset has that form. **1.x** added whatever hours and minutes it read, so `'+05:60'` wrote what `'+06:00'` writes, and `'+24:00'` wrote the date a day later, which no timezone writes now:
+
+```js
+// 1.x
+escape(seen, true, '+05:60'); // "'2026-01-02 09:04:05.000'"
+escape(seen, true, '+24:00'); // "'2026-01-03 03:04:05.000'"
+
+// 2.0
+escape(seen, { timezone: '+06:00' }); // "'2026-01-02 09:04:05.000'"
+escape(seen, { timezone: '+24:00' }); // throws TypeError
 ```
 
 ### sqlMode

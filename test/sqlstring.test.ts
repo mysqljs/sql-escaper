@@ -1,5 +1,5 @@
 /**
- * Adapted from https://github.com/mysqljs/sqlstring/blob/cd528556b4b6bcf300c3db515026935dedf7cfa1/test/unit/test-js
+ * Adapted from https://github.com/mysqljs/sqlstring/blob/cd528556b4b6bcf300c3db515026935dedf7cfa1/test/unit/test-SqlString.js
  * MIT LICENSE: https://github.com/mysqljs/sqlstring/blob/cd528556b4b6bcf300c3db515026935dedf7cfa1/LICENSE
  */
 
@@ -7,9 +7,11 @@ import type { EscapeIdOptions, EscapeOptions } from '../src/index.ts';
 import { Buffer } from 'node:buffer';
 import vm from 'node:vm';
 import { assert, test } from 'poku';
-import { escape, escapeId, format, objectToValues, raw } from '../src/index.ts';
+import { escape, escapeId, format, raw } from '../src/index.ts';
+import { invalidTimezone } from './__utils__/invalidTimezone.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { noOwnName } from './__utils__/noOwnName.ts';
+import { sqlNotString } from './__utils__/sqlNotString.ts';
 
 const expandObjects: EscapeOptions = { unsafe: { expandObjects: true } };
 const sqlStrings: EscapeOptions = { unsafe: { toSqlString: true } };
@@ -311,12 +313,13 @@ test('dates are converted to specified time zone "-05:00"', () => {
   assert.strictEqual(string, `'${expected}'`);
 });
 
-test('dates are converted to UTC for unknown time zone', () => {
-  const expected = '2012-05-07 11:42:03.002';
+test('unknown time zone throws', () => {
   const date = new Date(Date.UTC(2012, 4, 7, 11, 42, 3, 2));
-  const string = escape(date, { timezone: 'foo' });
 
-  assert.strictEqual(string, `'${expected}'`);
+  assert.throws(
+    () => escape(date, { timezone: 'foo' }),
+    invalidTimezone('"foo"')
+  );
 });
 
 test('invalid dates are converted to null', () => {
@@ -328,7 +331,7 @@ test('invalid dates are converted to null', () => {
 
 test('dates from other isolates are converted', () => {
   const expected = '2012-05-07 11:42:03.002';
-  const date = vm.runInNewContext('new Date(2012, 4, 7, 11, 42, 3, 2)');
+  const date: Date = vm.runInNewContext('new Date(2012, 4, 7, 11, 42, 3, 2)');
   const string = escape(date);
 
   assert.strictEqual(string, `'${expected}'`);
@@ -399,41 +402,37 @@ test('question marks within values do not cause issues', () => {
 });
 
 test('undefined is ignored', () => {
-  const sql = format('?', undefined, { unsafe: { expandObjects: true } });
+  const sql = format('?', undefined, expandObjects);
 
   assert.strictEqual(sql, '?');
 });
 
 test('unsafe objects is not converted to values', () => {
-  const sql = format(
-    '?',
-    { hello: 'world' },
-    { unsafe: { expandObjects: true } }
-  );
+  const sql = format('?', [{ hello: 'world' }], expandObjects);
 
   assert.strictEqual(sql, "'[object Object]'");
 });
 
 test('objects is converted to values', () => {
-  const sql = format(
-    'SET ?',
-    { hello: 'world' },
-    { unsafe: { expandObjects: true } }
-  );
+  const sql = format('SET ?', [{ hello: 'world' }], expandObjects);
 
   assert.strictEqual(sql, "SET `hello` = 'world'");
 });
 
 test('objects is not converted to values', () => {
-  const fromPlainObject = format('?', { hello: 'world' });
-  const fromToString = format('?', {
-    toString: () => 'hello',
-  });
+  const fromPlainObject = format('?', [{ hello: 'world' }]);
+  const fromToString = format('?', [
+    {
+      toString: () => 'hello',
+    },
+  ]);
   const fromToSqlString = format(
     '?',
-    {
-      toSqlString: () => '@foo',
-    },
+    [
+      {
+        toSqlString: () => '@foo',
+      },
+    ],
     sqlStrings
   );
 
@@ -458,7 +457,7 @@ test('rejects number', () => {
   assert.throws(
     // @ts-expect-error: testing a number as the raw SQL at runtime
     () => raw(42),
-    { name: 'TypeError', message: 'argument sql must be a string' }
+    sqlNotString
   );
 });
 
@@ -466,7 +465,7 @@ test('rejects undefined', () => {
   assert.throws(
     // @ts-expect-error: testing a missing raw SQL at runtime
     () => raw(),
-    { name: 'TypeError', message: 'argument sql must be a string' }
+    sqlNotString
   );
 });
 
@@ -475,13 +474,6 @@ test('toSqlString returns sql as-is', () => {
     raw("NOW() AS 'current_time'").toSqlString(),
     "NOW() AS 'current_time'"
   );
-});
-
-test('objects with no column return empty string for objectToValues', () => {
-  assert.strictEqual(objectToValues({}), '');
-  assert.strictEqual(objectToValues(new Map()), '');
-  // @ts-expect-error: testing a function value at runtime
-  assert.strictEqual(objectToValues({ fn: () => {} }), '');
 });
 
 test('placeholders work with arithmetic operators', () => {

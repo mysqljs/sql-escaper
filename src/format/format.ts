@@ -1,4 +1,5 @@
 import type { EscapeOptions, Expand, SqlValue } from '../types.js';
+import { invalidArgument, typeOf } from '../errors.js';
 import { writeDate } from '../escaping/date.js';
 import { quoteIdentifier } from '../escaping/identifier.js';
 import {
@@ -31,7 +32,7 @@ import {
   checkOptionsArgument,
   escapeOptions,
   readOptions,
-  rejectPositionalSettings,
+  rejectArgumentAfterOptions,
 } from '../options.js';
 import {
   findNextPlaceholder,
@@ -56,10 +57,24 @@ const regex = {
   setOrKeyUpdate: /\b(?:set|key\s+update)\b/i,
 } as const;
 
+const rejectSqlNotString = (): never => {
+  throw invalidArgument(new TypeError('argument sql must be a string'));
+};
+
 const queryAsWritten = (sql: string, options: unknown): string => {
-  checkOptionsArgument(options, escapeOptions);
+  checkOptionsArgument(options);
+
+  if (typeof sql !== 'string') return rejectSqlNotString();
 
   return sql;
+};
+
+const rejectValuesNotArray = (values: unknown): never => {
+  throw invalidArgument(
+    new TypeError(
+      `argument values must be an array, or undefined for no values, received ${typeOf(values)}`
+    )
+  );
 };
 
 // Kept apart from format: the options reader, inlined into this loop, took the inlining budget its callees need.
@@ -68,6 +83,8 @@ const writeQuery = (
   valuesArray: SqlValue[],
   modeFlags: number
 ): string => {
+  if (typeof sql !== 'string') return rejectSqlNotString();
+
   const length = valuesArray.length;
   const firstExecutableCommentOpener = indexOfExecutableCommentOpener(sql, 0);
   let commentReader =
@@ -318,29 +335,26 @@ const writeQuery = (
   return result;
 };
 
-// biome-ignore-start lint/complexity/useMaxParams: the last two parameters catch the positional settings of a 1.x call
+// biome-ignore-start lint/complexity/useMaxParams: the last two parameters catch an argument given after the options
 /** Replaces each `?` with an escaped value and each `??` with an escaped identifier, leaving the placeholders inside strings, identifiers, and comments as written. With no values, it returns the query as written. */
 export const format: (
   sql: string,
-  values?: SqlValue | SqlValue[],
+  values?: SqlValue[],
   options?: EscapeOptions
 ) => string = (
   sql,
   values,
   options,
-  positionalTimezone?: unknown,
-  positionalSqlMode?: unknown
+  afterOptions?: unknown,
+  secondAfterOptions?: unknown
 ) => {
-  if (positionalTimezone !== undefined || positionalSqlMode !== undefined)
-    rejectPositionalSettings(options, escapeOptions);
+  if (afterOptions !== undefined || secondAfterOptions !== undefined)
+    rejectArgumentAfterOptions(options);
 
-  if (values === undefined || values === null)
-    return queryAsWritten(sql, options);
+  if (values === undefined) return queryAsWritten(sql, options);
+  if (!Array.isArray(values)) return rejectValuesNotArray(values);
+  if (values.length === 0) return queryAsWritten(sql, options);
 
-  const valuesArray: SqlValue[] = Array.isArray(values) ? values : [values];
-
-  if (valuesArray.length === 0) return queryAsWritten(sql, options);
-
-  return writeQuery(sql, valuesArray, readOptions(options, escapeOptions));
+  return writeQuery(sql, values, readOptions(options, escapeOptions));
 };
-// biome-ignore-end lint/complexity/useMaxParams: the last two parameters catch the positional settings of a 1.x call
+// biome-ignore-end lint/complexity/useMaxParams: the last two parameters catch an argument given after the options

@@ -1,24 +1,23 @@
 import type { Raw } from '../src/index.ts';
+import { Buffer } from 'node:buffer';
 import { Temporal } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
 import {
-  arrayToList,
   createOptions,
-  dateToString,
   escape,
   escapeId,
   expand,
   format,
   isExpand,
-  objectToValues,
   raw,
-  temporalToString,
   toPositional,
 } from '../src/index.ts';
 import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
-import { stringifyObjectsRemoved } from './__utils__/stringifyObjectsRemoved.ts';
+import { invalidTimezone } from './__utils__/invalidTimezone.ts';
+import { sqlNotString } from './__utils__/sqlNotString.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
+import { valuesNotArray } from './__utils__/valuesNotArray.ts';
 
 const seen = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
 const noBackslashEscapes = { noBackslashEscapes: true };
@@ -68,16 +67,20 @@ describe('Migrating from 1.x: the settings of each call move into one options ob
     });
   });
 
-  it('should write with the helpers what their timezone and sqlMode arguments wrote', () => {
+  it('should write with escape what arrayToList, objectToValues, dateToString, temporalToString, and bufferToString wrote', () => {
     const options = { timezone: 'Z', sqlMode: noBackslashEscapes };
     const offset = { timezone: '+02:00', sqlMode: noBackslashEscapes };
-    const list = arrayToList(["it's", seen], options);
-    const values = objectToValues({ name: "it's", seen }, options);
-    const date = dateToString(seen, offset);
-    const instant = temporalToString(
+    const list = escape(["it's", seen], options);
+    const values = escape(
+      expand({ name: "it's", seen }, { columns: ['name', 'seen'] }),
+      options
+    );
+    const date = escape(seen, offset);
+    const instant = escape(
       Temporal.Instant.from('2026-01-02T03:04:05Z'),
       offset
     );
+    const buffer = escape(Buffer.from([0, 1, 254, 255]));
 
     assert.strictEqual(list, "'it''s', '2026-01-02 03:04:05.000'");
     assert.strictEqual(
@@ -86,6 +89,7 @@ describe('Migrating from 1.x: the settings of each call move into one options ob
     );
     assert.strictEqual(date, "'2026-01-02 05:04:05.000'");
     assert.strictEqual(instant, "'2026-01-02 05:04:05.000'");
+    assert.strictEqual(buffer, "X'0001feff'");
   });
 });
 
@@ -121,17 +125,64 @@ describe('Migrating from 1.x: a function passed straight to map receives the ind
   });
 });
 
+describe('Migrating from 1.x: format takes its query only as a string', () => {
+  it('should write with the text of a String object what format wrote for the String object, which now throws', () => {
+    // biome-ignore lint/style/useConsistentBuiltinInstantiation: testing the String object 1.x read as its text
+    const query = new String('SELECT * FROM users WHERE id = ?');
+    const actual = format(String(query), [42]);
+
+    assert.strictEqual(actual, 'SELECT * FROM users WHERE id = 42');
+    assert.throws(
+      // @ts-expect-error: testing the String object 1.x read as its text
+      () => format(query, [42]),
+      sqlNotString
+    );
+  });
+
+  it('should throw for a number given as the query, which format returned as it was given', () => {
+    assert.throws(
+      // @ts-expect-error: testing the number 1.x returned as it was given
+      () => format(42),
+      sqlNotString
+    );
+  });
+});
+
+describe('Migrating from 1.x: format takes its values in an array', () => {
+  it('should write with the value in an array what format wrote for a single value, which now throws', () => {
+    const actual = format('SELECT * FROM users WHERE id = ?', [42]);
+
+    assert.strictEqual(actual, 'SELECT * FROM users WHERE id = 42');
+    assert.throws(
+      // @ts-expect-error: testing the single value 1.x wrapped in an array
+      () => format('SELECT * FROM users WHERE id = ?', 42),
+      valuesNotArray('number')
+    );
+  });
+
+  it('should return with the values left out what format returned for null, which now throws', () => {
+    const actual = format('SELECT * FROM users WHERE id = ?');
+
+    assert.strictEqual(actual, 'SELECT * FROM users WHERE id = ?');
+    assert.throws(
+      // @ts-expect-error: testing the null 1.x read as no values
+      () => format('SELECT * FROM users WHERE id = ?', null),
+      valuesNotArray('null')
+    );
+  });
+});
+
 describe('Migrating from 1.x: only a marked object expands, and the unsafe use expandObjects keeps the expansion of an unmarked one', () => {
-  it('should throw for stringifyObjects, pointing to the migration guide', () => {
+  it('should throw for stringifyObjects as for any unknown option', () => {
     assert.throws(
       // @ts-expect-error: testing the option 2.0 removed
       () => escape({ id: 1 }, { stringifyObjects: true }),
-      stringifyObjectsRemoved
+      unknownOption('stringifyObjects', 'timezone, sqlMode, and unsafe')
     );
     assert.throws(
       // @ts-expect-error: testing the option 2.0 removed
       () => format('UPDATE t SET ?', [{ id: 1 }], { stringifyObjects: false }),
-      stringifyObjectsRemoved
+      unknownOption('stringifyObjects', 'timezone, sqlMode, and unsafe')
     );
   });
 
@@ -222,14 +273,60 @@ describe('Migrating from 1.x: a setting 1.x read leniently has a strict form tha
     assert.throws(() => escape("it's", { timezone: 120 }), typeError);
   });
 
-  it('should write local time with dateToString and the timezone left out, where 1.x threw', () => {
-    const actual = dateToString(new Date(2026, 0, 2, 3, 4, 5));
+  it("should write with the timezone 'Z' what a string with no offset in it, such as UTC or GMT, wrote, which now throws", () => {
+    const actual = escape(seen, { timezone: 'Z' });
+
+    assert.strictEqual(actual, "'2026-01-02 03:04:05.000'");
+    assert.throws(
+      () => escape(seen, { timezone: 'UTC' }),
+      invalidTimezone('"UTC"')
+    );
+    assert.throws(
+      () => escape(seen, { timezone: 'GMT' }),
+      invalidTimezone('"GMT"')
+    );
+  });
+
+  it('should write with the timezone left out what an empty timezone wrote, which now throws', () => {
+    const date = new Date(2026, 0, 2, 3, 4, 5);
+    const actual = escape(date);
+
+    assert.strictEqual(actual, "'2026-01-02 03:04:05.000'");
+    assert.throws(() => escape(date, { timezone: '' }), invalidTimezone('""'));
+  });
+
+  it('should write with the plus sign of an offset what a space in its place wrote, which now throws', () => {
+    const actual = escape(seen, { timezone: '+05:30' });
+
+    assert.strictEqual(actual, "'2026-01-02 08:34:05.000'");
+    assert.throws(
+      () => escape(seen, { timezone: ' 05:30' }),
+      invalidTimezone('" 05:30"')
+    );
+  });
+
+  it('should write with the offset in its own form what a minute past 59 wrote, which now throws, as an offset past 23:59 does', () => {
+    const actual = escape(seen, { timezone: '+06:00' });
+
+    assert.strictEqual(actual, "'2026-01-02 09:04:05.000'");
+    assert.throws(
+      () => escape(seen, { timezone: '+05:60' }),
+      invalidTimezone('"+05:60"')
+    );
+    assert.throws(
+      () => escape(seen, { timezone: '+24:00' }),
+      invalidTimezone('"+24:00"')
+    );
+  });
+
+  it('should write local time with escape and the timezone left out, where dateToString threw in 1.x', () => {
+    const actual = escape(new Date(2026, 0, 2, 3, 4, 5));
 
     assert.strictEqual(actual, "'2026-01-02 03:04:05.000'");
   });
 
-  it("should write with dateToString and the timezone 'Z' what an empty timezone wrote", () => {
-    const actual = dateToString(seen, { timezone: 'Z' });
+  it("should write with escape and the timezone 'Z' what dateToString wrote with an empty timezone", () => {
+    const actual = escape(seen, { timezone: 'Z' });
 
     assert.strictEqual(actual, "'2026-01-02 03:04:05.000'");
   });
@@ -357,10 +454,12 @@ describe('Migrating from 1.x: a name stays whole, and the unsafe use qualifiedNa
       expand(value, { columns: ['accounts.balance', 'note'] }),
       qualifiedNames
     );
-    const assigned = objectToValues(value);
+    const whole = escape(
+      expand(value, { columns: ['accounts.balance', 'note'] })
+    );
 
     assert.strictEqual(escaped, "`accounts`.`balance` = 0, `note` = 'it\\'s'");
-    assert.strictEqual(assigned, "`accounts.balance` = 0, `note` = 'it\\'s'");
+    assert.strictEqual(whole, "`accounts.balance` = 0, `note` = 'it\\'s'");
   });
 
   it('should throw for forbidQualified as for any unknown option', () => {
@@ -411,9 +510,11 @@ describe('Migrating from 1.x: only a value raw() created is written as SQL, and 
     assert.strictEqual(formatted, 'UPDATE t SET `id` = 1');
   });
 
-  it('should write with raw in arrayToList and objectToValues what an object with a toSqlString method wrote', () => {
-    const listed = arrayToList([raw(point.toSqlString())]);
-    const assigned = objectToValues({ at: raw(point.toSqlString()) });
+  it('should write with raw, in a list and in a marked object given to escape, what an object with a toSqlString method wrote in arrayToList and objectToValues', () => {
+    const listed = escape([raw(point.toSqlString())]);
+    const assigned = escape(
+      expand({ at: raw(point.toSqlString()) }, { columns: ['at'] })
+    );
 
     assert.strictEqual(listed, 'POINT(1, 2)');
     assert.strictEqual(assigned, '`at` = POINT(1, 2)');

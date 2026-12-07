@@ -1,6 +1,6 @@
-export type Callee = (...args: never[]) => unknown;
+export type Callee = (...argumentList: never[]) => unknown;
 
 export const callWith =
-  (callee: Callee, ...args: unknown[]) =>
+  (callee: Callee, ...argumentList: unknown[]) =>
   () =>
-    Reflect.apply(callee, undefined, args);
+    Reflect.apply(callee, undefined, argumentList);

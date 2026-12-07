@@ -4,6 +4,7 @@
  */
 
 export type {
+  ErrorCode,
   EscapeIdOptions,
   EscapeOptions,
   Expand,
@@ -17,20 +18,12 @@ export type {
   TemporalValue,
   Timezone,
   UnsafeUses,
-  ValueOptions,
 } from './types.js';
 export { EXPAND_SYMBOL } from './expand-symbol.js';
 export { createOptions } from './options.js';
 export { raw } from './raw.js';
 export { expand, isExpand } from './expand.js';
 export { toPositional } from './to-positional.js';
-export { dateToString } from './escaping/date.js';
-export { temporalToString } from './escaping/temporal.js';
 export { escapeId } from './escaping/identifier.js';
-export {
-  arrayToList,
-  bufferToString,
-  escape,
-  objectToValues,
-} from './escaping/value.js';
+export { escape } from './escaping/value.js';
 export { format } from './format/format.js';
