@@ -639,6 +639,34 @@ escape(
 // => "`accounts`.`balance` = 0, `note` = 'it\\'s'"
 ```
 
+### A value with no name of its own
+
+An identifier with no name of its own throws a `TypeError` in `escapeId`, in `??`, in each item of an array, and in each key of an expanded `Map`: `undefined`, `null`, a boolean, a `Symbol`, or an object or function whose text is missing, is its source code, or is only its type, such as `{}`, a `Map`, or an `expand` mark. It is removed on purpose: **1.x** quoted its text as the name, such as `` `undefined` `` or `` `true` ``, which every server rejects where no column has that name:
+
+```js
+// 1.x
+format('SELECT ?? FROM users', [undefined]); // 'SELECT `undefined` FROM users'
+escapeId(true); // '`true`'
+
+// 2.0
+format('SELECT ?? FROM users', [undefined]); // throws TypeError
+escapeId(true); // throws TypeError
+```
+
+Every server accepts the name where a column or table has it, or where the query creates it, as in `` CREATE TABLE `[object Object]` ``. To write it on purpose, pass the text of the value:
+
+```js
+const table = {};
+
+// 1.x
+escapeId(table);
+
+// 2.0
+escapeId(String(table));
+
+// => '`[object Object]`'
+```
+
 ---
 
 ## Raw SQL

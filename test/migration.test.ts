@@ -17,6 +17,7 @@ import { invalidTimezone } from './__utils__/invalidTimezone.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { listNotOneValue } from './__utils__/listNotOneValue.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
+import { noOwnName } from './__utils__/noOwnName.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
@@ -606,6 +607,22 @@ describe('Migrating from 1.x: a name stays whole, and the unsafe use qualifiedNa
       () => escapeId('app.users', { forbidQualified: true }),
       unknownOption('forbidQualified', 'unsafe')
     );
+  });
+});
+
+describe('Migrating from 1.x: an identifier with no name of its own throws instead of being quoted as a name', () => {
+  it('should throw for undefined bound to ?? and for a boolean given to escapeId, which 1.x quoted as their text', () => {
+    assert.throws(() => format('SELECT ?? FROM users', [undefined]), noOwnName);
+    assert.throws(() => escapeId(true), noOwnName);
+  });
+
+  it('should quote the text of the value as the name 1.x wrote', () => {
+    // biome-ignore lint/nursery/noBaseToString: testing the name 1.x quoted for a plain object
+    const object = escapeId(String({}));
+    const missing = escapeId(String(undefined));
+
+    assert.strictEqual(object, '`[object Object]`');
+    assert.strictEqual(missing, '`undefined`');
   });
 });
 
