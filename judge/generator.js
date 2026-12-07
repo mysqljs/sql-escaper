@@ -1,3 +1,5 @@
+import { createRandom } from './random.js';
+
 const words = [
   'a',
   'b c',
@@ -58,16 +60,7 @@ export const createTextGenerator = (
   extraOpeners = []
 ) => {
   const openers = commentOpeners.concat(extraOpeners);
-  let state = seed;
-
-  // The low bits of this linear congruential generator repeat in short cycles.
-  const random = () => {
-    state = (Math.imul(state, 1103515245) + 12345) >>> 0;
-
-    return state >>> 16;
-  };
-  const pick = (list) => list[random() % list.length];
-  const chance = (percent) => random() % 100 < percent;
+  const { random, pick, chance } = createRandom(seed);
   const wordsWithout = (banned, maximum) => {
     const count = random() % (maximum + 1);
     let text = '';
