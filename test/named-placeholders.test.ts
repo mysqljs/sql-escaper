@@ -2,6 +2,7 @@ import type { PositionalQuery, SqlMode } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { format, toPositional } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
+import { sqlNotString } from './__utils__/sqlNotString.ts';
 
 type Conversion = {
   name: string;
@@ -231,7 +232,7 @@ describe('Named placeholders: without values', () => {
     assert.throws(
       // @ts-expect-error: testing a query that is not a string
       () => toPositional(undefined, values),
-      { name: 'TypeError', message: 'argument sql must be a string' }
+      sqlNotString
     );
   });
 });

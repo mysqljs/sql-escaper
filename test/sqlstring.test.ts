@@ -11,6 +11,7 @@ import { escape, escapeId, format, raw } from '../src/index.ts';
 import { invalidTimezone } from './__utils__/invalidTimezone.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { noOwnName } from './__utils__/noOwnName.ts';
+import { sqlNotString } from './__utils__/sqlNotString.ts';
 
 const expandObjects: EscapeOptions = { unsafe: { expandObjects: true } };
 const sqlStrings: EscapeOptions = { unsafe: { toSqlString: true } };
@@ -456,7 +457,7 @@ test('rejects number', () => {
   assert.throws(
     // @ts-expect-error: testing a number as the raw SQL at runtime
     () => raw(42),
-    { name: 'TypeError', message: 'argument sql must be a string' }
+    sqlNotString
   );
 });
 
@@ -464,7 +465,7 @@ test('rejects undefined', () => {
   assert.throws(
     // @ts-expect-error: testing a missing raw SQL at runtime
     () => raw(),
-    { name: 'TypeError', message: 'argument sql must be a string' }
+    sqlNotString
   );
 });
 

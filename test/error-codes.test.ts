@@ -12,6 +12,7 @@ import {
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { callWith } from './__utils__/callWith.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
+import { sqlNotString } from './__utils__/sqlNotString.ts';
 import { thrownBy } from './__utils__/thrownBy.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 
@@ -222,7 +223,7 @@ const oneOfEachCode: {
 }[] = [
   {
     call: callWith(raw, 42),
-    message: 'argument sql must be a string',
+    message: sqlNotString.message,
     code: 'ERR_SQL_ESCAPER_INVALID_ARGUMENT',
   },
   {
