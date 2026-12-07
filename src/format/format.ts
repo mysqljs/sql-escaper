@@ -57,7 +57,6 @@ const regex = {
   setOrKeyUpdate: /\b(?:set|key\s+update)\b/i,
 } as const;
 
-// Called after the other arguments are checked: called first, in format, it cost a call with no values or an empty array up to 1.4% more on Node.
 const rejectSqlNotString = (): never => {
   throw invalidArgument(new TypeError('argument sql must be a string'));
 };
