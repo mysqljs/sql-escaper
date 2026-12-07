@@ -10,6 +10,7 @@ import {
   toPositional,
 } from '../src/index.ts';
 import { callWith } from './__utils__/callWith.ts';
+import { invalidTimezone } from './__utils__/invalidTimezone.ts';
 import { notBoolean } from './__utils__/notBoolean.ts';
 import { notObject } from './__utils__/notObject.ts';
 import { timezoneNotString } from './__utils__/timezoneNotString.ts';
@@ -219,6 +220,96 @@ describe('Options: each setting is read strictly', () => {
         error
       );
       assert.throws(callWith(escape, ['a'], { timezone: value }), error);
+    });
+
+  const notTimezones = [
+    { timezone: 'UTC', received: '"UTC"' },
+    { timezone: 'GMT', received: '"GMT"' },
+    { timezone: 'z', received: '"z"' },
+    { timezone: 'LOCAL', received: '"LOCAL"' },
+    { timezone: '', received: '""' },
+    { timezone: ' 05:30', received: '" 05:30"' },
+    { timezone: '05:30', received: '"05:30"' },
+    { timezone: '+5:30', received: '"+5:30"' },
+    { timezone: '+05:3', received: '"+05:3"' },
+    { timezone: '+05:', received: '"+05:"' },
+    { timezone: '+053', received: '"+053"' },
+    { timezone: '+05-30', received: '"+05-30"' },
+    { timezone: '+24:00', received: '"+24:00"' },
+    { timezone: '+05:60', received: '"+05:60"' },
+    { timezone: 'foo+0530bar', received: '"foo+0530bar"' },
+    { timezone: '+05:30 ', received: '"+05:30 "' },
+    { timezone: 'Z\n', received: '"Z\\n"' },
+    { timezone: '\u221205:00', received: '"\u221205:00"' },
+    { timezone: '+\u0660\u0665', received: '"+\u0660\u0665"' },
+  ];
+
+  for (const { timezone, received } of notTimezones)
+    it(`should reject ${received} as the timezone in each call that reads it and in createOptions, even with no date to write`, () => {
+      const error = invalidTimezone(received);
+
+      assert.throws(callWith(escape, date, { timezone }), error);
+      assert.throws(callWith(escape, 'a', { timezone }), error);
+      assert.throws(callWith(format, 'SELECT ?', [date], { timezone }), error);
+      assert.throws(callWith(createOptions, { timezone }), error);
+    });
+
+  it('should quote at most the first 32 characters of a timezone that is not one, with its control characters visible', () => {
+    const longest = 'x'.repeat(32);
+    const cut = `${'\n'.repeat(32)}UTC`;
+    const huge = 'x'.repeat(10_000_000);
+
+    assert.throws(
+      callWith(escape, date, { timezone: longest }),
+      invalidTimezone(`"${longest}"`)
+    );
+    assert.throws(
+      callWith(escape, date, { timezone: cut }),
+      invalidTimezone(
+        `a string of 35 characters that starts with "${'\\n'.repeat(32)}"`
+      )
+    );
+    assert.throws(
+      callWith(createOptions, { timezone: huge }),
+      invalidTimezone(
+        `a string of 10000000 characters that starts with "${longest}"`
+      )
+    );
+  });
+
+  const offsetLimits = [
+    {
+      name: 'the latest offset',
+      last: '+23:59',
+      written: "'2026-01-03 03:03:05.000'",
+      past: '+24:00',
+      received: '"+24:00"',
+    },
+    {
+      name: 'the earliest offset',
+      last: '-23:59',
+      written: "'2026-01-01 03:05:05.000'",
+      past: '-24:00',
+      received: '"-24:00"',
+    },
+    {
+      name: 'the last minute of an hour',
+      last: '+00:59',
+      written: "'2026-01-02 04:03:05.000'",
+      past: '+00:60',
+      received: '"+00:60"',
+    },
+  ];
+
+  for (const { name, last, written, past, received } of offsetLimits)
+    it(`should write a date at ${name}, ${last}, and reject ${past}`, () => {
+      const actual = escape(date, { timezone: last });
+
+      assert.strictEqual(actual, written);
+      assert.throws(
+        callWith(escape, date, { timezone: past }),
+        invalidTimezone(received)
+      );
     });
 
   const notObjects = [
@@ -599,6 +690,23 @@ describe('Options: each call reads the options as they are when it runs', () => 
       "'2026-01-01 21:34:05.000'",
       "'2026-01-01 21:34:05.000'",
       "'2026-01-02 03:04:05.000'",
+    ]);
+  });
+
+  it('should reject a timezone that is not one on every call, and read the ones around it', () => {
+    const outcomes = ['+02:00', 'UTC', 'UTC', '+02:00'].map((timezone) => {
+      try {
+        return escape(date, { timezone });
+      } catch (error) {
+        return error instanceof Error ? error.message : error;
+      }
+    });
+
+    assert.deepStrictEqual(outcomes, [
+      "'2026-01-02 05:04:05.000'",
+      invalidTimezone('"UTC"').message,
+      invalidTimezone('"UTC"').message,
+      "'2026-01-02 05:04:05.000'",
     ]);
   });
 

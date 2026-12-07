@@ -13,6 +13,7 @@ import {
   toPositional,
 } from '../src/index.ts';
 import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
+import { invalidTimezone } from './__utils__/invalidTimezone.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
 import { valuesNotArray } from './__utils__/valuesNotArray.ts';
@@ -246,6 +247,52 @@ describe('Migrating from 1.x: a setting 1.x read leniently has a strict form tha
     assert.throws(() => escape(date, { timezone: false }), typeError);
     // @ts-expect-error: testing a timezone 1.x ignored with no date to write
     assert.throws(() => escape("it's", { timezone: 120 }), typeError);
+  });
+
+  it("should write with the timezone 'Z' what a string with no offset in it, such as UTC or GMT, wrote, which now throws", () => {
+    const actual = escape(seen, { timezone: 'Z' });
+
+    assert.strictEqual(actual, "'2026-01-02 03:04:05.000'");
+    assert.throws(
+      () => escape(seen, { timezone: 'UTC' }),
+      invalidTimezone('"UTC"')
+    );
+    assert.throws(
+      () => escape(seen, { timezone: 'GMT' }),
+      invalidTimezone('"GMT"')
+    );
+  });
+
+  it('should write with the timezone left out what an empty timezone wrote, which now throws', () => {
+    const date = new Date(2026, 0, 2, 3, 4, 5);
+    const actual = escape(date);
+
+    assert.strictEqual(actual, "'2026-01-02 03:04:05.000'");
+    assert.throws(() => escape(date, { timezone: '' }), invalidTimezone('""'));
+  });
+
+  it('should write with the plus sign of an offset what a space in its place wrote, which now throws', () => {
+    const actual = escape(seen, { timezone: '+05:30' });
+
+    assert.strictEqual(actual, "'2026-01-02 08:34:05.000'");
+    assert.throws(
+      () => escape(seen, { timezone: ' 05:30' }),
+      invalidTimezone('" 05:30"')
+    );
+  });
+
+  it('should write with the offset in its own form what a minute past 59 wrote, which now throws, as an offset past 23:59 does', () => {
+    const actual = escape(seen, { timezone: '+06:00' });
+
+    assert.strictEqual(actual, "'2026-01-02 09:04:05.000'");
+    assert.throws(
+      () => escape(seen, { timezone: '+05:60' }),
+      invalidTimezone('"+05:60"')
+    );
+    assert.throws(
+      () => escape(seen, { timezone: '+24:00' }),
+      invalidTimezone('"+24:00"')
+    );
   });
 
   it('should write local time with escape and the timezone left out, where dateToString threw in 1.x', () => {

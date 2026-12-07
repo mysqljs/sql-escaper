@@ -9,6 +9,7 @@ import type {
 } from './types.js';
 import { invalidArgument, typeOf } from './errors.js';
 import { optionFlag, sqlModeFlag, utcOffsetFlags } from './mode-flags.js';
+import { charCode, isDigit } from './scanning/characters.js';
 
 const optionName = {
   timezone: 1,
@@ -32,10 +33,6 @@ const preparedMark: unique symbol = Symbol('sql-escaper.prepared-options');
 
 // Written only by createOptions, for the objects it creates and freezes
 const resolvedOptions = new WeakMap<object, ResolvedOptions>();
-
-const regex = {
-  timezone: /([+\-\s])(\d\d):?(\d\d)?/,
-} as const;
 
 export const escapeOptions: AcceptedOptions = {
   names:
@@ -66,6 +63,9 @@ const expandOptions: AcceptedOptions = {
   list: 'columns and unsafe',
   uses: 'allColumns',
 };
+
+/** The most characters of a timezone that an error quotes: the string may come from input, and the message must not grow with it. */
+const QUOTED_TIMEZONE_LENGTH = 32;
 
 let lastTimezone = 'Z';
 let lastTimezoneFlags: number = optionFlag.utcOffset;
@@ -109,22 +109,66 @@ const readBoolean = (path: string, value: unknown, flag: number): number => {
   return rejectNotBoolean(path, value);
 };
 
-const parseTimezone = (timezone: string): number => {
-  const match = regex.timezone.exec(timezone);
+const rejectInvalidTimezone = (timezone: string): never => {
+  const received =
+    timezone.length > QUOTED_TIMEZONE_LENGTH
+      ? `a string of ${timezone.length} characters that starts with ${JSON.stringify(timezone.slice(0, QUOTED_TIMEZONE_LENGTH))}`
+      : JSON.stringify(timezone);
 
-  if (match === null) return optionFlag.utcOffset;
-
-  const minutes = match[3];
-
-  return utcOffsetFlags(
-    match[1] === '-',
-    Number.parseInt(match[2]!, 10),
-    minutes ? Number.parseInt(minutes, 10) : 0
+  throw invalidArgument(
+    new TypeError(
+      `timezone must be 'local', 'Z', or a UTC offset from -23:59 to +23:59 in the form '+02:00', '+0200', or '+02', received ${received}`
+    )
   );
 };
 
+/** Returns the number that the two digits at the position write, or -1 when either is not a digit. */
+const twoDigitsAt = (text: string, position: number): number => {
+  const tens = text.charCodeAt(position);
+  const units = text.charCodeAt(position + 1);
+
+  return isDigit(tens) && isDigit(units)
+    ? (tens - charCode.zero) * 10 + units - charCode.zero
+    : -1;
+};
+
+/** Returns the minutes of an offset written as `+HH`, `+HHMM`, or `+HH:MM`, or -1 for any other length or separator. */
+const offsetMinutesOf = (timezone: string): number => {
+  switch (timezone.length) {
+    case 3:
+      return 0;
+    case 5:
+      return twoDigitsAt(timezone, 3);
+    case 6:
+      return timezone.charCodeAt(3) === charCode.colon
+        ? twoDigitsAt(timezone, 4)
+        : -1;
+    default:
+      return -1;
+  }
+};
+
+const parseTimezone = (timezone: string): number => {
+  if (timezone === 'Z') return optionFlag.utcOffset;
+
+  const sign = timezone.charCodeAt(0);
+  const hours = twoDigitsAt(timezone, 1);
+  const minutes = offsetMinutesOf(timezone);
+
+  if (
+    (sign !== charCode.plus && sign !== charCode.dash) ||
+    hours < 0 ||
+    hours > 23 ||
+    minutes < 0 ||
+    minutes > 59
+  )
+    return rejectInvalidTimezone(timezone);
+
+  return utcOffsetFlags(sign === charCode.dash, hours, minutes);
+};
+
 const readTimezone = (value: unknown): number => {
-  if (value === undefined || value === 'local' || value === '') return 0;
+  if (value === undefined || value === 'local') return 0;
   if (typeof value !== 'string')
     throw invalidArgument(
       new TypeError(

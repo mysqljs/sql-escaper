@@ -8,6 +8,7 @@ import { Buffer } from 'node:buffer';
 import vm from 'node:vm';
 import { assert, test } from 'poku';
 import { escape, escapeId, expand, format, raw } from '../src/index.ts';
+import { invalidTimezone } from './__utils__/invalidTimezone.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { noOwnName } from './__utils__/noOwnName.ts';
@@ -312,12 +313,13 @@ test('dates are converted to specified time zone "-05:00"', () => {
   assert.strictEqual(string, `'${expected}'`);
 });
 
-test('dates are converted to UTC for unknown time zone', () => {
-  const expected = '2012-05-07 11:42:03.002';
+test('unknown time zone throws', () => {
   const date = new Date(Date.UTC(2012, 4, 7, 11, 42, 3, 2));
-  const string = escape(date, { timezone: 'foo' });
 
-  assert.strictEqual(string, `'${expected}'`);
+  assert.throws(
+    () => escape(date, { timezone: 'foo' }),
+    invalidTimezone('"foo"')
+  );
 });
 
 test('invalid dates are converted to null', () => {

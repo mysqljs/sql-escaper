@@ -187,7 +187,7 @@ Invalid dates return `NULL`:
 escape(new Date(NaN)); // 'NULL'
 ```
 
-The `timezone` option writes them in another timezone:
+The `timezone` option writes them in another timezone: `'Z'` for UTC, or a UTC offset from `-23:59` to `+23:59` written as `'+01'`, `'+0100'`, or `'+01:00'`:
 
 ```js
 const date = new Date(Date.UTC(2012, 4, 7, 11, 42, 3, 2));
@@ -195,6 +195,12 @@ const date = new Date(Date.UTC(2012, 4, 7, 11, 42, 3, 2));
 escape(date, { timezone: 'Z' }); // "'2012-05-07 11:42:03.002'"
 escape(date, { timezone: '+01' }); // "'2012-05-07 12:42:03.002'"
 escape(date, { timezone: '-05:00' }); // "'2012-05-07 06:42:03.002'"
+```
+
+Apart from `'local'`, the default, any other string throws a `TypeError`, such as `'UTC'`, a timezone name, or an empty string:
+
+```js
+escape(date, { timezone: 'UTC' }); // throws TypeError
 ```
 
 #### Temporal

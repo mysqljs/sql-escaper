@@ -78,6 +78,10 @@ const invalidArguments: CodedCall[] = [
     call: callWith(escape, 'a', { timezone: 0 }),
   },
   {
+    name: 'a timezone that is not one',
+    call: callWith(escape, 'a', { timezone: 'UTC' }),
+  },
+  {
     name: 'an argument given to escape after its options',
     call: callWith(escape, 'a', undefined, 'Z'),
   },

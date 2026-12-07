@@ -97,7 +97,7 @@ export type UnsafeUses = {
  * @see https://github.com/mysqljs/sql-escaper#options
  */
 export type EscapeOptions = {
-  /** The timezone dates are written in: `'local'` (the default), `'Z'`, or an offset such as `'+02:00'`. */
+  /** The timezone dates are written in: `'local'` (the default), `'Z'`, or a UTC offset from `-23:59` to `+23:59` written as `'+02'`, `'+0200'`, or `'+02:00'`. Any other string throws a `TypeError`. */
   timezone?: Timezone;
   /** The SQL mode of the server that runs the query. */
   sqlMode?: SqlMode;

@@ -703,6 +703,55 @@ escape("it's");
 // => "'it\\'s'"
 ```
 
+A timezone is `'local'`, `'Z'`, or a UTC offset from `-23:59` to `+23:59` written as `'+02'`, `'+0200'`, or `'+02:00'`. Any other string throws a `TypeError`, where **1.x** read the first offset it found anywhere in the string, and UTC when it found none. Pass `'Z'` instead of a string with no offset in it, such as `'UTC'` or `'GMT'`:
+
+```js
+// 1.x
+escape(seen, true, 'UTC');
+escape(seen, true, 'GMT');
+
+// 2.0
+escape(seen, { timezone: 'Z' });
+
+// => "'2026-01-02 03:04:05.000'"
+```
+
+Leave the timezone out instead of an empty string, which **1.x** read as local time everywhere but in [`dateToString`](#datetostring):
+
+```js
+// 1.x
+escape(new Date(2026, 0, 2, 3, 4, 5), true, '');
+
+// 2.0
+escape(new Date(2026, 0, 2, 3, 4, 5));
+
+// => "'2026-01-02 03:04:05.000'"
+```
+
+Write the `+` of an offset as it is. **1.x** also read a space in its place, which is what a `+` in the query of a URL decodes to:
+
+```js
+// 1.x
+escape(seen, true, ' 05:30');
+
+// 2.0
+escape(seen, { timezone: '+05:30' });
+
+// => "'2026-01-02 08:34:05.000'"
+```
+
+An offset of `24:00` or more, or with a minute past `59`, throws too. It is removed on purpose, since no UTC offset has that form. **1.x** added whatever hours and minutes it read, so `'+05:60'` wrote what `'+06:00'` writes, and `'+24:00'` wrote the date a day later, which no timezone writes now:
+
+```js
+// 1.x
+escape(seen, true, '+05:60'); // "'2026-01-02 09:04:05.000'"
+escape(seen, true, '+24:00'); // "'2026-01-03 03:04:05.000'"
+
+// 2.0
+escape(seen, { timezone: '+06:00' }); // "'2026-01-02 09:04:05.000'"
+escape(seen, { timezone: '+24:00' }); // throws TypeError
+```
+
 ### sqlMode
 
 Leave it out instead of a value that is not an object, such as `null`, a string, or `true`, which **1.x** read as the default mode:
