@@ -1,15 +1,9 @@
 import type { EscapeOptions } from '../src/index.ts';
-import { Temporal as TemporalPolyfill } from '@js-temporal/polyfill';
 import { assert, describe, it, test } from 'poku';
 import { escape, EXPAND_SYMBOL, format, isExpand, raw } from '../src/index.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 
-/**
- * Uses the polyfill on runtimes without a Temporal global so these always run
- * @todo remove this, and the @js-temporal/polyfill library, once node version 26 is lts (it is "current" for now)
- */
-const Temporal = globalThis.Temporal ?? TemporalPolyfill;
 const expandObjects: EscapeOptions = { unsafe: { expandObjects: true } };
 
 const temporals = [
