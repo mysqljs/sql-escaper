@@ -402,7 +402,7 @@ test('question marks within values do not cause issues', () => {
 });
 
 test('undefined is ignored', () => {
-  const sql = format('?', undefined, expandObjects);
+  const sql = format('?', undefined);
 
   assert.strictEqual(sql, '?');
 });

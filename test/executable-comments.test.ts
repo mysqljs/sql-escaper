@@ -401,7 +401,7 @@ describe('Executable comments: a delimiter hidden in the query rejects the place
   for (const { name, sql, sqlMode, delimiter, position } of cases)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, ['x'], { unsafe: { expandObjects: true }, sqlMode }),
+        () => format(sql, ['x'], { sqlMode }),
         hiddenCommentDelimiterAt(delimiter, position)
       );
     });
@@ -976,7 +976,7 @@ describe('Executable comments: a placeholder that a server reads as SQL after a 
   for (const { name, sql, values, sqlMode, delimiter, position } of rejected)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, values, { unsafe: { expandObjects: true }, sqlMode }),
+        () => format(sql, values, { sqlMode }),
         hiddenCommentDelimiterAt(delimiter, position)
       );
     });
@@ -1053,11 +1053,7 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
   for (const { name, sql, values, position } of rejected)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () =>
-          format(sql, values, {
-            unsafe: { expandObjects: true },
-            sqlMode: noBackslashEscapes,
-          }),
+        () => format(sql, values, { sqlMode: noBackslashEscapes }),
         overlappingCommentEndAt(position)
       );
     });
@@ -1150,10 +1146,7 @@ describe('MariaDB executable comments: the placeholders inside are replaced', ()
 
   for (const { name, sql, values, sqlMode, expected } of cases)
     it(`should bind ${name}`, () => {
-      const actual = format(sql, values, {
-        unsafe: { expandObjects: true },
-        sqlMode,
-      });
+      const actual = format(sql, values, { sqlMode });
 
       assert.strictEqual(actual, expected);
     });
@@ -1329,7 +1322,7 @@ describe('MariaDB executable comments: a delimiter hidden in the query rejects t
   for (const { name, sql, sqlMode, delimiter, position } of cases)
     it(`should reject ${name}`, () => {
       assert.throws(
-        () => format(sql, ['x'], { unsafe: { expandObjects: true }, sqlMode }),
+        () => format(sql, ['x'], { sqlMode }),
         hiddenCommentDelimiterAt(delimiter, position)
       );
     });
