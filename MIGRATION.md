@@ -100,7 +100,7 @@ toPositional(
 
 ### A function passed to map
 
-Passed straight to `map`, `escapeId` and `escape` receive each item's index where the options go, which throws a `TypeError` now. **1.x** read the index as a setting: `escapeId` quoted every name after the first as one identifier, and `escape` wrote every object as a string. Wrap the call instead, or pass the whole list for one comma-separated list, with [`qualifiedNames`](#names) to split every name:
+Passed straight to `map`, `escapeId` and `escape` receive each item's index where the options go, which throws a `TypeError` now. **1.x** read the index as a setting, and `escape` read the list after it as the timezone: `escapeId` quoted every name after the first as one identifier, and `escape` threw a `TypeError` for a valid date, a `Temporal.Instant`, or a `Temporal.ZonedDateTime`, alone or in a list, a `Set`, or a mark, and wrote every other object as `stringifyObjects: true` writes it, a plain object or a `Map` as a string. Wrap the call instead, or pass the whole list for one comma-separated list, with [`qualifiedNames`](#names) to split every name:
 
 ```js
 // 1.x
@@ -688,6 +688,21 @@ format('SELECT ?', [point], { unsafe: { toSqlString: true } });
 // => 'SELECT POINT(1, 2)'
 ```
 
+A method that returns something other than a string is wrapped as `raw(String(value.toSqlString()))`, which writes what **1.x** wrote for every result, such as `42`, `true`, a `bigint`, `null`, a list, or an object with text of its own:
+
+```js
+const total = { toSqlString: () => 42 };
+
+// 1.x
+format('SELECT ?', [total]);
+
+// 2.0
+format('SELECT ?', [raw(String(total.toSqlString()))]);
+format('SELECT ?', [total], { unsafe: { toSqlString: true } });
+
+// => 'SELECT 42'
+```
+
 `expand` marks it like any other object, where **1.x** threw a `TypeError`:
 
 ```js
@@ -700,23 +715,26 @@ escape(expand({ id: 1, toSqlString: () => 'NOW()' }, { columns: ['id'] }));
 // => '`id` = 1'
 ```
 
-A mark built by hand around such an object, in the shape `expand` returns, is a mark too. `isExpand` returns `true` for it, where **1.x** returned `false`, and `format` expands the keys of the object it wraps, even with every unsafe use, where **1.x** expanded the mark as an unmarked object and wrote the SQL of the method:
+A mark built by hand around such an object, in the shape `expand` returns, is a mark too, wherever `format` and `escape` expand a mark: `isExpand` returns `true` for it, where **1.x** returned `false`, and they expand the keys of the object it wraps, even with every unsafe use. **1.x** wrote the mark as it wrote an unmarked object, expanding the mark itself, with the SQL of the method, where it expanded such an object, and quoting its text anywhere else:
 
 ```js
 const mark = {
   [Symbol.for('sql-escaper.expand')]: true,
   value: { id: 1, toSqlString: () => 'NOW()' },
 };
+const unsafe = { expandObjects: true, toSqlString: true, qualifiedNames: true };
 
 // 1.x
 isExpand(mark); // false
 format('UPDATE t SET ?', [mark]); // 'UPDATE t SET `value` = NOW()'
+format('SELECT * FROM t WHERE ?', [mark]); // "SELECT * FROM t WHERE '[object Object]'"
+escape(mark); // '`value` = NOW()'
 
 // 2.0
 isExpand(mark); // true
-format('UPDATE t SET ?', [mark], {
-  unsafe: { expandObjects: true, toSqlString: true, qualifiedNames: true },
-}); // 'UPDATE t SET `id` = 1'
+format('UPDATE t SET ?', [mark], { unsafe }); // 'UPDATE t SET `id` = 1'
+format('SELECT * FROM t WHERE ?', [mark], { unsafe }); // 'SELECT * FROM t WHERE `id` = 1'
+escape(mark, { unsafe }); // '`id` = 1'
 ```
 
 `arrayToList` and `objectToValues` wrote that SQL too. Wrap each value with `raw` in the `escape` call that [replaces them](#helpers):
@@ -781,7 +799,7 @@ format(
 
 ### A toSqlString result that is not SQL
 
-With `unsafe: { toSqlString: true }`, a result that [cannot be written as SQL](https://github.com/mysqljs/sql-escaper#tosqlstring), such as `undefined`, `NaN`, `{}`, or the `Promise` of an `async` method, throws a `TypeError`. It is removed on purpose: **1.x** wrote its text as SQL, which every server rejects, as an unknown column for `undefined` and `NaN` unless the table has one of that name, and as a syntax error for `[object Object]`. A string, a finite number, a boolean, a `bigint`, `null`, and an object with text of its own are still written. `raw` takes only a string, so it throws for these results too:
+With `unsafe: { toSqlString: true }`, a result that [cannot be written as SQL](https://github.com/mysqljs/sql-escaper#tosqlstring), such as `undefined`, `NaN`, `{}`, or the `Promise` of an `async` method, throws a `TypeError`. It is removed on purpose: **1.x** wrote its text as SQL, which every server rejects, as an unknown column for `undefined` and `NaN` unless the table has one of that name, and as a syntax error for `[object Object]`. A string, a finite number, a boolean, a `bigint`, `null`, and an object with text of its own are still written:
 
 ```js
 const missing = { toSqlString: () => undefined };
@@ -793,22 +811,13 @@ format('SELECT * FROM t WHERE a = ?', [missing]); // 'SELECT * FROM t WHERE a = 
 format('SELECT * FROM t WHERE a = ?', [missing], {
   unsafe: { toSqlString: true },
 }); // throws TypeError
-format('SELECT * FROM t WHERE a = ?', [raw(missing.toSqlString())]); // throws TypeError
 ```
 
-To compare with such a column on purpose, return its name as a string:
+To compare with a column of that name on purpose, wrap the result with `raw` as [an object with a toSqlString method](#an-object-with-a-tosqlstring-method) shows:
 
 ```js
-const column = { toSqlString: () => 'undefined' };
-
-// 1.x
-format('SELECT * FROM t WHERE a = ?', [column]);
-
 // 2.0
-format('SELECT * FROM t WHERE a = ?', [raw(column.toSqlString())]);
-format('SELECT * FROM t WHERE a = ?', [column], {
-  unsafe: { toSqlString: true },
-});
+format('SELECT * FROM t WHERE a = ?', [raw(String(missing.toSqlString()))]);
 
 // => 'SELECT * FROM t WHERE a = undefined'
 ```
