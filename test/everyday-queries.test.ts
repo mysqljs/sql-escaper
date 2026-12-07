@@ -987,6 +987,12 @@ describe('Everyday queries: edge numbers and the empty string are written as the
     assert.strictEqual(escaped, '9007199254740991');
     assert.strictEqual(sql, 'SELECT * FROM t WHERE id = 9007199254740991');
   });
+
+  it('should write a small fraction in plain digits, not in exponent form', () => {
+    const escaped = escape(1.5e-5);
+
+    assert.strictEqual(escaped, '0.000015');
+  });
 });
 
 describe('Everyday queries: a BigInt is written as its digits', () => {

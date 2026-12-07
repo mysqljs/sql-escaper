@@ -101,6 +101,11 @@ describe('Options: a 1.x call with positional settings throws', () => {
       error: notObject('argument options', 'string'),
     },
     {
+      name: 'escape given a list and a timezone where the options go',
+      call: callWith(escape, [date], 'Z'),
+      error: notObject('argument options', 'string'),
+    },
+    {
       name: 'escape given an array as its options',
       call: callWith(escape, 'a', []),
       error: notObject('argument options', 'array'),

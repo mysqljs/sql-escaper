@@ -138,8 +138,13 @@ describe('Temporal: a Temporal that carries the properties of a mark is written 
 
     it(`should escape a marked ${name} as the ${name} itself`, () => {
       const escaped = escape(withMark(make()), { timezone: 'Z' });
+      const withExpandObjects = escape(withMark(make()), {
+        unsafe: { expandObjects: true },
+        timezone: 'Z',
+      });
 
       assert.strictEqual(escaped, written);
+      assert.strictEqual(withExpandObjects, written);
     });
   }
 
