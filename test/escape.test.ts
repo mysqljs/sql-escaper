@@ -201,14 +201,6 @@ describe('escape: an object with no string form throws a TypeError that says so,
       },
     },
     {
-      name: 'toString getter',
-      value: {
-        get toString(): () => string {
-          throw ownError;
-        },
-      },
-    },
-    {
       name: 'valueOf',
       value: withoutPrototype({
         valueOf: (): number => {
@@ -246,4 +238,19 @@ describe('escape: an object with no string form throws a TypeError that says so,
         (error) => error === ownError
       );
     });
+
+  it("should pass on the error thrown by the object's own toString getter unchanged, even when reading it again throws another", () => {
+    const laterReadError = new RangeError('a later read of toString failed');
+    let reads = 0;
+    const value = {
+      get toString(): () => string {
+        throw reads++ === 0 ? ownError : laterReadError;
+      },
+    };
+
+    assert.throws(
+      () => escape(value),
+      (error) => error === ownError
+    );
+  });
 });
