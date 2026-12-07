@@ -476,6 +476,22 @@ format('UPDATE files SET data = ? WHERE id = 1', [Buffer.from([1, 2])]);
 
 A list that holds [`raw`](https://github.com/mysqljs/sql-escaper#raw) SQL is still written as it is, since its SQL may set the columns.
 
+### An object with no toString method
+
+An object with no `toString` method, such as `Object.create(null)`, has no text to write as a string. **1.x** failed on it with the runtime's own `TypeError`, and **2.0** throws a `TypeError` of its own, with the code `ERR_SQL_ESCAPER_INVALID_VALUE` and a message that says to convert the value first. Convert it to a string, such as with `JSON.stringify`:
+
+```js
+const filters = Object.create(null);
+
+// 1.x
+format('SELECT * FROM t WHERE a = ?', [filters]); // throws TypeError
+
+// 2.0
+format('SELECT * FROM t WHERE a = ?', [JSON.stringify(filters)]);
+
+// => "SELECT * FROM t WHERE a = '{}'"
+```
+
 ---
 
 ## Names

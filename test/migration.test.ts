@@ -17,6 +17,7 @@ import { invalidTimezone } from './__utils__/invalidTimezone.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { listNotOneValue } from './__utils__/listNotOneValue.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
+import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
@@ -376,6 +377,21 @@ describe('Migrating from 1.x: a list, a buffer, or a date throws where SET expec
       "UPDATE files SET data = X'0102' WHERE id = 1"
     );
     assert.strictEqual(rawList, 'UPDATE t SET a = 1, b = NOW()');
+  });
+});
+
+describe('Migrating from 1.x: an object with no toString method throws a TypeError of its own', () => {
+  it('should throw a TypeError with a code that says to convert the object, where 1.x threw the runtime error, and write the converted text', () => {
+    const filters = Object.create(null);
+    const converted = format('SELECT * FROM t WHERE a = ?', [
+      JSON.stringify(filters),
+    ]);
+
+    assert.strictEqual(converted, "SELECT * FROM t WHERE a = '{}'");
+    assert.throws(() => format('SELECT * FROM t WHERE a = ?', [filters]), {
+      ...noTextToWrite,
+      code: 'ERR_SQL_ESCAPER_INVALID_VALUE',
+    });
   });
 });
 
