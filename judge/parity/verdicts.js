@@ -127,6 +127,17 @@ const countIn = (map, key, limit, example) => {
   keepSmallest(entry.examples, limit, example);
 };
 
+const verdictsOfEntry = (tally, heading) => {
+  let verdicts = tally.byHeading.get(heading);
+
+  if (verdicts === undefined) {
+    verdicts = new Map();
+    tally.byHeading.set(heading, verdicts);
+  }
+
+  return verdicts;
+};
+
 const countForShape = (tally, shapeName, verdictName) => {
   let counts = tally.byShape.get(shapeName);
 
@@ -194,8 +205,8 @@ export const checkCall = (tally, shape, args, zone) => {
 
     for (const heading of decision.headings ?? [])
       countIn(
-        tally.byHeading,
-        `"${heading}", ${decision.verdict}`,
+        verdictsOfEntry(tally, heading),
+        decision.verdict,
         examplesKept,
         example
       );

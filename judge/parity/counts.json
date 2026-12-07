@@ -1,0 +1,107 @@
+{
+  "calls": {
+    "format": {
+      "same": 1083018,
+      "both refuse": 78280,
+      "refused as the guide explains": 141818,
+      "documented output change": 3876
+    },
+    "escape": {
+      "same": 465608,
+      "both refuse": 44856,
+      "refused as the guide explains": 147496,
+      "documented output change": 4680
+    },
+    "escapeId": {
+      "same": 4320,
+      "both refuse": 224,
+      "refused as the guide explains": 4000
+    },
+    "toPositional": {
+      "same": 4324,
+      "both refuse": 1136,
+      "refused as the guide explains": 2292,
+      "documented output change": 24
+    },
+    "map(escape)": {
+      "same": 7818,
+      "both refuse": 1046,
+      "refused as the guide explains": 630,
+      "documented output change": 1510
+    },
+    "arrayToList": {
+      "same": 11318,
+      "both refuse": 1006,
+      "refused as the guide explains": 2184,
+      "documented output change": 112
+    },
+    "bufferToString": {
+      "same": 8
+    },
+    "dateToString": {
+      "same": 1694,
+      "both refuse": 162,
+      "refused as the guide explains": 218,
+      "documented output change": 126
+    },
+    "temporalToString": {
+      "same": 1820,
+      "both refuse": 8,
+      "refused as the guide explains": 372
+    },
+    "objectToValues": {
+      "same": 13244,
+      "both refuse": 746,
+      "refused as the guide explains": 6048,
+      "documented output change": 82
+    }
+  },
+  "entries": {
+    "A function passed to map": {
+      "documented output change": 1510
+    },
+    "A key holding a list": {
+      "refused as the guide explains": 7026
+    },
+    "A list, a buffer, or a date in a SET clause": {
+      "refused as the guide explains": 17788
+    },
+    "A toSqlString result that is not SQL": {
+      "refused as the guide explains": 23076
+    },
+    "A value with no name of its own": {
+      "refused as the guide explains": 20656
+    },
+    "An object with a toSqlString method": {
+      "documented output change": 6566
+    },
+    "NaN and Infinity": {
+      "refused as the guide explains": 21032
+    },
+    "Query": {
+      "refused as the guide explains": 13882
+    },
+    "Values": {
+      "refused as the guide explains": 25494
+    },
+    "dateToString": {
+      "documented output change": 126
+    },
+    "expand": {
+      "refused as the guide explains": 4376
+    },
+    "objectToValues": {
+      "refused as the guide explains": 768
+    },
+    "sqlMode": {
+      "refused as the guide explains": 45438,
+      "documented output change": 3372
+    },
+    "stringifyObjects: true": {
+      "refused as the guide explains": 4576
+    },
+    "timezone": {
+      "refused as the guide explains": 120946
+    }
+  }
+}

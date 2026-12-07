@@ -78,12 +78,14 @@ const printCountsByShape = (tally) => {
 const printHeadings = (tally) => {
   console.log('\nGuide entries that explain a refusal or a documented change:');
 
-  const headings = Array.from(tally.byHeading).sort(
-    ([, left], [, right]) => right.count - left.count
-  );
+  const entries = Array.from(tally.byHeading)
+    .flatMap(([heading, verdicts]) =>
+      Array.from(verdicts, ([name, counted]) => ({ heading, name, ...counted }))
+    )
+    .sort((left, right) => right.count - left.count);
 
-  for (const [heading, { count, examples }] of headings) {
-    console.log(`\n  ${heading}: ${count}`);
+  for (const { heading, name, count, examples } of entries) {
+    console.log(`\n  "${heading}", ${name}: ${count}`);
     printExamples(examples, examplesPrinted);
   }
 };
