@@ -1,4 +1,4 @@
-import type { Raw } from '../src/index.ts';
+import type { Raw, SqlValue } from '../src/index.ts';
 import { Buffer } from 'node:buffer';
 import { Temporal } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
@@ -14,6 +14,8 @@ import {
 } from '../src/index.ts';
 import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
 import { invalidTimezone } from './__utils__/invalidTimezone.ts';
+import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
+import { listNotOneValue } from './__utils__/listNotOneValue.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
@@ -221,6 +223,28 @@ describe('Migrating from 1.x: only a marked object expands, and the unsafe use e
     );
   });
 
+  it('should throw for an unmarked object or Map where SET or ON DUPLICATE KEY UPDATE expects key = value pairs, where stringifyObjects: true wrote it as a string', () => {
+    assert.throws(
+      () =>
+        format('UPDATE users SET ? WHERE id = ?', [
+          new Map([['name', 'Ana']]),
+          1,
+        ]),
+      unmarkedObjectToSet
+    );
+    assert.throws(
+      () => format('UPDATE t SET ?', [{ toString: () => '1.50' }]),
+      unmarkedObjectToSet
+    );
+    assert.throws(
+      () =>
+        format('INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?', [
+          { name: 'Ana' },
+        ]),
+      unmarkedObjectToSet
+    );
+  });
+
   it('should expand in format an object marked with its columns as stringifyObjects left out or false expanded the unmarked object in SET', () => {
     const actual = format('UPDATE users SET ? WHERE id = ?', [
       expand({ name: 'Ana' }, { columns: ['name'] }),
@@ -278,6 +302,80 @@ describe('Migrating from 1.x: only a marked object expands, and the unsafe use e
     assert.strictEqual(everyKey, "`name` = 'Ana', `role` = 'admin'");
     // @ts-expect-error: testing the 1.x call without the columns
     assert.throws(() => expand(value), columnsNotGiven);
+  });
+});
+
+describe('Migrating from 1.x: a key of an expanded object sets its column to one value', () => {
+  const sql = 'UPDATE posts SET ? WHERE id = 1';
+
+  it('should throw for a key holding an empty list or a list of several values, which 1.x wrote after the column', () => {
+    assert.throws(
+      () => format(sql, [expand({ tags: ['a', 'b'] }, { columns: ['tags'] })]),
+      listNotOneValue
+    );
+    assert.throws(
+      () => format(sql, [expand({ tags: [] }, { columns: ['tags'] })]),
+      listNotOneValue
+    );
+    assert.throws(
+      () => format(sql, [expand({ tags: [[1, 2]] }, { columns: ['tags'] })]),
+      listNotOneValue
+    );
+  });
+
+  it('should write a list of one value as that value, and the values joined into one string', () => {
+    const one = format(sql, [expand({ tags: ['a'] }, { columns: ['tags'] })]);
+    const nested = format(sql, [
+      expand({ tags: [[1]] }, { columns: ['tags'] }),
+    ]);
+    const joined = format(sql, [
+      expand({ tags: ['a', 'b'].join(',') }, { columns: ['tags'] }),
+    ]);
+
+    assert.strictEqual(one, "UPDATE posts SET `tags` = 'a' WHERE id = 1");
+    assert.strictEqual(nested, 'UPDATE posts SET `tags` = (1) WHERE id = 1');
+    assert.strictEqual(joined, "UPDATE posts SET `tags` = 'a,b' WHERE id = 1");
+  });
+});
+
+describe('Migrating from 1.x: a list, a buffer, or a date throws where SET expects key = value pairs', () => {
+  const values: { name: string; value: SqlValue }[] = [
+    { name: 'an array', value: ['a', 'b'] },
+    { name: 'a Set', value: new Set(['a', 'b']) },
+    { name: 'a Buffer', value: Buffer.from([1, 2]) },
+    { name: 'a Uint8Array', value: new Uint8Array([1, 2]) },
+    { name: 'a Date', value: seen },
+    { name: 'a Temporal value', value: Temporal.PlainDate.from('2026-01-02') },
+  ];
+
+  for (const { name, value } of values)
+    it(`should throw for ${name}, which 1.x wrote as values that set no column`, () => {
+      assert.throws(
+        () => format('UPDATE files SET ? WHERE id = 1', [value]),
+        listBufferOrDateToSet
+      );
+      assert.throws(
+        () =>
+          format('INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?', [
+            value,
+          ]),
+        listBufferOrDateToSet
+      );
+    });
+
+  it('should write the value assigned to its column, and a list of raw SQL as it is', () => {
+    const assigned = format('UPDATE files SET data = ? WHERE id = 1', [
+      Buffer.from([1, 2]),
+    ]);
+    const rawList = format('UPDATE t SET ?', [
+      [raw('a = 1'), raw('b = NOW()')],
+    ]);
+
+    assert.strictEqual(
+      assigned,
+      "UPDATE files SET data = X'0102' WHERE id = 1"
+    );
+    assert.strictEqual(rawList, 'UPDATE t SET a = 1, b = NOW()');
   });
 });
 

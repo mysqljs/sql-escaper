@@ -326,6 +326,17 @@ format('SELECT * FROM t WHERE a = ?', [{ id: 1 }]);
 // => "SELECT * FROM t WHERE a = '[object Object]'"
 ```
 
+Where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects `key = value` pairs, an unmarked object or `Map` throws a `TypeError`, as it does [with `stringifyObjects` left out or false](#format-with-stringifyobjects-left-out-or-false), which shows how to mark it. It is removed on purpose: **1.x** wrote it there as a string, whatever its text, which sets no column, so every server rejects the query as a syntax error:
+
+```js
+// 1.x
+format('UPDATE users SET ? WHERE id = ?', [{ name: 'Ana' }, 1], true);
+// "UPDATE users SET '[object Object]' WHERE id = 1"
+
+// 2.0
+format('UPDATE users SET ? WHERE id = ?', [{ name: 'Ana' }, 1]); // throws TypeError
+```
+
 ### format with stringifyObjects left out or false
 
 Where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects `key = value` pairs, **1.x** expanded an unmarked object, which now throws a `TypeError`. Mark it with `expand` and the columns it may set. **1.x** read `null` and any other falsy value, such as `0` or `''`, as `false`:
@@ -424,6 +435,46 @@ escape(
 
 // => "`name` = 'Ana', `role` = 'admin'"
 ```
+
+### A key holding a list
+
+A key of an expanded object or `Map` whose value is an empty list, or a list of several values, throws a `TypeError`. It is removed on purpose: **1.x** wrote the whole list after the column, which every server rejects, as a syntax error, or for a nested list, as an operand with the wrong number of columns. A list of one value still sets the column to that value, so `['a']` writes `'a'` and `[[1]]` writes `(1)`. Join the values into one string, or write one row per value:
+
+```js
+// 1.x
+format('UPDATE posts SET ? WHERE id = 1', [
+  expand({ tags: ['a', 'b'] }, ['tags']),
+]);
+// "UPDATE posts SET `tags` = 'a', 'b' WHERE id = 1"
+
+// 2.0
+format('UPDATE posts SET ? WHERE id = 1', [
+  expand({ tags: ['a', 'b'] }, { columns: ['tags'] }),
+]); // throws TypeError
+format('UPDATE posts SET ? WHERE id = 1', [
+  expand({ tags: ['a', 'b'].join(',') }, { columns: ['tags'] }),
+]);
+
+// => "UPDATE posts SET `tags` = 'a,b' WHERE id = 1"
+```
+
+### A list, a buffer, or a date in a SET clause
+
+Where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects `key = value` pairs, an array, a `Set`, a `Buffer`, a `Uint8Array`, a `Date`, or a `Temporal` value throws a `TypeError`. It is removed on purpose: **1.x** wrote a list or a buffer there as its values, and a date or a `Temporal` value too with `stringifyObjects: true`, which sets no column, so every server rejects the query as a syntax error. Assign the value to its column instead:
+
+```js
+// 1.x
+format('UPDATE files SET ? WHERE id = 1', [Buffer.from([1, 2])]);
+// "UPDATE files SET X'0102' WHERE id = 1"
+
+// 2.0
+format('UPDATE files SET ? WHERE id = 1', [Buffer.from([1, 2])]); // throws TypeError
+format('UPDATE files SET data = ? WHERE id = 1', [Buffer.from([1, 2])]);
+
+// => "UPDATE files SET data = X'0102' WHERE id = 1"
+```
+
+A list that holds [`raw`](https://github.com/mysqljs/sql-escaper#raw) SQL is still written as it is, since its SQL may set the columns.
 
 ---
 
