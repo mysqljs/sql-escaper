@@ -133,6 +133,24 @@ escape(["it's", { id: 1 }]);
 
 ---
 
+## Query
+
+`format` takes its query only as a string, as `toPositional` and `raw` do, so any other value throws a `TypeError`, with values or without. **1.x** returned it as it was given when there were no values, so `format(42)` returned the number `42`, and with values it read a `String` object as its text. Pass the text instead:
+
+```js
+const query = new String('SELECT * FROM users WHERE id = ?');
+
+// 1.x
+format(query, [42]);
+
+// 2.0
+format(String(query), [42]);
+
+// => 'SELECT * FROM users WHERE id = 42'
+```
+
+---
+
 ## Values
 
 `format` takes its values in an array, or `undefined` for none. A single value, which **1.x** wrapped in an array, throws a `TypeError`:

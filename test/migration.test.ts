@@ -14,6 +14,7 @@ import {
 } from '../src/index.ts';
 import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
 import { invalidTimezone } from './__utils__/invalidTimezone.ts';
+import { sqlNotString } from './__utils__/sqlNotString.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
 import { valuesNotArray } from './__utils__/valuesNotArray.ts';
@@ -121,6 +122,29 @@ describe('Migrating from 1.x: a function passed straight to map receives the ind
 
     assert.deepStrictEqual(quoted, ['`app.users`', '`app.posts`']);
     assert.strictEqual(quotedList, '`app.users`, `app.posts`');
+  });
+});
+
+describe('Migrating from 1.x: format takes its query only as a string', () => {
+  it('should write with the text of a String object what format wrote for the String object, which now throws', () => {
+    // biome-ignore lint/style/useConsistentBuiltinInstantiation: testing the String object 1.x read as its text
+    const query = new String('SELECT * FROM users WHERE id = ?');
+    const actual = format(String(query), [42]);
+
+    assert.strictEqual(actual, 'SELECT * FROM users WHERE id = 42');
+    assert.throws(
+      // @ts-expect-error: testing the String object 1.x read as its text
+      () => format(query, [42]),
+      sqlNotString
+    );
+  });
+
+  it('should throw for a number given as the query, which format returned as it was given', () => {
+    assert.throws(
+      // @ts-expect-error: testing the number 1.x returned as it was given
+      () => format(42),
+      sqlNotString
+    );
   });
 });
 
