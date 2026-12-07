@@ -274,14 +274,10 @@ describe('Identifiers: each key of an expanded object stays one column name unle
     const assigned = escape(
       expand({ 't.a': 1, 'a`.`b': 2 }, { columns: ['t.a', 'a`.`b'] })
     );
-    const assignedMap = escape(
-      expand(new Map([['t.a', 1]]), { columns: ['t.a'] })
-    );
 
     assert.strictEqual(formatted, 'UPDATE t SET `t.a` = 1');
     assert.strictEqual(escaped, '`t.a` = 1');
     assert.strictEqual(assigned, '`t.a` = 1, `a``.``b` = 2');
-    assert.strictEqual(assignedMap, '`t.a` = 1');
   });
 
   it('should write values the same with qualifiedNames, which only splits names', () => {

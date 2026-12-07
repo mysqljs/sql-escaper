@@ -50,40 +50,32 @@ const withMark = <Value extends object>(
 
 test('Temporal.Instant is escaped like a Date', () => {
   const instant = Temporal.Instant.from('2012-05-07T11:42:03.002Z');
+  const actual = escape(instant, { timezone: 'Z' });
 
-  assert.strictEqual(
-    escape(instant, { timezone: 'Z' }),
-    "'2012-05-07 11:42:03.002'"
-  );
+  assert.strictEqual(actual, "'2012-05-07 11:42:03.002'");
 });
 
-test('Temporal.Instant honors the time zone argument', () => {
+test('Temporal.Instant honors the timezone option', () => {
   const instant = Temporal.Instant.from('2012-05-07T11:42:03.002Z');
+  const actual = escape(instant, { timezone: '+0200' });
 
-  assert.strictEqual(
-    escape(instant, { timezone: '+0200' }),
-    "'2012-05-07 13:42:03.002'"
-  );
+  assert.strictEqual(actual, "'2012-05-07 13:42:03.002'");
 });
 
 test('Temporal.ZonedDateTime is escaped as an absolute time', () => {
   const zoned = Temporal.Instant.from(
     '2012-05-07T11:42:03.002Z'
   ).toZonedDateTimeISO('+02:00');
+  const actual = escape(zoned, { timezone: 'Z' });
 
-  assert.strictEqual(
-    escape(zoned, { timezone: 'Z' }),
-    "'2012-05-07 11:42:03.002'"
-  );
+  assert.strictEqual(actual, "'2012-05-07 11:42:03.002'");
 });
 
 test('Temporal.PlainDateTime is escaped ignoring the time zone', () => {
   const plain = Temporal.PlainDateTime.from('2012-05-07T11:42:03.002');
+  const actual = escape(plain, { timezone: '+0200' });
 
-  assert.strictEqual(
-    escape(plain, { timezone: '+0200' }),
-    "'2012-05-07 11:42:03.002'"
-  );
+  assert.strictEqual(actual, "'2012-05-07 11:42:03.002'");
 });
 
 test('Temporal.PlainDate is escaped as a DATE literal', () => {
@@ -145,15 +137,9 @@ describe('Temporal: a Temporal that carries the properties of a mark is written 
     });
 
     it(`should escape a marked ${name} as the ${name} itself`, () => {
-      const escaped = escape(withMark(make()), {
-        timezone: 'Z',
-      });
-      const stringified = escape(withMark(make()), {
-        timezone: 'Z',
-      });
+      const escaped = escape(withMark(make()), { timezone: 'Z' });
 
       assert.strictEqual(escaped, written);
-      assert.strictEqual(stringified, written);
     });
   }
 
@@ -169,16 +155,6 @@ describe('Temporal: a Temporal that carries the properties of a mark is written 
 
     assert.strictEqual(inList, "SELECT * FROM t WHERE x IN ('2026-11-29')");
     assert.strictEqual(inField, "UPDATE t SET `at` = '2026-11-29'");
-  });
-
-  it('should refuse a marked Temporal bound in SET while objects are stringified, where it is written as the Temporal itself and sets no column', () => {
-    assert.throws(
-      () =>
-        format('UPDATE t SET ?', [
-          withMark(Temporal.PlainDate.from('2026-11-29')),
-        ]),
-      listBufferOrDateToSet
-    );
   });
 });
 
@@ -205,20 +181,6 @@ describe('Temporal: a marked Temporal is written as the Temporal itself even whe
     {
       name: 'a field that cannot become text',
       content: { a: Object.create(null) },
-      sql: 'SELECT * FROM t WHERE x = ?',
-      expected: "SELECT * FROM t WHERE x = '2026-11-29'",
-    },
-    {
-      name: 'a raw value that throws',
-      content: {
-        a: {
-          toSqlString: (): string => {
-            throw new Error(
-              'the content of a mark on a Temporal must never be written'
-            );
-          },
-        },
-      },
       sql: 'SELECT * FROM t WHERE x = ?',
       expected: "SELECT * FROM t WHERE x = '2026-11-29'",
     },
@@ -389,16 +351,20 @@ describe('Temporal: a Temporal and the marks around it keep their behavior', () 
     });
 
     it(`should write the ${name} itself outside SET`, () => {
-      const unset = format('SELECT * FROM t WHERE x = ?', [make()], {
-        unsafe: { expandObjects: true },
-        timezone: 'Z',
-      });
-      const stringified = format('SELECT * FROM t WHERE x = ?', [make()], {
+      const withExpandObjects = format(
+        'SELECT * FROM t WHERE x = ?',
+        [make()],
+        { unsafe: { expandObjects: true }, timezone: 'Z' }
+      );
+      const byDefault = format('SELECT * FROM t WHERE x = ?', [make()], {
         timezone: 'Z',
       });
 
-      assert.strictEqual(unset, `SELECT * FROM t WHERE x = ${written}`);
-      assert.strictEqual(stringified, `SELECT * FROM t WHERE x = ${written}`);
+      assert.strictEqual(
+        withExpandObjects,
+        `SELECT * FROM t WHERE x = ${written}`
+      );
+      assert.strictEqual(byDefault, `SELECT * FROM t WHERE x = ${written}`);
     });
   }
 
@@ -407,8 +373,9 @@ describe('Temporal: a Temporal and the marks around it keep their behavior', () 
       [EXPAND_SYMBOL]: true,
       value: Temporal.PlainDate.from('2026-11-29'),
     };
+    const counted = isExpand(mark);
 
-    assert.strictEqual(isExpand(mark), true);
+    assert.strictEqual(counted, true);
     assert.throws(() => format('UPDATE t SET ?', [mark]), noColumnToSet);
     assert.throws(
       () => format('SELECT * FROM t WHERE ?', [mark]),

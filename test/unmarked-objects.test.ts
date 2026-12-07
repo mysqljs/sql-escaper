@@ -113,6 +113,16 @@ describe('Unmarked objects: an object not marked to expand is refused where form
       it(`should refuse ${name} in ${list}, which as a string sets no column`, () => {
         assert.throws(() => format(sql, values(value)), unmarkedObjectToSet);
       });
+
+  it('should refuse an object the same with expandObjects set to false', () => {
+    assert.throws(
+      () =>
+        format('UPDATE users SET ?', [{ name: 'foo' }], {
+          unsafe: { expandObjects: false },
+        }),
+      unmarkedObjectToSet
+    );
+  });
 });
 
 describe('Unmarked objects: a marked object or raw SQL keeps its text where format expects an assignment list', () => {

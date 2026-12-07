@@ -29,6 +29,9 @@ export let sqlStringsWritten = 0;
 /** Counts the objects `writeNonEmptyAssignments` writes as `key = value` pairs. */
 export let assignmentsWritten = 0;
 
+const sqlStringResultNotSql =
+  'a toSqlString method returned a value that cannot be written as SQL, such as undefined, NaN, a date, or an object whose text is [object Object]: return the SQL as a string';
+
 const rejectListNotOneValue = (): never => {
   throw invalidValue(
     new TypeError(
@@ -105,9 +108,6 @@ const objectToText = (value: object): string =>
     value,
     'a value is an object with no toString method and no text to write: convert it to a string first, such as with JSON.stringify'
   );
-
-const sqlStringResultNotSql =
-  'a toSqlString method returned a value that cannot be written as SQL, such as undefined, NaN, a date, or an object whose text is [object Object]: return the SQL as a string';
 
 const rejectSqlStringResult = (): never => {
   throw invalidValue(new TypeError(sqlStringResultNotSql));

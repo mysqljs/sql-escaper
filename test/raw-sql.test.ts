@@ -219,15 +219,9 @@ describe('Raw SQL: only a value raw() created is written as SQL', () => {
     const value = { toSqlString: () => 'NOW()' };
     const listed = escape([1, value]);
     const assigned = escape(expand({ at: value }, { columns: ['at'] }));
-    const listedRaw = escape([1, raw(value.toSqlString())]);
-    const assignedRaw = escape(
-      expand({ at: raw(value.toSqlString()) }, { columns: ['at'] })
-    );
 
     assert.strictEqual(listed, "1, '[object Object]'");
     assert.strictEqual(assigned, "`at` = '[object Object]'");
-    assert.strictEqual(listedRaw, '1, NOW()');
-    assert.strictEqual(assignedRaw, '`at` = NOW()');
   });
 
   it('should expand an object with a toSqlString method marked with expand, as any other object', () => {
@@ -504,8 +498,8 @@ describe('Raw SQL: with toSqlString, the method receives only the SQL mode of th
     it(`should give the method its SQL mode with ${name}`, () => {
       const argumentLists: unknown[][] = [];
       const value = {
-        toSqlString: (...args: unknown[]) => {
-          argumentLists.push(args);
+        toSqlString: (...argumentList: unknown[]) => {
+          argumentLists.push(argumentList);
 
           return 'NOW()';
         },

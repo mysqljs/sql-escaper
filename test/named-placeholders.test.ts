@@ -140,9 +140,10 @@ describe('Named placeholders: positional and colon forms behave as in named-plac
 
 describe('Named placeholders: each value is read from the object as given', () => {
   it('should read a value the object inherits', () => {
-    const withDefaults = Object.assign(Object.create({ status: 'active' }), {
-      id: 7,
-    });
+    const withDefaults: Record<string, unknown> = Object.assign(
+      Object.create({ status: 'active' }),
+      { id: 7 }
+    );
     const actual = toPositional(
       'SELECT * FROM t WHERE id = :id AND status = :status',
       withDefaults

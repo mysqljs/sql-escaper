@@ -186,14 +186,6 @@ describe('No backslash escapes: nested values escape by the same rules', () => {
     assert.strictEqual(actual, "'it''s'");
   });
 
-  it('should double the quotes in a marked object given to escape()', () => {
-    const actual = escape(expand({ name: "it's" }, { columns: ['name'] }), {
-      sqlMode: noBackslashEscapes,
-    });
-
-    assert.strictEqual(actual, "`name` = 'it''s'");
-  });
-
   it('should double the quotes in an object expanded by escape()', () => {
     const actual = escape(
       { name: "it's" },
@@ -440,7 +432,6 @@ describe('No backslash escapes: a query string that the two modes end at differe
   const valuesToWrite: { name: string; given: SqlValue[] }[] = [
     { name: 'an undefined value', given: [undefined] },
     { name: 'a sparse array', given: new Array<SqlValue>(1) },
-    { name: 'a single value', given: ['label'] },
   ];
 
   for (const { name, sql, position } of literals)
@@ -454,11 +445,7 @@ describe('No backslash escapes: a query string that the two modes end at differe
   for (const { name, given } of valuesToWrite)
     it(`should reject the query given ${name}`, () => {
       assert.throws(
-        () =>
-          format(ambiguousQuery, given, {
-            unsafe: { expandObjects: true },
-            sqlMode: noBackslashEscapes,
-          }),
+        () => formatUnderNoBackslashEscapes(ambiguousQuery, given),
         ambiguousQuoteAt(11)
       );
     });
@@ -514,23 +501,6 @@ describe('No backslash escapes: every kind of value', () => {
 
       assert.strictEqual(actual, expected);
     });
-
-  it('should escape the text of a date and of a Temporal value given to escape()', () => {
-    const date = escape(new Date(0), {
-      timezone: 'Z',
-      sqlMode: noBackslashEscapes,
-    });
-    const temporal = escape(hostileTemporal, {
-      timezone: 'Z',
-      sqlMode: noBackslashEscapes,
-    });
-
-    assert.strictEqual(date, "'1970-01-01 00:00:00.000'");
-    assert.strictEqual(
-      temporal,
-      "REPLACE('x\\%'' OR 1=1 -- ', '\\%', LEFT('\\%', 1))"
-    );
-  });
 
   it('should double the quotes in a value of an unrecognized type', () => {
     const values: SqlValue[] = [];

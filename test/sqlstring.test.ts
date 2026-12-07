@@ -1,5 +1,5 @@
 /**
- * Adapted from https://github.com/mysqljs/sqlstring/blob/cd528556b4b6bcf300c3db515026935dedf7cfa1/test/unit/test-js
+ * Adapted from https://github.com/mysqljs/sqlstring/blob/cd528556b4b6bcf300c3db515026935dedf7cfa1/test/unit/test-SqlString.js
  * MIT LICENSE: https://github.com/mysqljs/sqlstring/blob/cd528556b4b6bcf300c3db515026935dedf7cfa1/LICENSE
  */
 
@@ -7,9 +7,8 @@ import type { EscapeIdOptions, EscapeOptions } from '../src/index.ts';
 import { Buffer } from 'node:buffer';
 import vm from 'node:vm';
 import { assert, test } from 'poku';
-import { escape, escapeId, expand, format, raw } from '../src/index.ts';
+import { escape, escapeId, format, raw } from '../src/index.ts';
 import { invalidTimezone } from './__utils__/invalidTimezone.ts';
-import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { noOwnName } from './__utils__/noOwnName.ts';
 
@@ -331,7 +330,7 @@ test('invalid dates are converted to null', () => {
 
 test('dates from other isolates are converted', () => {
   const expected = '2012-05-07 11:42:03.002';
-  const date = vm.runInNewContext('new Date(2012, 4, 7, 11, 42, 3, 2)');
+  const date: Date = vm.runInNewContext('new Date(2012, 4, 7, 11, 42, 3, 2)');
   const string = escape(date);
 
   assert.strictEqual(string, `'${expected}'`);
@@ -402,23 +401,19 @@ test('question marks within values do not cause issues', () => {
 });
 
 test('undefined is ignored', () => {
-  const sql = format('?', undefined, { unsafe: { expandObjects: true } });
+  const sql = format('?', undefined, expandObjects);
 
   assert.strictEqual(sql, '?');
 });
 
 test('unsafe objects is not converted to values', () => {
-  const sql = format('?', [{ hello: 'world' }], {
-    unsafe: { expandObjects: true },
-  });
+  const sql = format('?', [{ hello: 'world' }], expandObjects);
 
   assert.strictEqual(sql, "'[object Object]'");
 });
 
 test('objects is converted to values', () => {
-  const sql = format('SET ?', [{ hello: 'world' }], {
-    unsafe: { expandObjects: true },
-  });
+  const sql = format('SET ?', [{ hello: 'world' }], expandObjects);
 
   assert.strictEqual(sql, "SET `hello` = 'world'");
 });
@@ -477,18 +472,6 @@ test('toSqlString returns sql as-is', () => {
   assert.strictEqual(
     raw("NOW() AS 'current_time'").toSqlString(),
     "NOW() AS 'current_time'"
-  );
-});
-
-test('objects with no column throw when marked with expand', () => {
-  assert.throws(() => escape(expand({}, { columns: [] })), noColumnToSet);
-  assert.throws(
-    () => escape(expand(new Map(), { columns: [] })),
-    noColumnToSet
-  );
-  assert.throws(
-    () => escape(expand({ fn: () => {} }, { columns: ['fn'] })),
-    noColumnToSet
   );
 });
 

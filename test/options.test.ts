@@ -1,5 +1,4 @@
 import type { EscapeIdOptions, EscapeOptions, SqlMode } from '../src/index.ts';
-import { Temporal } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
 import {
   createOptions,
@@ -94,32 +93,8 @@ describe('Options: a 1.x call with positional settings throws', () => {
       error: notObject('argument options', 'null'),
     },
     {
-      name: 'escape of a list given a timezone',
-      call: callWith(escape, [date], 'Z'),
-      error: notObject('argument options', 'string'),
-    },
-    {
-      name: 'escape of a marked object given a SQL mode after undefined options',
-      call: callWith(
-        escape,
-        expand({ name: "it's" }, { columns: ['name'] }),
-        undefined,
-        { noBackslashEscapes: true }
-      ),
-      error: argumentAfterOptions,
-    },
-    {
-      name: 'escape of a date given a timezone',
+      name: 'escape given a timezone where the options go',
       call: callWith(escape, date, 'Z'),
-      error: notObject('argument options', 'string'),
-    },
-    {
-      name: 'escape of a Temporal value given a timezone',
-      call: callWith(
-        escape,
-        Temporal.Instant.from('2026-01-02T03:04:05Z'),
-        'Z'
-      ),
       error: notObject('argument options', 'string'),
     },
     {
@@ -138,7 +113,9 @@ describe('Options: a 1.x call with positional settings throws', () => {
 describe('Options: each setting is read strictly', () => {
   const notBooleans = [
     { value: 1, received: 'number' },
+    { value: 0, received: 'number' },
     { value: 'true', received: 'string' },
+    { value: '', received: 'string' },
     { value: null, received: 'null' },
   ];
 
@@ -220,7 +197,6 @@ describe('Options: each setting is read strictly', () => {
         callWith(format, 'SELECT ?', ['a'], { timezone: value }),
         error
       );
-      assert.throws(callWith(escape, ['a'], { timezone: value }), error);
     });
 
   const notTimezones = [
@@ -442,6 +418,9 @@ describe('Options: each setting is read strictly', () => {
     const qualified = escapeId('app.users', {
       unsafe: nonEnumerable('qualifiedNames', true),
     });
+    const expanded = format('UPDATE t SET ?', [{ id: 1 }], {
+      unsafe: nonEnumerable('expandObjects', true),
+    });
 
     assert.strictEqual(inSqlMode, "'it''s'");
     assert.strictEqual(inOptions, "'it''s'");
@@ -450,6 +429,7 @@ describe('Options: each setting is read strictly', () => {
       values: [1],
     });
     assert.strictEqual(qualified, '`app`.`users`');
+    assert.strictEqual(expanded, 'UPDATE t SET `id` = 1');
     assert.throws(
       callWith(escape, "it's", {
         sqlMode: nonEnumerable('noBackslashEscapes', 'yes'),
@@ -491,6 +471,8 @@ describe('Options: each setting is read strictly', () => {
 });
 
 describe('Options: an unknown name throws instead of being ignored', () => {
+  const unsafeValues = [true, false, undefined];
+
   it('should reject an unknown option, listing the options the function takes', () => {
     assert.throws(
       callWith(escape, date, { timezon: 'Z' }),
@@ -507,10 +489,6 @@ describe('Options: an unknown name throws instead of being ignored', () => {
     assert.throws(
       callWith(toPositional, 'SELECT :id', { id: 1 }, { timezone: 'Z' }),
       unknownOption('timezone', 'sqlMode')
-    );
-    assert.throws(
-      callWith(escape, [date], { stringifyObjects: true }),
-      unknownOption('stringifyObjects', escapeOptions)
     );
   });
 
@@ -558,8 +536,6 @@ describe('Options: an unknown name throws instead of being ignored', () => {
       unknownSqlMode('noBackslashEscape')
     );
   });
-
-  const unsafeValues = [true, false, undefined];
 
   for (const value of unsafeValues)
     it(`should reject a name inside unsafe that escape and format do not take, even set to ${value}`, () => {

@@ -10,10 +10,10 @@ import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 import { withoutStringForm } from './__utils__/withoutStringForm.ts';
 
-const format = (sql: string, values?: SqlValue[]) =>
+const format = (sql: string, values: SqlValue[]) =>
   _format(sql, values, { unsafe: { expandObjects: true } });
 
-const formatSqlStrings = (sql: string, values?: SqlValue[]) =>
+const formatSqlStrings = (sql: string, values: SqlValue[]) =>
   _format(sql, values, { unsafe: { expandObjects: true, toSqlString: true } });
 
 describe('expandObjects: an object bound where a value is expected stays one quoted string', () => {
@@ -682,26 +682,24 @@ describe('expandObjects: only a keyword the server reads opens an assignment lis
   });
 
   it('should not match OFFSET as SET', () => {
-    const query = format(
-      'SELECT * FROM items LIMIT 10 OFFSET ? WHERE category = ?',
-      [5, { category: 'books' }]
-    );
+    const query = format('SELECT * FROM items LIMIT 10 OFFSET ?', [
+      { category: 'books' },
+    ]);
 
     assert.strictEqual(
       query,
-      "SELECT * FROM items LIMIT 10 OFFSET 5 WHERE category = '[object Object]'"
+      "SELECT * FROM items LIMIT 10 OFFSET '[object Object]'"
     );
   });
 
   it('should not match CHARSET as SET', () => {
-    const query = format(
-      "SELECT * FROM pages WHERE CHARSET = 'utf8' AND meta = ?",
-      [{ key: 'value' }]
-    );
+    const query = format('SELECT * FROM pages WHERE CHARSET ?', [
+      { key: 'value' },
+    ]);
 
     assert.strictEqual(
       query,
-      "SELECT * FROM pages WHERE CHARSET = 'utf8' AND meta = '[object Object]'"
+      "SELECT * FROM pages WHERE CHARSET '[object Object]'"
     );
   });
 

@@ -92,6 +92,9 @@ const functions: readonly {
       [raw('1')],
       [dottedMark],
       [new Map([['app.id', date]])],
+      [[date, "it's"]],
+      [expand({ at: date, note: "it's" }, { columns: ['at', 'note'] })],
+      [instant],
     ],
   },
   {
@@ -106,25 +109,6 @@ const functions: readonly {
       ['SELECT "dir\\" FROM t WHERE id = :id', { id: 1 }],
       ['SELECT 1', {}],
     ],
-  },
-  {
-    name: 'escape of a list',
-    callee: escape,
-    argumentLists: [[[date, "it's"]]],
-  },
-  {
-    name: 'escape of a marked object',
-    callee: escape,
-    argumentLists: [
-      [expand({ at: date, note: "it's" }, { columns: ['at', 'note'] })],
-      [expand({ 'app.id': 1 }, { columns: ['app.id'] })],
-    ],
-  },
-  { name: 'escape of a date', callee: escape, argumentLists: [[date]] },
-  {
-    name: 'escape of a Temporal value',
-    callee: escape,
-    argumentLists: [[instant]],
   },
 ];
 
@@ -144,8 +128,8 @@ const outcomesIn = (
   optionsOf: (options: Record<string, unknown>) => unknown
 ): Outcome[] =>
   combinations.flatMap((options) =>
-    argumentLists.map((args) =>
-      outcomeOf(() => callWith(callee, ...args, optionsOf(options))())
+    argumentLists.map((argumentList) =>
+      outcomeOf(() => callWith(callee, ...argumentList, optionsOf(options))())
     )
   );
 

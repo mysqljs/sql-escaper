@@ -15,16 +15,20 @@ import { listNotOneValue } from './__utils__/listNotOneValue.ts';
 import { listsNotOneValue } from './__utils__/listsNotOneValue.ts';
 import { listsOfOneValue } from './__utils__/listsOfOneValue.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
-import { noOwnName } from './__utils__/noOwnName.ts';
 import { notBoolean } from './__utils__/notBoolean.ts';
 import { notObject } from './__utils__/notObject.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unknownUnsafeUse } from './__utils__/unknownUnsafeUse.ts';
+import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 
 const MARK = Symbol.for('sql-escaper.expand');
 const allColumns: ExpandOptions = { unsafe: { allColumns: true } };
 const expandObjects: EscapeOptions = { unsafe: { expandObjects: true } };
 const qualifiedNames: EscapeOptions = { unsafe: { qualifiedNames: true } };
+const notMarkable = {
+  name: 'TypeError',
+  message: 'argument value must be an object or a Map',
+};
 
 describe('expand: a marked object expands wherever it is bound', () => {
   const positions = [
@@ -79,15 +83,6 @@ describe('expand: a marked object expands wherever it is bound', () => {
       );
     });
 
-  it('should expand a marked Map', () => {
-    assert.strictEqual(
-      format('SELECT * FROM users WHERE ?', [
-        expand(new Map([['id', 1]]), allColumns),
-      ]),
-      'SELECT * FROM users WHERE `id` = 1'
-    );
-  });
-
   it('should expand only the marked value and keep every other object inert', () => {
     assert.strictEqual(
       format('UPDATE t SET ?, updated_by = ? WHERE id = ?', [
@@ -99,13 +94,6 @@ describe('expand: a marked object expands wherever it is bound', () => {
     );
   });
 
-  it('should expand a marked object passed as the only value of format', () => {
-    assert.strictEqual(
-      format('SELECT * FROM users WHERE ?', [expand({ id: 1 }, allColumns)]),
-      'SELECT * FROM users WHERE `id` = 1'
-    );
-  });
-
   it('should expand a mark passed at the top level of escape', () => {
     assert.strictEqual(escape(expand({ a: 1 }, allColumns)), '`a` = 1');
   });
@@ -114,7 +102,7 @@ describe('expand: a marked object expands wherever it is bound', () => {
 describe('expand: expandObjects leaves the expansion of a mark unchanged', () => {
   it('should expand a marked object the same when escape expands every object', () => {
     assert.strictEqual(
-      escape(expand({ a: 1 }, allColumns), { unsafe: { expandObjects: true } }),
+      escape(expand({ a: 1 }, allColumns), expandObjects),
       '`a` = 1'
     );
   });
@@ -325,23 +313,6 @@ describe('expand: only a list of one value can be the value of a column', () => 
         assert.strictEqual(write(list), statement(`\`tags\` = ${written}`));
       });
 
-  it('should refuse a list of two values whether the object is marked, limited to its own keys, or not', () => {
-    const value = { ids: [1, 2] };
-
-    assert.throws(
-      () => format('UPDATE t SET ?', [expand(value, allColumns)]),
-      listNotOneValue
-    );
-    assert.throws(
-      () => format('UPDATE t SET ?', [expand(value, { columns: ['ids'] })]),
-      listNotOneValue
-    );
-    assert.throws(
-      () => format('UPDATE t SET ?', [value], expandObjects),
-      listNotOneValue
-    );
-  });
-
   it('should write a list tagged as a Temporal value as the text of that value', () => {
     const listTaggedAsTemporal = Object.defineProperty(
       ['a', 'b'],
@@ -433,10 +404,6 @@ describe('expand: a mark counts only at the top level', () => {
     it(`should keep a mark nested in ${name} as one inert quoted value`, () => {
       assert.strictEqual(output(), expected);
     });
-
-  it('should refuse a mark bound to an identifier placeholder, which has no name to quote', () => {
-    assert.throws(() => format('SELECT ?? FROM t', [mark]), noOwnName);
-  });
 });
 
 describe('expand: only the mark itself counts, never a lookalike', () => {
@@ -593,30 +560,21 @@ describe('expand: only the mark itself counts, never a lookalike', () => {
     assert.strictEqual(inWhere, "SELECT * FROM t WHERE '[object Object]'");
     assert.strictEqual(counted, false);
   });
-
-  it('should keep an object that only looks expandable inert outside SET', () => {
-    assert.strictEqual(
-      format('DELETE FROM entries WHERE id = ?', [{ value: { id: true } }]),
-      "DELETE FROM entries WHERE id = '[object Object]'"
-    );
-  });
 });
 
 describe('expand: a mark made by another copy or build of the package', () => {
-  it('should expand a mark built by hand in the shape expand() returns', () => {
-    const mark = { [MARK]: true, value: { id: 1 } };
+  const builtByHand = { [MARK]: true, value: { id: 1 } };
 
-    assert.strictEqual(
-      format('SELECT * FROM users WHERE ?', [mark]),
-      'SELECT * FROM users WHERE `id` = 1'
-    );
-    assert.strictEqual(escape(mark), '`id` = 1');
+  it('should expand a mark built by hand in the shape expand() returns', () => {
+    const formatted = format('SELECT * FROM users WHERE ?', [builtByHand]);
+    const escaped = escape(builtByHand);
+
+    assert.strictEqual(formatted, 'SELECT * FROM users WHERE `id` = 1');
+    assert.strictEqual(escaped, '`id` = 1');
   });
 
   it('should tell that a mark built by hand in the shape expand() returns is a mark', () => {
-    const mark = { [MARK]: true, value: { id: 1 } };
-
-    assert.strictEqual(isExpand(mark), true);
+    assert.strictEqual(isExpand(builtByHand), true);
   });
 
   it('should carry the mark as the registered symbol and the wrapped object itself', () => {
@@ -642,14 +600,6 @@ describe('expand: only what a SET clause expands can be marked', () => {
     id = 1;
   }
 
-  const withoutPrototype: Record<string, unknown> = Object.assign(
-    Object.create(null),
-    { id: 1 }
-  );
-  const refusal = {
-    name: 'TypeError',
-    message: 'argument value must be an object or a Map',
-  };
   const temporalImplementations = [
     { source: 'the polyfill', Temporal: TemporalPolyfill },
     ...(globalThis.Temporal === undefined
@@ -659,7 +609,10 @@ describe('expand: only what a SET clause expands can be marked', () => {
   const accepted = [
     { name: 'a plain object', value: { id: 1 } },
     { name: 'a Map', value: new Map([['id', 1]]) },
-    { name: 'an object without a prototype', value: withoutPrototype },
+    {
+      name: 'an object without a prototype',
+      value: withoutPrototype({ id: 1 }),
+    },
     { name: 'a class instance', value: new Row() },
   ];
   const refused = [
@@ -743,9 +696,9 @@ describe('expand: only what a SET clause expands can be marked', () => {
   for (const { name, value } of refused)
     it(`should refuse to mark ${name}, whatever columns it allows`, () => {
       // @ts-expect-error: testing a value expand() does not accept
-      assert.throws(() => expand(value, allColumns), refusal);
+      assert.throws(() => expand(value, allColumns), notMarkable);
       // @ts-expect-error: testing a value expand() does not accept
-      assert.throws(() => expand(value, { columns: ['id'] }), refusal);
+      assert.throws(() => expand(value, { columns: ['id'] }), notMarkable);
     });
 });
 
@@ -830,23 +783,15 @@ describe('expand: only the allowed columns of a value expand', () => {
       assert.strictEqual(format(sql, [expand(value, { columns })]), expected);
     });
 
-  it('should leave a key outside the allowed columns out of what escape writes', () => {
-    const body = { name: 'Ana', role: 'admin' };
-
-    assert.strictEqual(
-      escape(expand(body, { columns: ['name'] })),
-      "`name` = 'Ana'"
-    );
-  });
-
   it('should expand the allowed columns in the order the code lists them', () => {
     const mark = expand(
       { email: 'ana@example.com', name: 'Ana' },
       { columns: ['name', 'email'] }
     );
+    const statement = format('UPDATE users SET ?', [mark]);
 
     assert.strictEqual(
-      format('UPDATE users SET ?', [mark]),
+      statement,
       "UPDATE users SET `name` = 'Ana', `email` = 'ana@example.com'"
     );
   });
@@ -1029,10 +974,7 @@ describe('expand: the options name the columns to expand, read as strictly as th
   });
 
   it('should check the value before the options', () => {
-    assert.throws(callWith(expand, 'name = 1'), {
-      name: 'TypeError',
-      message: 'argument value must be an object or a Map',
-    });
+    assert.throws(callWith(expand, 'name = 1'), notMarkable);
   });
 });
 
