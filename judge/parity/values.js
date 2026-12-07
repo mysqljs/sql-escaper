@@ -30,6 +30,9 @@ const hasSqlStringMethod = (object) => typeof object.toSqlString === 'function';
 
 const ownQueryOptions = '{ sqlMode }';
 
+const withoutMethodsSource = (object, objectSource) =>
+  hasSqlStringMethod(object) ? sourceOf(withoutMethods(object)) : objectSource;
+
 const v2Marks = {
   expand: (object, columns) =>
     columns === undefined ? expand(object) : expand(object, { columns }),
@@ -71,8 +74,11 @@ export const dialects = {
   v1: v1Values,
   restated: {
     ...v1Values,
-    expandSource: (objectSource, columns) =>
-      v1Values.expandSource(`withoutMethods(${objectSource})`, columns),
+    expandSource: (objectSource, columns, object) =>
+      v1Values.expandSource(
+        withoutMethodsSource(object.build('restated'), objectSource),
+        columns
+      ),
     expand: (object, columns) =>
       expandV1(
         hasSqlStringMethod(object) ? withoutMethods(object) : object,
@@ -108,8 +114,8 @@ export const dialects = {
     sqlString: (object) => raw(String(object.toSqlString())),
     sqlStringSource: (source) => `raw(String(${source}.toSqlString()))`,
     ownQuery: (sql, values, sqlMode) => raw(format(sql, values, { sqlMode })),
-    ownQuerySource: (sql, values) =>
-      `raw(format(${sql}, ${values}, ${ownQueryOptions}))`,
+    ownQuerySource: (sql, values, sqlModeSource = 'undefined') =>
+      `raw(format(${sql}, ${values}, { sqlMode: ${sqlModeSource} }))`,
   },
 };
 
@@ -129,8 +135,8 @@ export const constant = (value, source = sourceOf(value)) => ({
 export const listOf = (items) => ({
   size: sumOfSizes(items),
   tags: tagsOf(items),
-  source: (dialect) =>
-    `[${items.map((item) => item.source(dialect)).join(', ')}]`,
+  source: (dialect, sqlModeSource) =>
+    `[${items.map((item) => item.source(dialect, sqlModeSource)).join(', ')}]`,
   build: (dialect, sqlMode) =>
     items.map((item) => item.build(dialect, sqlMode)),
 });
@@ -141,7 +147,8 @@ export const setOf = (items) => {
   return {
     size: list.size + 10,
     tags: list.tags,
-    source: (dialect) => `new Set(${list.source(dialect)})`,
+    source: (dialect, sqlModeSource) =>
+      `new Set(${list.source(dialect, sqlModeSource)})`,
     build: (dialect, sqlMode) => new Set(list.build(dialect, sqlMode)),
   };
 };
@@ -152,10 +159,10 @@ export const objectOf = (entries) => {
   return {
     size: sumOfSizes(items) + entries.length * 4,
     tags: tagsOf(items),
-    source: (dialect) =>
+    source: (dialect, sqlModeSource) =>
       entries.length === 0
         ? '{}'
-        : `{ ${entries.map(([key, item]) => `${sourceOf(key)}: ${item.source(dialect)}`).join(', ')} }`,
+        : `{ ${entries.map(([key, item]) => `${sourceOf(key)}: ${item.source(dialect, sqlModeSource)}`).join(', ')} }`,
     build: (dialect, sqlMode) =>
       Object.fromEntries(
         entries.map(([key, item]) => [key, item.build(dialect, sqlMode)])
@@ -169,8 +176,8 @@ export const mapOf = (entries) => {
   return {
     size: sumOfSizes(items) + entries.length * 8 + 10,
     tags: tagsOf(items),
-    source: (dialect) =>
-      `new Map([${entries.map(([key, item]) => `[${sourceOf(key)}, ${item.source(dialect)}]`).join(', ')}])`,
+    source: (dialect, sqlModeSource) =>
+      `new Map([${entries.map(([key, item]) => `[${sourceOf(key)}, ${item.source(dialect, sqlModeSource)}]`).join(', ')}])`,
     build: (dialect, sqlMode) =>
       new Map(
         entries.map(([key, item]) => [key, item.build(dialect, sqlMode)])
@@ -185,8 +192,12 @@ export const marked = (object, columns, tags = tag.none) => ({
     object.tags |
     tags |
     (columns === undefined ? tag.markWithoutColumns : tag.none),
-  source: (dialect) =>
-    dialects[dialect].expandSource(object.source(dialect), columns),
+  source: (dialect, sqlModeSource) =>
+    dialects[dialect].expandSource(
+      object.source(dialect, sqlModeSource),
+      columns,
+      object
+    ),
   build: (dialect, sqlMode) =>
     dialects[dialect].expand(object.build(dialect, sqlMode), columns),
 });
@@ -222,8 +233,8 @@ export const formatsOwnQuery = (sql, values) => {
   return {
     size: sqlSource.length + valuesSource.length + 40,
     tags: tag.none,
-    source: (dialect) =>
-      dialects[dialect].ownQuerySource(sqlSource, valuesSource),
+    source: (dialect, sqlModeSource) =>
+      dialects[dialect].ownQuerySource(sqlSource, valuesSource, sqlModeSource),
     build: (dialect, sqlMode) =>
       dialects[dialect].ownQuery(sql, values, sqlMode),
   };

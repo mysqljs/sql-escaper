@@ -137,7 +137,8 @@ const escapeReplacing = (translate, translateSource, unsafe) => ({
 const helperValue = ({ value, sqlMode }) =>
   value.build('wrapped', sqlMode.build());
 
-const helperValueSource = ({ value }) => value.source('wrapped');
+const helperValueSource = ({ value, sqlMode }) =>
+  value.source('wrapped', sqlMode.source());
 
 const writtenInFormat = (args) => {
   const values = formatValuesOf(args);

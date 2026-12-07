@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import { sourceOf } from './source.js';
 import {
   constant,
   formatsOwnQuery,
@@ -26,10 +27,14 @@ const temporal = (kind, text) =>
     `Temporal.${kind}.from(${JSON.stringify(text)})`
   );
 
+/** An arrow function reads a body that starts with a brace as a block. */
+const arrowBodySource = (resultSource) =>
+  resultSource.startsWith('{') ? `(${resultSource})` : resultSource;
+
 const sqlStringReturning = (result, resultSource, tags = tag.none) =>
   withSqlString(
     { toSqlString: () => result },
-    `{ toSqlString: () => ${resultSource} }`,
+    `{ toSqlString: () => ${arrowBodySource(resultSource)} }`,
     tags
   );
 
@@ -121,7 +126,7 @@ const symbols = [
 const functions = [
   constant(() => 1),
   constant(async () => 1),
-  constant(Point, 'class Point { x = 1; }'),
+  constant(Point),
   constant(Math.max, 'Math.max'),
   constant(
     Object.assign(() => 1, { toString: () => 'app.users' }),
@@ -285,7 +290,7 @@ const otherObjects = [
   constant(new Error('e'), "new Error('e')"),
   constant(Promise.resolve(1), 'Promise.resolve(1)'),
   constant(new WeakMap(), 'new WeakMap()'),
-  constant(new Point(), 'new Point()'),
+  constant(new Point(), `new (${sourceOf(Point)})()`),
   constant(Math, 'Math'),
 ];
 

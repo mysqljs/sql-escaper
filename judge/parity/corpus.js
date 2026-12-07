@@ -11,6 +11,7 @@ import {
   positionalValues,
   settings,
 } from './pools.js';
+import { sourceOf } from './source.js';
 import { namedQueries, queries } from './texts.js';
 import { constant, listOf, objectOf, tag, withTags } from './values.js';
 
@@ -170,7 +171,10 @@ const formatBenchmarkQueries = {
   run: (visit) => {
     for (const { label, sql, values } of cases) {
       const query = constant(sql, `/* ${label} */ ${JSON.stringify(sql)}`);
-      const queryValues = constant(values, `/* the values of ${label} */`);
+      const queryValues = constant(
+        values,
+        `/* the values of ${label} */ ${sourceOf(values)}`
+      );
 
       forEachSetting(
         (stringify, timezone, sqlMode) =>
@@ -223,7 +227,10 @@ const toPositionalEveryQuery = {
     const values = [
       ...positionalValues,
       ...toPositionalCases.map(({ label, values: caseValues }) =>
-        constant(caseValues, `/* the values of ${label} */`)
+        constant(
+          caseValues,
+          `/* the values of ${label} */ ${sourceOf(caseValues)}`
+        )
       ),
     ];
 
