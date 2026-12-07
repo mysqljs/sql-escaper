@@ -703,7 +703,7 @@ format('SELECT ?', [total], { unsafe: { toSqlString: true } });
 // => 'SELECT 42'
 ```
 
-`expand` marks it like any other object, where **1.x** threw a `TypeError`:
+`expand` marks an object with a `toSqlString` method like any other object, where **1.x** threw a `TypeError`:
 
 ```js
 // 1.x
@@ -813,7 +813,7 @@ format('SELECT * FROM t WHERE a = ?', [missing], {
 }); // throws TypeError
 ```
 
-To compare with a column of that name on purpose, wrap the result with `raw` as [an object with a toSqlString method](#an-object-with-a-tosqlstring-method) shows:
+To compare with a column of that name on purpose, wrap the result with `raw`:
 
 ```js
 // 2.0

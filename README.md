@@ -526,7 +526,7 @@ format('SELECT ?', [raw(point.toSqlString())]);
 // => 'SELECT POINT(1, 2)'
 ```
 
-A method that returns anything other than a string, such as a number, is wrapped as `raw(String(value.toSqlString()))`, since `raw` takes SQL only as a string.
+A method that returns anything other than a string, such as a number, is wrapped as `raw(String(value.toSqlString()))`.
 
 Inside an expanded object, raw values are preserved **(discouraged)**:
 
