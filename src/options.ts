@@ -67,6 +67,8 @@ const expandOptions: AcceptedOptions = {
 /** The most characters of a timezone that an error quotes: the string may come from input, and the message must not grow with it. */
 const QUOTED_TIMEZONE_LENGTH = 32;
 
+const LAST_PRINTABLE_ASCII = 126;
+
 let lastTimezone = 'Z';
 let lastTimezoneFlags: number = optionFlag.utcOffset;
 
@@ -109,11 +111,42 @@ const readBoolean = (path: string, value: unknown, flag: number): number => {
   return rejectNotBoolean(path, value);
 };
 
+/** Returns the `\uXXXX` escape of a UTF-16 code unit past printable ASCII, which takes two to four hexadecimal digits. */
+const unicodeEscapeOf = (code: number): string => {
+  const digits = code.toString(16);
+
+  return code < 256
+    ? '\\u00' + digits
+    : code < 4096
+      ? '\\u0' + digits
+      : '\\u' + digits;
+};
+
+/** Quotes a text as JSON does, with each character past printable ASCII as a `\uXXXX` escape too: the text may come from input, and a character that is invisible or looks like another must show in the error. */
+const quoteInAscii = (text: string): string => {
+  const quoted = JSON.stringify(text);
+  const length = quoted.length;
+
+  let ascii = '';
+  let chunkStart = 0;
+
+  for (let index = 0; index < length; index++) {
+    const code = quoted.charCodeAt(index);
+
+    if (code <= LAST_PRINTABLE_ASCII) continue;
+
+    ascii += quoted.slice(chunkStart, index) + unicodeEscapeOf(code);
+    chunkStart = index + 1;
+  }
+
+  return chunkStart === 0 ? quoted : ascii + quoted.slice(chunkStart);
+};
+
 const rejectInvalidTimezone = (timezone: string): never => {
   const received =
     timezone.length > QUOTED_TIMEZONE_LENGTH
-      ? `a string of ${timezone.length} characters that starts with ${JSON.stringify(timezone.slice(0, QUOTED_TIMEZONE_LENGTH))}`
-      : JSON.stringify(timezone);
+      ? `a string of ${timezone.length} characters that starts with ${quoteInAscii(timezone.slice(0, QUOTED_TIMEZONE_LENGTH))}`
+      : quoteInAscii(timezone);
 
   throw invalidArgument(
     new TypeError(

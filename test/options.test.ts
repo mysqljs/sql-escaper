@@ -13,6 +13,7 @@ import { callWith } from './__utils__/callWith.ts';
 import { invalidTimezone } from './__utils__/invalidTimezone.ts';
 import { notBoolean } from './__utils__/notBoolean.ts';
 import { notObject } from './__utils__/notObject.ts';
+import { thrownBy } from './__utils__/thrownBy.ts';
 import { timezoneNotString } from './__utils__/timezoneNotString.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unknownSqlMode } from './__utils__/unknownSqlMode.ts';
@@ -240,8 +241,22 @@ describe('Options: each setting is read strictly', () => {
     { timezone: 'foo+0530bar', received: '"foo+0530bar"' },
     { timezone: '+05:30 ', received: '"+05:30 "' },
     { timezone: 'Z\n', received: '"Z\\n"' },
-    { timezone: '\u221205:00', received: '"\u221205:00"' },
-    { timezone: '+\u0660\u0665', received: '"+\u0660\u0665"' },
+    { timezone: '"Z"', received: '"\\"Z\\""' },
+    { timezone: '\\u2212', received: '"\\\\u2212"' },
+    { timezone: '~05:00', received: '"~05:00"' },
+    { timezone: 'Z\u007f', received: '"Z\\u007f"' },
+    { timezone: 'Z\u0085', received: '"Z\\u0085"' },
+    { timezone: '+02:00\u00a0', received: '"+02:00\\u00a0"' },
+    { timezone: '+\u0660\u0665', received: '"+\\u0660\\u0665"' },
+    { timezone: '\u202e00:20+', received: '"\\u202e00:20+"' },
+    { timezone: 'Z\u2028', received: '"Z\\u2028"' },
+    { timezone: 'Z\u2029', received: '"Z\\u2029"' },
+    { timezone: '\u221202:00', received: '"\\u221202:00"' },
+    { timezone: 'Z\ud835', received: '"Z\\ud835"' },
+    {
+      timezone: '+\ud835\udfce\ud835\udfd0',
+      received: '"+\\ud835\\udfce\\ud835\\udfd0"',
+    },
   ];
 
   for (const { timezone, received } of notTimezones)
@@ -254,9 +269,11 @@ describe('Options: each setting is read strictly', () => {
       assert.throws(callWith(createOptions, { timezone }), error);
     });
 
-  it('should quote at most the first 32 characters of a timezone that is not one, with its control characters visible', () => {
+  it('should quote at most the first 32 characters of a timezone that is not one, with those outside printable ASCII as escapes', () => {
     const longest = 'x'.repeat(32);
     const cut = `${'\n'.repeat(32)}UTC`;
+    const minuses = '−'.repeat(33);
+    const halved = `${'x'.repeat(31)}😀`;
     const huge = 'x'.repeat(10_000_000);
 
     assert.throws(
@@ -270,10 +287,42 @@ describe('Options: each setting is read strictly', () => {
       )
     );
     assert.throws(
+      callWith(escape, date, { timezone: minuses }),
+      invalidTimezone(
+        `a string of 33 characters that starts with "${'\\u2212'.repeat(32)}"`
+      )
+    );
+    assert.throws(
+      callWith(escape, date, { timezone: halved }),
+      invalidTimezone(
+        `a string of 33 characters that starts with "${'x'.repeat(31)}\\ud83d"`
+      )
+    );
+    assert.throws(
       callWith(createOptions, { timezone: huge }),
       invalidTimezone(
         `a string of 10000000 characters that starts with "${longest}"`
       )
+    );
+  });
+
+  it('should write a timezone that is not one in printable ASCII only, as text that JSON reads back as it was, whatever UTF-16 code units it holds', () => {
+    const start = invalidTimezone('').message;
+    const units = Array.from({ length: 32 }, (_, unit) => unit);
+    const timezones = Array.from({ length: 2048 }, (_, chunk) =>
+      String.fromCharCode(...units.map((unit) => chunk * 32 + unit))
+    );
+    const messages = timezones
+      .map((timezone) => thrownBy(callWith(escape, date, { timezone })))
+      .map((thrown) => (thrown instanceof TypeError ? thrown.message : ''));
+
+    assert.deepStrictEqual(
+      messages.filter((message) => !/^[\x20-\x7e]+$/.test(message)),
+      []
+    );
+    assert.deepStrictEqual(
+      messages.map((message) => JSON.parse(message.slice(start.length))),
+      timezones
     );
   });
 

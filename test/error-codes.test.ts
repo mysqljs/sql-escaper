@@ -12,6 +12,7 @@ import {
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { callWith } from './__utils__/callWith.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
+import { thrownBy } from './__utils__/thrownBy.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 
 type CodedCall = { name: string; call: () => unknown };
@@ -256,14 +257,6 @@ const twoChecksOfEachCode: { call: () => unknown; code: ErrorCode }[] = [
     code: 'ERR_SQL_ESCAPER_AMBIGUOUS_SQL',
   },
 ];
-
-const thrownBy = (call: () => unknown): unknown => {
-  try {
-    return call();
-  } catch (error) {
-    return error;
-  }
-};
 
 // What a call of each code throws while the prototypes hold the properties, which are removed right after
 const thrownWhile = (properties: PrototypeProperty[]): unknown[] => {
