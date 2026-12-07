@@ -35,8 +35,18 @@ const printExample = ({ shape, args, before, restated, afterEach }) => {
   }
 };
 
+/** Prints each example once, even when two calls of the corpus are written alike. */
 const printExamples = (examples, limit) => {
-  for (const example of examples.slice(0, limit)) printExample(example);
+  const printed = new Set();
+
+  for (const example of examples.slice(0, limit)) {
+    const call = example.shape.v1Source(example.args, 'v1');
+
+    if (printed.has(call)) continue;
+
+    printed.add(call);
+    printExample(example);
+  }
 };
 
 const printTranslations = () => {
