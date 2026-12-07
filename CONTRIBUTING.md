@@ -74,14 +74,16 @@ JUDGE_SEED=7 JUDGE_TEXTS=1000 bun run judge
 
 ### Parity with 1.x
 
-The parity check calls **1.10.3** and **2.0** on a fixed, seeded corpus, each call translated as the migration guide says, once with local time in UTC and once in a zone whose offset is not a whole number of hours. It fails when **2.0** writes something else, or refuses a call the guide does not say it refuses. It prints how many calls reach each verdict and each guide entry, and the smallest calls that reproduce each difference. **CI** runs it next to the judge, on every pull request and on each push to `main` and `next`. It needs only **Bun**:
+The parity check calls **1.10.3** and **2.0** on a fixed, seeded corpus, each call translated as the migration guide says, with local time in UTC, in `Asia/Kolkata`, five and a half hours east of UTC, and in `America/St_Johns`, three and a half hours west of UTC, or two and a half in daylight saving time. It fails when **2.0** writes other SQL than **1.10.3**, or writes where **1.10.3** throws, unless a documented change of the guide explains it, and when **2.0** refuses a call that **1.10.3** writes with an error that no guide entry explains for that call. It prints how many calls reach each verdict and each guide entry, and the smallest calls that reproduce each difference. **CI** runs it next to the judge, on every pull request and on each push to `main` and `next`. It needs **Bun** 1.4 or later, which has `Temporal`:
 
 ```sh
 bun --bun run build:esm
 bun run parity
 ```
 
-The check explains a difference only through a guide entry it names by its heading, and fails when that heading is gone from the guide. It also pins how many calls reach each verdict and each entry, and fails when a count moves, so a call that changes verdict shows up even when the guide explains its new one. When a change moves a count on purpose, pin the new counts and commit them with it:
+The check explains a difference only through a guide entry it names by its heading, and fails when that heading is gone from the guide. An entry about a value explains a refusal only when the call places a value the entry names where **2.0** writes it, and never looks inside a value written as its text. Where each value of `format` lands, as a value, where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects `key = value` pairs, as a name, or nowhere, is where **1.10.3** puts it when it formats the query. The entries about the query, the values argument, a setting, or a mark that names no columns read those arguments as the call gives them. No entry knows which value **2.0** refused: it reads the whole call for a value it names, so a build that refuses another value of a call that holds one, with the same error, passes it, and only the pinned counts and digests below catch it, when the call reached another verdict or entry before. When both versions refuse a call, the check counts an error from **2.0** with a code of the package apart from one without.
+
+The check also pins how many calls reach each verdict and each entry, and, for each section of the corpus in each zone, a digest of the verdict and the entries of every comparison, in order. It fails when a count or a digest moves, and names each one that moved, so a call that moves to another verdict or entry, such as one that **2.0** wrote and now refuses, shows up even when the guide explains the new one and every count stays the same. When a change moves them on purpose, pin them, commit them with the change, and show in the pull request which calls moved and why:
 
 ```sh
 bun run parity --write-counts
