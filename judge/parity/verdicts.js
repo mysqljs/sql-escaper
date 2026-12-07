@@ -30,9 +30,14 @@ const isCoded = (error) =>
   typeof error.code === 'string' &&
   error.code.startsWith(codePrefix);
 
+const codeInBrackets = (error) =>
+  error instanceof Error && error.code !== undefined
+    ? ` [${String(error.code)}]`
+    : '';
+
 export const describeError = (error) =>
   error instanceof Error
-    ? `${error.name}${error.code === undefined ? '' : ` [${error.code}]`}: ${error.message}`
+    ? `${error.name}${codeInBrackets(error)}: ${error.message}`
     : `a thrown ${typeof error}`;
 
 /** Judges one 2.0 call against the 1.x call it must match, by the table of verdicts. */
@@ -77,22 +82,24 @@ const judge = (shape, args, expected, after) => {
   return { verdict: verdict.refusedAsGuided, headings: [entry.heading] };
 };
 
-/** Judges a 2.0 call that a documented change applies to: a verdict the call reaches on its own stands, and otherwise the restated 1.x call, which writes what the change's entry says 2.0 writes, must explain it. */
+/** Judges a 2.0 call that a documented change applies to: a verdict the call reaches on its own stands, and otherwise the restated 1.x call, which writes what the change's entry says 2.0 writes, must explain it. Only a call that writes what the restated call writes is a documented output change. */
 const judgeChanged = (shape, args, { before, changes, restated }, after) => {
   const decision = judge(shape, args, before, after);
 
   if (decision.verdict !== verdict.unexplained) return decision;
 
-  if (
-    judge(shape, restated.args, restated.outcome, after).verdict ===
-    verdict.unexplained
-  )
-    return decision;
+  const restatedDecision = judge(shape, restated.args, restated.outcome, after);
 
-  return {
-    verdict: verdict.documentedChange,
-    headings: changes.map(({ heading }) => heading),
-  };
+  if (restatedDecision.verdict === verdict.unexplained) return decision;
+
+  const headings = changes.map(({ heading }) => heading);
+
+  if (restatedDecision.verdict === verdict.same)
+    return { verdict: verdict.documentedChange, headings };
+
+  const { verdict: refusal, headings: entries = [] } = restatedDecision;
+
+  return { verdict: refusal, headings: [...entries, ...headings] };
 };
 
 const disagree = (shape, outcomes) => {
@@ -113,7 +120,7 @@ export const createTally = () => ({
   digest: createDigest(),
 });
 
-/** Ends the digest of the comparisons since the last one ended: the verdict and the guide entries of each, in order. */
+/** Ends the digest of the comparisons since the last one ended: the verdict, the code of the error 2.0 throws, and the guide entries of each, in order. */
 export const takeDigest = (tally) => {
   const { pending, hash } = tally.digest;
 
@@ -122,8 +129,9 @@ export const takeDigest = (tally) => {
   return hash.update(pending).digest('hex');
 };
 
-const addToDigest = (digest, { verdict: verdictName, headings }) => {
-  digest.pending += `${verdictName}${headings === undefined ? '' : `: ${headings.join(', ')}`}\n`;
+/** A refusal adds the code of its error, and not its message, which may be reworded. */
+const addToDigest = (digest, { verdict: verdictName, headings }, error) => {
+  digest.pending += `${verdictName}${codeInBrackets(error)}${headings === undefined ? '' : `: ${headings.join(', ')}`}\n`;
 
   if (digest.pending.length < digestChunk) return;
 
@@ -230,7 +238,7 @@ export const checkCall = (tally, shape, args, zone) => {
           );
 
     tally.checks++;
-    addToDigest(tally.digest, decision);
+    addToDigest(tally.digest, decision, outcomes[index].error);
     countForShape(tally, shape.name, decision.verdict);
     countIn(tally.byVerdict, decision.verdict, examplesKept, example);
 

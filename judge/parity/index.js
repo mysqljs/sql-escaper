@@ -90,7 +90,7 @@ if (changedCounts.length > 0) {
 
 if (movedDigests.length > 0) {
   console.error(
-    '\nIn these sections, a call reaches another verdict or guide entry than the digest parity/counts.json pins says, even where every count stays the same:'
+    '\nIn these sections, a call reaches another verdict, guide entry, or error code than the digest parity/counts.json pins says, even where every count stays the same:'
   );
 
   for (const section of movedDigests) console.error(`  ${section}`);
@@ -98,7 +98,7 @@ if (movedDigests.length > 0) {
 
 if (changedCounts.length > 0 || movedDigests.length > 0)
   console.error(
-    `\nWhen the change is intended, pin the new counts and digests with ${pinCommand} and commit them with it: the pull request must show which calls moved and why`
+    `\nWhen the change is intended, pin the new counts and digests with ${pinCommand} and commit them with it: the pull request must say why each count and each section listed above moved`
   );
 
 const unexplained = Array.from(tally.unexplained.values()).reduce(
