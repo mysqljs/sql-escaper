@@ -12,11 +12,10 @@ export const tag = {
   sqlStringMarked: 1,
   handBuiltMark: 2,
   inheritedSqlMode: 4,
-  sqlStringNotSql: 8,
-  refusedTimezone: 16,
-  refusedSqlMode: 32,
-  queryNotString: 64,
-  markWithoutColumns: 128,
+  refusedTimezone: 8,
+  refusedSqlMode: 16,
+  queryNotString: 32,
+  markWithoutColumns: 64,
 };
 
 const expandSymbol = Symbol.for('sql-escaper.expand');
@@ -132,6 +131,14 @@ export const constant = (value, source = sourceOf(value)) => ({
   build: () => value,
 });
 
+/** A value built anew for each call, such as a date from its local fields, which reads the zone the call runs in. */
+export const builtOnEachCall = (create, source) => ({
+  size: source.length,
+  tags: tag.none,
+  source: () => source,
+  build: create,
+});
+
 export const listOf = (items) => ({
   size: sumOfSizes(items),
   tags: tagsOf(items),
@@ -202,14 +209,10 @@ export const marked = (object, columns, tags = tag.none) => ({
     dialects[dialect].expand(object.build(dialect, sqlMode), columns),
 });
 
-/** An object that 1.x wrote as the SQL its `toSqlString` method returns, tagged with the kind of result the method returns. */
-export const withSqlString = (
-  object,
-  source = sourceOf(object),
-  tags = tag.none
-) => ({
+/** An object that 1.x wrote as the SQL its `toSqlString` method returns. */
+export const withSqlString = (object, source = sourceOf(object)) => ({
   size: source.length,
-  tags,
+  tags: tag.none,
   source: (dialect) => dialects[dialect].sqlStringSource(source),
   build: (dialect) => dialects[dialect].sqlString(object),
 });

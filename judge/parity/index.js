@@ -1,12 +1,19 @@
 import process from 'node:process';
-import { countsOf, findChangedCounts, writeCounts } from './counts.js';
+import {
+  countsOf,
+  findChangedCounts,
+  findMovedDigests,
+  readPinned,
+  writeCounts,
+} from './counts.js';
 import { findMissingHeadings } from './guide.js';
 import { printReport } from './report.js';
-import { checkCall, createTally } from './verdicts.js';
+import { checkCall, createTally, takeDigest } from './verdicts.js';
 
-/** Local time is UTC in the first zone, and in the second is off UTC by an offset that is not a whole number of hours, whatever the machine's zone. */
-const zones = ['UTC', 'Asia/Kolkata'];
+/** Local time is UTC in the first zone, is off UTC by an offset that is not a whole number of hours in the second, and in the third is west of UTC, off by such an offset, and changes for daylight saving time, whatever the machine's zone. */
+const zones = ['UTC', 'Asia/Kolkata', 'America/St_Johns'];
 const writesCounts = process.argv.includes('--write-counts');
+const pinCommand = '`bun run parity --write-counts`';
 
 const secondsSince = (from) => ((performance.now() - from) / 1000).toFixed(1);
 
@@ -22,6 +29,9 @@ const { sections } = await import('./corpus.js');
 const start = performance.now();
 const missingHeadings = await findMissingHeadings();
 const tally = createTally();
+const digests = Object.fromEntries(
+  sections.map((section) => [section.title, {}])
+);
 
 for (const zone of zones) {
   runIn(zone);
@@ -31,6 +41,7 @@ for (const zone of zones) {
     const callsBefore = tally.calls;
 
     section.run((args) => checkCall(tally, section.shape, args, zone));
+    digests[section.title][zone] = takeDigest(tally);
 
     console.log(
       `${section.title}, with TZ=${zone}: ${tally.calls - callsBefore} calls in ${secondsSince(sectionStart)} seconds`
@@ -47,26 +58,48 @@ for (const heading of missingHeadings)
     `\nMIGRATION.md has no heading "${heading}", which the check names as the entry that explains a change: restore the heading, or point the check at the entry that explains it now`
   );
 
-const counts = countsOf(tally);
-const changedCounts = writesCounts ? [] : await findChangedCounts(counts);
+const counts = countsOf(tally, digests);
+const { pinned, problem } = writesCounts
+  ? { pinned: undefined, problem: undefined }
+  : await readPinned();
+const changedCounts =
+  pinned === undefined ? [] : findChangedCounts(pinned, counts);
+const movedDigests =
+  pinned === undefined ? [] : findMovedDigests(pinned, counts);
 
 if (writesCounts) {
   await writeCounts(counts);
-  console.log('\nWrote the counts of this run to parity/counts.json');
+  console.log(
+    '\nWrote the counts and digests of this run to parity/counts.json'
+  );
 }
+
+if (problem !== undefined)
+  console.error(
+    `\n${problem}: create it from this run with ${pinCommand}, check that its counts are the ones this branch should give, and commit it`
+  );
 
 if (changedCounts.length > 0) {
   console.error(
     '\nThese counts differ from the ones parity/counts.json pins, so a call reaches another verdict or guide entry than before:'
   );
 
-  for (const { key, pinned, counted } of changedCounts)
-    console.error(`  ${key}: ${pinned} pinned, ${counted} counted`);
-
-  console.error(
-    'When the change is intended, pin the new counts with `bun run parity --write-counts` and commit them with it'
-  );
+  for (const { key, pinned: was, counted } of changedCounts)
+    console.error(`  ${key}: ${was} pinned, ${counted} counted`);
 }
+
+if (movedDigests.length > 0) {
+  console.error(
+    '\nIn these sections, a call reaches another verdict or guide entry than the digest parity/counts.json pins says, even where every count stays the same:'
+  );
+
+  for (const section of movedDigests) console.error(`  ${section}`);
+}
+
+if (changedCounts.length > 0 || movedDigests.length > 0)
+  console.error(
+    `\nWhen the change is intended, pin the new counts and digests with ${pinCommand} and commit them with it: the pull request must show which calls moved and why`
+  );
 
 const unexplained = Array.from(tally.unexplained.values()).reduce(
   (total, { count }) => total + count,
@@ -78,5 +111,11 @@ if (unexplained > 0)
     `\n${unexplained} comparisons are unexplained: in each call listed above, 2.0 writes other SQL than 1.10.3, writes where 1.10.3 throws, or refuses for a reason MIGRATION.md does not explain`
   );
 
-if (missingHeadings.length > 0 || changedCounts.length > 0 || unexplained > 0)
+if (
+  missingHeadings.length > 0 ||
+  problem !== undefined ||
+  changedCounts.length > 0 ||
+  movedDigests.length > 0 ||
+  unexplained > 0
+)
   process.exitCode = 1;

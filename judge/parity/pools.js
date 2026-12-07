@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { sourceOf } from './source.js';
 import {
+  builtOnEachCall,
   constant,
   formatsOwnQuery,
   handBuiltMark,
@@ -31,15 +32,11 @@ const temporal = (kind, text) =>
 const arrowBodySource = (resultSource) =>
   resultSource.startsWith('{') ? `(${resultSource})` : resultSource;
 
-const sqlStringReturning = (result, resultSource, tags = tag.none) =>
+const sqlStringReturning = (result, resultSource) =>
   withSqlString(
     { toSqlString: () => result },
-    `{ toSqlString: () => ${arrowBodySource(resultSource)} }`,
-    tags
+    `{ toSqlString: () => ${arrowBodySource(resultSource)} }`
   );
-
-// "A toSqlString result that is not SQL": a string, a finite number, a boolean, a bigint, null, and an object with text of its own are still written, and any other result is not SQL.
-const notSql = tag.sqlStringNotSql;
 
 const strings = [
   '',
@@ -79,6 +76,7 @@ const strings = [
   'undefined',
   'app.users',
   'a->b',
+  'a.b->c',
   'ção',
   '😀',
   '  ',
@@ -154,6 +152,27 @@ const invalidDates = [
   ),
 ];
 
+const localDate = (...fields) =>
+  builtOnEachCall(() => new Date(...fields), `new Date(${fields.join(', ')})`);
+
+/** Dates on each side of each change of offset of America/St_Johns in 2026 and of Asia/Kolkata in 1942 and 1945, and dates built from local fields inside the hour each change skips or repeats, in the zone the call runs in. */
+const transitionDates = [
+  ...[
+    Date.UTC(2026, 2, 8, 5, 29, 59, 999),
+    Date.UTC(2026, 2, 8, 5, 30),
+    Date.UTC(2026, 10, 1, 4, 29, 59, 999),
+    Date.UTC(2026, 10, 1, 4, 30),
+    Date.UTC(1942, 7, 31, 18, 29, 59, 999),
+    Date.UTC(1942, 7, 31, 18, 30),
+    Date.UTC(1945, 9, 14, 17, 29, 59, 999),
+    Date.UTC(1945, 9, 14, 17, 30),
+  ].map((time) => constant(new Date(time))),
+  localDate(2026, 2, 8, 2, 30),
+  localDate(2026, 10, 1, 1, 30),
+  localDate(1942, 8, 1, 0, 30),
+  localDate(1945, 9, 14, 23, 30),
+];
+
 const buffers = [
   Buffer.alloc(0),
   Buffer.from([0, 1, 254, 255]),
@@ -164,6 +183,10 @@ const buffers = [
 const byteLists = [
   constant(new Uint8Array([1, 2]), 'new Uint8Array([1, 2])'),
   constant(new Uint8Array(0), 'new Uint8Array(0)'),
+  constant(
+    new Uint8Array(new Uint8Array([1, 2, 3, 4]).buffer, 1, 2),
+    'new Uint8Array(new Uint8Array([1, 2, 3, 4]).buffer, 1, 2)'
+  ),
   constant(new Uint16Array([1, 2]), 'new Uint16Array([1, 2])'),
   constant(new Int8Array([-1]), 'new Int8Array([-1])'),
   constant(new Float64Array([1.5]), 'new Float64Array([1.5])'),
@@ -181,18 +204,20 @@ const temporals = [
   temporal('PlainDate', '2026-01-02'),
   temporal('PlainDateTime', '2026-01-02T03:04:05.006007008'),
   temporal('PlainTime', '03:04:05'),
+  temporal('PlainTime', '03:04:05.123456789'),
   temporal('PlainYearMonth', '2026-01'),
   temporal('PlainMonthDay', '01-02'),
   temporal('Duration', 'PT1H2M'),
-  constant(
-    {
-      [Symbol.toStringTag]: 'Temporal.Instant',
-      epochMilliseconds: 0,
-      toString: () => 'x',
-    },
-    "{ [Symbol.toStringTag]: 'Temporal.Instant', epochMilliseconds: 0, toString: () => 'x' }"
-  ),
 ];
+
+const temporalLookalike = constant(
+  {
+    [Symbol.toStringTag]: 'Temporal.Instant',
+    epochMilliseconds: 0,
+    toString: () => 'x',
+  },
+  "{ [Symbol.toStringTag]: 'Temporal.Instant', epochMilliseconds: 0, toString: () => 'x' }"
+);
 
 const point = sqlStringReturning('POINT(1, 2)', "'POINT(1, 2)'");
 
@@ -206,34 +231,32 @@ const sqlStrings = [
   sqlStringReturning("'", '"\'"'),
   sqlStringReturning(42, '42'),
   sqlStringReturning(-0, '-0'),
-  sqlStringReturning(Number.NaN, 'Number.NaN', notSql),
-  sqlStringReturning(
-    Number.POSITIVE_INFINITY,
-    'Number.POSITIVE_INFINITY',
-    notSql
-  ),
+  sqlStringReturning(Number.NaN, 'Number.NaN'),
+  sqlStringReturning(Number.POSITIVE_INFINITY, 'Number.POSITIVE_INFINITY'),
   sqlStringReturning(1n, '1n'),
   sqlStringReturning(true, 'true'),
   sqlStringReturning(null, 'null'),
-  sqlStringReturning(undefined, 'undefined', notSql),
-  sqlStringReturning({}, '{}', notSql),
+  sqlStringReturning(undefined, 'undefined'),
+  sqlStringReturning({}, '{}'),
   sqlStringReturning(
     { toString: () => 'CURRENT_DATE' },
     "{ toString: () => 'CURRENT_DATE' }"
   ),
-  sqlStringReturning(new Date(0), 'new Date(0)', notSql),
+  sqlStringReturning(new Date(0), 'new Date(0)'),
   sqlStringReturning(
     Temporal.Instant.from('2026-01-02T03:04:05Z'),
-    "Temporal.Instant.from('2026-01-02T03:04:05Z')",
-    notSql
+    "Temporal.Instant.from('2026-01-02T03:04:05Z')"
   ),
-  sqlStringReturning(Symbol('s'), "Symbol('s')", notSql),
+  sqlStringReturning(
+    Temporal.PlainDate.from('2026-01-02'),
+    "Temporal.PlainDate.from('2026-01-02')"
+  ),
+  sqlStringReturning(Symbol('s'), "Symbol('s')"),
   sqlStringReturning([], '[]'),
   sqlStringReturning([1, 2], '[1, 2]'),
   withSqlString(
     { toSqlString: async () => 'NOW()' },
-    "{ toSqlString: async () => 'NOW()' }",
-    notSql
+    "{ toSqlString: async () => 'NOW()' }"
   ),
   withSqlString({
     toSqlString: () => {
@@ -343,6 +366,7 @@ const maps = [
     ['b', constant(2)],
   ]),
   mapOf([['a->b.c', constant(1)]]),
+  mapOf([['a.b->c', constant(1)]]),
   mapOf([['tick`', constant(1)]]),
   mapOf([['at', point]]),
   mapOf([['n', notFinite[0]]]),
@@ -382,6 +406,7 @@ const objects = [
   objectOf([['tick`key', constant(1)]]),
   objectOf([['', constant(1)]]),
   objectOf([['a->b.c', constant(1)]]),
+  objectOf([['a.b->c', constant(1)]]),
   objectOf([['data', buffers[1]]]),
   objectOf([['when', temporals[0]]]),
   objectOf([['list', setOf([constant(1)])]]),
@@ -442,7 +467,7 @@ export const commonValues = [
   ...primitives,
   ...validDates,
   ...buffers,
-  ...temporals.slice(0, 9),
+  ...temporals,
   ...raws.slice(0, 2),
   ...lists.slice(0, 3),
   marks[0],
@@ -457,10 +482,12 @@ export const everyValue = [
   ...symbols,
   ...functions,
   ...validDates,
+  ...transitionDates,
   ...invalidDates,
   ...buffers,
   ...byteLists,
   ...temporals,
+  temporalLookalike,
   ...sqlStrings,
   sqlModeProbe,
   ...raws,
@@ -477,11 +504,37 @@ export const everyValue = [
 /** Every value but the one whose SQL depends on the SQL mode its method receives, which the SQL wrapped by `raw` does not get. */
 export const helperValues = everyValue.filter((item) => item !== sqlModeProbe);
 
+/** Each character a string escapes, at the start, in the middle, and at the end of a string of a few hundred and of tens of thousands of characters. */
+export const longStrings = [
+  '\0',
+  '\b',
+  '\t',
+  '\n',
+  '\r',
+  '\x1a',
+  "'",
+  '"',
+  '\\',
+].flatMap((character) =>
+  [150, 15_000].map((run) => {
+    const ends = [character, character, character];
+
+    return {
+      ...constant(
+        ends.join('a'.repeat(run)),
+        `${sourceOf(ends)}.join('a'.repeat(${run}))`
+      ),
+      size: 3 + 2 * run,
+    };
+  })
+);
+
 export const identifiers = [
   'id',
   'a.b.c',
   'a->b',
   'a->b.c',
+  'a.b->c',
   'a`b',
   '.',
   'a.',
@@ -502,8 +555,8 @@ export const identifiers = [
 export const helperArguments = {
   lists: [...lists, listOf(sets), listOf(maps.slice(0, 3))],
   buffers,
-  dates: [...validDates, ...invalidDates.slice(0, 1)],
-  temporals,
+  dates: [...validDates, ...transitionDates, ...invalidDates.slice(0, 1)],
+  temporals: [...temporals, temporalLookalike],
   objects: [...objects, ...maps, ...withoutText],
 };
 
@@ -518,6 +571,8 @@ export const positionalValues = [
     b: [1, 2],
     abc: 1,
     ñ: 2,
+    a$b: 3,
+    _id: 4,
   },
   {},
   undefined,

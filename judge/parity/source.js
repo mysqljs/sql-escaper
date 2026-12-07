@@ -47,6 +47,10 @@ const objectSource = (value) => {
     ).join(', ')}])`;
   if (value instanceof Set)
     return `new Set(${objectSource(Array.from(value))})`;
+  if (value instanceof String)
+    return `new String(${JSON.stringify(String(value))})`;
+  if (value instanceof Number || value instanceof Boolean)
+    return `new ${value.constructor.name}(${sourceOf(value.valueOf())})`;
   if (Object.getPrototypeOf(value) === Object.prototype)
     return plainObjectSource(value);
 

@@ -83,6 +83,8 @@ export const namedQueries = [
   'SELECT :missing',
   'SELECT :abc, :a, :b',
   'SELECT :ñ',
+  'SELECT :a$b, :id$',
+  'SELECT :_id, :_',
   'SELECT :1abc',
   'SELECT :',
   'SELECT ::',

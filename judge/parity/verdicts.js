@@ -1,8 +1,11 @@
+import { createHash } from 'node:crypto';
 import { findDocumentedChanges, findErrorEntry } from './guide.js';
 
+/** Both refusals count apart by whether the error 2.0 throws carries a code of the package, which every entry of the guide promises. */
 export const verdict = {
   same: 'same',
-  bothRefuse: 'both refuse',
+  bothRefuseCoded: 'both refuse, 2.0 with a code',
+  bothRefuseUncoded: 'both refuse, 2.0 without a code',
   refusedAsGuided: 'refused as the guide explains',
   documentedChange: 'documented output change',
   unexplained: 'unexplained',
@@ -12,6 +15,7 @@ const examplesKept = 2;
 const unexplainedKept = 10;
 const codePrefix = 'ERR_SQL_ESCAPER_';
 const digits = /\d+/g;
+const digestChunk = 1 << 16;
 
 const outcomeOf = (call) => {
   try {
@@ -49,7 +53,12 @@ const judge = (shape, args, expected, after) => {
     };
   }
 
-  if (expected.error !== undefined) return { verdict: verdict.bothRefuse };
+  if (expected.error !== undefined)
+    return {
+      verdict: isCoded(after.error)
+        ? verdict.bothRefuseCoded
+        : verdict.bothRefuseUncoded,
+    };
 
   if (!isCoded(after.error))
     return {
@@ -92,6 +101,8 @@ const disagree = (shape, outcomes) => {
   return written.some(({ result }) => !shape.same(result, written[0].result));
 };
 
+const createDigest = () => ({ pending: '', hash: createHash('sha256') });
+
 export const createTally = () => ({
   calls: 0,
   checks: 0,
@@ -99,7 +110,26 @@ export const createTally = () => ({
   byVerdict: new Map(),
   byHeading: new Map(),
   unexplained: new Map(),
+  digest: createDigest(),
 });
+
+/** Ends the digest of the comparisons since the last one ended: the verdict and the guide entries of each, in order. */
+export const takeDigest = (tally) => {
+  const { pending, hash } = tally.digest;
+
+  tally.digest = createDigest();
+
+  return hash.update(pending).digest('hex');
+};
+
+const addToDigest = (digest, { verdict: verdictName, headings }) => {
+  digest.pending += `${verdictName}${headings === undefined ? '' : `: ${headings.join(', ')}`}\n`;
+
+  if (digest.pending.length < digestChunk) return;
+
+  digest.hash.update(digest.pending);
+  digest.pending = '';
+};
 
 /** Keeps the smallest calls seen, each once, which make the shortest reproductions. */
 const keepSmallest = (examples, limit, example) => {
@@ -200,6 +230,7 @@ export const checkCall = (tally, shape, args, zone) => {
           );
 
     tally.checks++;
+    addToDigest(tally.digest, decision);
     countForShape(tally, shape.name, decision.verdict);
     countIn(tally.byVerdict, decision.verdict, examplesKept, example);
 

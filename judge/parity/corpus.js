@@ -8,6 +8,7 @@ import {
   helperArguments,
   helperValues,
   identifiers,
+  longStrings,
   positionalValues,
   settings,
 } from './pools.js';
@@ -16,6 +17,7 @@ import { namedQueries, queries } from './texts.js';
 import { constant, listOf, objectOf, tag, withTags } from './values.js';
 
 const { stringifyObjects, forbidQualified, timezones, sqlModes } = settings;
+const [stringifyObjectsLeftOut] = stringifyObjects;
 const [timezoneLeftOut] = timezones.accepted;
 const [sqlModeLeftOut] = sqlModes.accepted;
 
@@ -32,7 +34,8 @@ const refusedSettings = [
 ];
 const placeholder = /\?/g;
 const judgeOpeners = ['/*M!!50000', '/*M!!999999', '/*!!!50000', '/*!!5000'];
-const columnNames = ['id', 'name', 'a.b', 'a->b', 'tick`', '', 'n'];
+const columnNames = ['id', 'name', 'a.b', 'a->b', 'a.b->c', 'tick`', '', 'n'];
+const selectOneValue = constant('SELECT ?');
 
 const forEachCombination = (lists, visit, chosen = []) => {
   if (chosen.length === lists.length) {
@@ -308,6 +311,20 @@ const helperOnRandomArguments = (shape, seed, total, createArgument) => ({
   },
 });
 
+const onLongStrings = (shape, argumentsOf) => ({
+  title: `${shape.name} on long strings, with every SQL mode`,
+  shape,
+  run: (visit) =>
+    forEachCombination([longStrings, sqlModes.accepted], ([value, sqlMode]) =>
+      visit({
+        ...argumentsOf(value),
+        stringifyObjects: stringifyObjectsLeftOut,
+        timezone: timezoneLeftOut,
+        sqlMode,
+      })
+    ),
+});
+
 const bufferToStringEveryBuffer = {
   title: 'bufferToString on each buffer',
   shape: shapes.bufferToString,
@@ -324,7 +341,12 @@ export const sections = [
   formatWrittenQueries(17, 3000),
   formatOtherShapes(19, 100),
   formatBenchmarkQueries,
+  onLongStrings(shapes.format, (value) => ({
+    sql: selectOneValue,
+    values: listOf([value]),
+  })),
   escapeEveryValue,
+  onLongStrings(shapes.escape, (value) => ({ value })),
   escapeInMapEveryValue(31, 5000),
   escapeIdEveryValue,
   toPositionalEveryQuery,

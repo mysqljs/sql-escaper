@@ -1,11 +1,20 @@
 import { readFile } from 'node:fs/promises';
 import { formatValuesOf, mapCallbacks } from './calls.js';
+import {
+  hasSqlStringMethod,
+  isDateOrTemporal,
+  isList,
+  isListBufferOrDate,
+  isObject,
+  isUnmarkedObject,
+  typeOf,
+} from './placement.js';
 import { constant, tag } from './values.js';
 
 const invalidArgument = 'ERR_SQL_ESCAPER_INVALID_ARGUMENT';
 const invalidValue = 'ERR_SQL_ESCAPER_INVALID_VALUE';
 const heading = /^#{1,6} (.+)$/gm;
-const expandSymbol = Symbol.for('sql-escaper.expand');
+const placements = new WeakMap();
 
 const takingSettings = [
   'format',
@@ -21,58 +30,44 @@ const tagsOf = (args) =>
 
 const hasTag = (args, wanted) => (tagsOf(args) & wanted) !== 0;
 
-const typeOf = (value) => Object.prototype.toString.call(value);
-
-const isObject = (value) => typeof value === 'object' && value !== null;
-
-const isMark = (value) =>
-  isObject(value) &&
-  Object.hasOwn(value, expandSymbol) &&
-  value[expandSymbol] === true;
-
-const isList = (value) => Array.isArray(value) || value instanceof Set;
-
-const isListBufferOrDate = (value) =>
-  isList(value) ||
-  value instanceof Uint8Array ||
-  typeOf(value) === '[object Date]' ||
-  typeOf(value).startsWith('[object Temporal.');
-
-const hasSqlStringMethod = (value) =>
-  isObject(value) && typeof value.toSqlString === 'function';
-
 const isNotFinite = (value) =>
   typeof value === 'number' && !Number.isFinite(value);
 
-const childrenOf = (value) => {
-  if (isList(value)) return Array.from(value);
-  if (value instanceof Map) return Array.from(value.values());
-
-  return isObject(value) ? Object.values(value) : [];
-};
-
-const reaches = (value, test) =>
-  test(value) || childrenOf(value).some((child) => reaches(child, test));
-
-/** The object or the `Map` that `expand` marks, or the value itself. */
-const expandedOf = (value) => (isMark(value) ? value.value : value);
-
-const expandedIn = (written) =>
-  written
-    .map(expandedOf)
-    .filter((value) => isObject(value) && !isListBufferOrDate(value));
-
 const columnValuesOf = (object) =>
   object instanceof Map ? Array.from(object.values()) : Object.values(object);
+
+/** A value and, for a list, its items at every depth: an object inside a list is written as its text. */
+const itemsAtEveryDepth = (value) =>
+  isList(value)
+    ? [value, ...Array.from(value).flatMap(itemsAtEveryDepth)]
+    : [value];
+
+/** Each value 2.0 writes as a value: the ones the call places, and the columns of the objects it expands, with the items of their lists. */
+const writtenValuesOf = ({ values, pairs, expanded }) =>
+  [...values, ...pairs, ...expanded.flatMap(columnValuesOf)].flatMap(
+    itemsAtEveryDepth
+  );
 
 /** Each name of a list given where a name goes, at every depth, as `escapeId` and `??` quote it. */
 const namesIn = (value) =>
   Array.isArray(value) ? Array.from(value, namesIn).flat() : [value];
 
-const mapKeysIn = (written) =>
-  expandedIn(written)
+/** Each name 2.0 writes: the ones the call places, and the keys of each `Map` it expands. */
+const namesOf = ({ names, expanded }) => [
+  ...names.flatMap(namesIn),
+  ...expanded
     .filter((object) => object instanceof Map)
-    .flatMap((map) => Array.from(map.keys()));
+    .flatMap((map) => Array.from(map.keys())),
+];
+
+/** Whether the text of a value is its own: making it does not throw, and gives something else than `fallback`. */
+const hasOwnText = (value, fallback) => {
+  try {
+    return String(value) !== fallback;
+  } catch {
+    return false;
+  }
+};
 
 /** "A value with no name of its own": `undefined`, `null`, a boolean, a `Symbol`, or an object or function whose text is missing, is its source code, or is only its type. */
 const hasNoOwnName = (value) => {
@@ -83,22 +78,38 @@ const hasNoOwnName = (value) => {
     typeof value === 'symbol'
   )
     return true;
-  if (!isObject(value) && typeof value !== 'function') return false;
+  if (typeof value === 'function')
+    return !hasOwnText(value, Function.prototype.toString.call(value));
 
-  let text;
+  return isObject(value) && !hasOwnText(value, typeOf(value));
+};
+
+/** "A toSqlString result that is not SQL": a string, a finite number, a boolean, a `bigint`, `null`, and an object with text of its own other than a date and a Temporal value are SQL. */
+const isSql = (result) => {
+  if (
+    result === null ||
+    typeof result === 'string' ||
+    typeof result === 'boolean' ||
+    typeof result === 'bigint'
+  )
+    return true;
+  if (typeof result === 'number') return Number.isFinite(result);
+  return (
+    isObject(result) &&
+    !isDateOrTemporal(result) &&
+    hasOwnText(result, typeOf(result))
+  );
+};
+
+/** A method that throws throws its own error, which no entry explains. */
+const returnsNotSql = (value) => {
+  if (!hasSqlStringMethod(value)) return false;
 
   try {
-    text = String(value);
+    return !isSql(value.toSqlString());
   } catch {
-    return true;
+    return false;
   }
-
-  return (
-    text ===
-    (typeof value === 'function'
-      ? Function.prototype.toString.call(value)
-      : typeOf(value))
-  );
 };
 
 /** "A key holding a list": a list of one value still sets the column to that value, at every depth. */
@@ -116,21 +127,26 @@ const holdsSql = (list) =>
     isList(item) ? holdsSql(item) : hasSqlStringMethod(item)
   );
 
-/** "stringifyObjects: true": an object or a `Map` not marked with `expand`, other than the lists, buffers, and dates of an entry of their own, and the objects whose SQL the unsafe use `toSqlString` writes. */
-const isUnmarkedObject = (value) =>
-  isObject(value) &&
-  !isMark(value) &&
-  !isListBufferOrDate(value) &&
-  !hasSqlStringMethod(value);
-
 const holdsTag = (wanted) => (_shape, args) => hasTag(args, wanted);
 
-const writes = (test) => (shape, args) => shape.written(args).some(test);
+/** Where the call places each value, read once for all the 2.0 calls that translate it. */
+const placementOf = (shape, args) => {
+  let placement = placements.get(args);
+
+  if (placement === undefined) {
+    placement = shape.placed(args);
+    placements.set(args, placement);
+  }
+
+  return placement;
+};
+
+const placing = (test) => (shape, args) => test(placementOf(shape, args), args);
 
 /**
- * The guide entry that explains each error 2.0 throws where 1.10.3 writes: its code, the start of its message, the 1.x calls the entry covers, and whether a call holds the values the entry says 2.0 refuses, as the entry names them.
+ * The guide entry that explains each error 2.0 throws where 1.10.3 writes: its code, the start of its message, the 1.x calls the entry covers, and whether the call places a value the entry says 2.0 refuses where 2.0 writes it, as the entry names it.
  *
- * An error that matches no row is unexplained.
+ * A row that reads where values land knows where each one goes, but not which one 2.0 refused. An error that matches no row is unexplained.
  */
 export const explainedErrors = [
   {
@@ -185,7 +201,7 @@ export const explainedErrors = [
     message: /^a value is the number (?:NaN|Infinity|-Infinity), /,
     calls: ['format', 'escape', 'map(escape)', 'arrayToList', 'objectToValues'],
     heading: 'NaN and Infinity',
-    holds: writes((value) => reaches(value, isNotFinite)),
+    holds: placing((placement) => writtenValuesOf(placement).some(isNotFinite)),
   },
   {
     code: invalidValue,
@@ -193,8 +209,10 @@ export const explainedErrors = [
       /^an object expanded into key = value pairs has no column to set: /,
     calls: ['objectToValues'],
     heading: 'objectToValues',
-    holds: writes((object) =>
-      columnValuesOf(object).every((value) => typeof value === 'function')
+    holds: placing(({ expanded }) =>
+      expanded.some((object) =>
+        columnValuesOf(object).every((value) => typeof value === 'function')
+      )
     ),
   },
   {
@@ -203,9 +221,10 @@ export const explainedErrors = [
       /^an object where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs is not marked to expand, /,
     calls: ['format'],
     heading: 'stringifyObjects: true',
-    holds: (shape, args) =>
-      Boolean(args.stringifyObjects.build()) &&
-      shape.written(args).some(isUnmarkedObject),
+    holds: placing(
+      ({ pairs }, args) =>
+        Boolean(args.stringifyObjects.build()) && pairs.some(isUnmarkedObject)
+    ),
   },
   {
     code: invalidValue,
@@ -213,10 +232,9 @@ export const explainedErrors = [
       /^a key of an object expanded into key = value pairs holds a list of zero or several values, /,
     calls: ['format', 'escape', 'map(escape)', 'objectToValues'],
     heading: 'A key holding a list',
-    holds: (shape, args) =>
-      expandedIn(shape.written(args)).some(
-        (object) => !columnValuesOf(object).every(holdsOneValue)
-      ),
+    holds: placing(({ expanded }) =>
+      expanded.some((object) => !columnValuesOf(object).every(holdsOneValue))
+    ),
   },
   {
     code: invalidValue,
@@ -224,30 +242,19 @@ export const explainedErrors = [
       /^a list, a buffer, or a date where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs /,
     calls: ['format'],
     heading: 'A list, a buffer, or a date in a SET clause',
-    holds: writes(
-      (value) =>
-        isListBufferOrDate(value) && !(isList(value) && holdsSql(value))
+    holds: placing(({ pairs }) =>
+      pairs.some(
+        (value) =>
+          isListBufferOrDate(value) && !(isList(value) && holdsSql(value))
+      )
     ),
   },
   {
     code: invalidValue,
     message: /^an identifier has no name of its own, /,
-    calls: ['format', 'escapeId'],
+    calls: ['format', 'escapeId', 'escape', 'map(escape)', 'objectToValues'],
     heading: 'A value with no name of its own',
-    holds: (shape, args) => {
-      const written = shape.written(args);
-
-      return [...written.flatMap(namesIn), ...mapKeysIn(written)].some(
-        hasNoOwnName
-      );
-    },
-  },
-  {
-    code: invalidValue,
-    message: /^an identifier has no name of its own, /,
-    calls: ['escape', 'map(escape)', 'objectToValues'],
-    heading: 'A value with no name of its own',
-    holds: (shape, args) => mapKeysIn(shape.written(args)).some(hasNoOwnName),
+    holds: placing((placement) => namesOf(placement).some(hasNoOwnName)),
   },
   {
     code: invalidValue,
@@ -255,7 +262,9 @@ export const explainedErrors = [
       /^a toSqlString method returned a value that cannot be written as SQL, /,
     calls: ['format', 'escape'],
     heading: 'A toSqlString result that is not SQL',
-    holds: holdsTag(tag.sqlStringNotSql),
+    holds: placing((placement) =>
+      writtenValuesOf(placement).some(returnsNotSql)
+    ),
   },
 ];
 
