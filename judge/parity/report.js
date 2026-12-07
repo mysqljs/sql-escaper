@@ -1,0 +1,116 @@
+import { shapes } from './calls.js';
+import { documentedChanges } from './guide.js';
+import { sourceOf } from './source.js';
+import { describeError, verdict } from './verdicts.js';
+
+const examplesPrinted = 2;
+
+const resultSource = (result) => {
+  try {
+    return sourceOf(result);
+  } catch {
+    return Object.prototype.toString.call(result);
+  }
+};
+
+const outcomeLine = (outcome) =>
+  outcome.error === undefined
+    ? `=> ${resultSource(outcome.result)}`
+    : `throws ${describeError(outcome.error)}`;
+
+const printExample = ({ shape, args, before, restated, afterEach }) => {
+  console.log(`    1.10.3  ${shape.v1Source(args, 'v1')}`);
+  console.log(`            ${outcomeLine(before)}`);
+
+  if (restated !== undefined) {
+    console.log(
+      `    1.10.3, restated as the documented change says: ${shape.v1Source(restated.args, restated.dialect)}`
+    );
+    console.log(`            ${outcomeLine(restated.outcome)}`);
+  }
+
+  for (const { form, after } of afterEach) {
+    console.log(`    2.0     ${form.source(args)}`);
+    console.log(`            ${outcomeLine(after)}`);
+  }
+};
+
+const printExamples = (examples, limit) => {
+  for (const example of examples.slice(0, limit)) printExample(example);
+};
+
+const printTranslations = () => {
+  console.log(
+    'How each 1.x call is translated, by the guide entries it follows:'
+  );
+
+  for (const { name, translation } of Object.values(shapes))
+    console.log(`  ${name}: ${translation}`);
+
+  console.log(
+    '\nDocumented output changes, each with the entry that documents it:'
+  );
+
+  for (const { heading, reason } of documentedChanges)
+    console.log(`  "${heading}": ${reason}`);
+
+  console.log();
+};
+
+const printCountsByShape = (tally) => {
+  console.table(Object.fromEntries(tally.byShape));
+  console.log(
+    `${tally.calls} calls to 1.10.3, each compared with the 2.0 calls the guide translates it to: ${tally.checks} comparisons`
+  );
+};
+
+const printHeadings = (tally) => {
+  console.log('\nGuide entries that explain a refusal or a documented change:');
+
+  const headings = Array.from(tally.byHeading).sort(
+    ([, left], [, right]) => right.count - left.count
+  );
+
+  for (const [heading, { count, examples }] of headings) {
+    console.log(`\n  ${heading}: ${count}`);
+    printExamples(examples, examplesPrinted);
+  }
+};
+
+const printVerdictExamples = (tally) => {
+  console.log('\nExamples of each verdict:');
+
+  for (const name of Object.values(verdict)) {
+    const entry = tally.byVerdict.get(name);
+
+    if (entry === undefined || name === verdict.unexplained) continue;
+
+    console.log(`\n  ${name}: ${entry.count}`);
+    printExamples(entry.examples, examplesPrinted);
+  }
+};
+
+const printUnexplained = (tally) => {
+  if (tally.unexplained.size === 0) {
+    console.log('\nNo call is unexplained.');
+
+    return;
+  }
+
+  console.log(
+    '\nUnexplained calls, by what differs, each with the smallest calls that reproduce it:'
+  );
+
+  for (const [reason, { count, examples }] of tally.unexplained) {
+    console.log(`\n  ${count} x ${reason}`);
+    printExamples(examples, examples.length);
+  }
+};
+
+export const printReport = (tally) => {
+  printTranslations();
+  printCountsByShape(tally);
+  printHeadings(tally);
+  printVerdictExamples(tally);
+  printUnexplained(tally);
+};

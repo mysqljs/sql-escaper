@@ -1,0 +1,308 @@
+import { cases, toPositionalCases } from '../../benchmark/cases.js';
+import { createTextGenerator } from '../generator.js';
+import { createRandom } from '../random.js';
+import { shapes } from './calls.js';
+import {
+  commonValues,
+  everyValue,
+  helperArguments,
+  helperValues,
+  identifiers,
+  positionalValues,
+  settings,
+} from './pools.js';
+import { namedQueries, queries } from './texts.js';
+import { constant, listOf, objectOf, tag, withTags } from './values.js';
+
+const { stringifyObjects, forbidQualified, timezones, sqlModes } = settings;
+const [timezoneLeftOut] = timezones.accepted;
+const [sqlModeLeftOut] = sqlModes.accepted;
+
+/** Each setting 2.0 refuses, given alone: a timezone with the SQL mode left out, or a SQL mode with the timezone left out. */
+const refusedSettings = [
+  ...timezones.refused.map((timezone) => ({
+    timezone,
+    sqlMode: sqlModeLeftOut,
+  })),
+  ...sqlModes.refused.map((sqlMode) => ({
+    timezone: timezoneLeftOut,
+    sqlMode,
+  })),
+];
+const placeholder = /\?/g;
+const judgeOpeners = ['/*M!!50000', '/*M!!999999', '/*!!!50000', '/*!!5000'];
+const columnNames = ['id', 'name', 'a.b', 'a->b', 'tick`', '', 'n'];
+
+const forEachCombination = (lists, visit, chosen = []) => {
+  if (chosen.length === lists.length) {
+    visit(chosen);
+
+    return;
+  }
+
+  for (const item of lists[chosen.length])
+    forEachCombination(lists, visit, [...chosen, item]);
+};
+
+const createPicker = (seed) => {
+  const { random, pick, chance } = createRandom(seed);
+
+  const pickValue = () => pick(chance(80) ? commonValues : everyValue);
+  const pickTimezoneAndSqlMode = () =>
+    chance(5)
+      ? pick(refusedSettings)
+      : {
+          timezone: pick(timezones.accepted),
+          sqlMode: pick(sqlModes.accepted),
+        };
+
+  return {
+    random,
+    pick,
+    chance,
+    pickValue,
+    pickValues: (count) => listOf(Array.from({ length: count }, pickValue)),
+    pickTimezoneAndSqlMode,
+    pickSettings: () => ({
+      stringifyObjects: pick(stringifyObjects),
+      ...pickTimezoneAndSqlMode(),
+    }),
+  };
+};
+
+const placeholdersIn = (sql) => sql.match(placeholder)?.length ?? 0;
+
+const formatGeneratedQueries = (seed, total, noBackslashEscapes, openers) => ({
+  title: `format on the judge's generated queries, seed ${seed}${noBackslashEscapes ? ' written for noBackslashEscapes' : ''}${openers.length > 0 ? ' with more reversed comments' : ''}`,
+  shape: shapes.format,
+  run: (visit) => {
+    const nextText = createTextGenerator(seed, noBackslashEscapes, openers);
+    const picker = createPicker(seed);
+
+    for (let round = 0; round < total; round++) {
+      const sql = nextText();
+
+      visit({
+        sql: constant(sql),
+        values: picker.pickValues(picker.random() % (placeholdersIn(sql) + 2)),
+        ...picker.pickSettings(),
+      });
+    }
+  },
+});
+
+const formatWrittenQueries = (seed, rounds) => ({
+  title: `format on queries written by hand, seed ${seed}`,
+  shape: shapes.format,
+  run: (visit) => {
+    const picker = createPicker(seed);
+
+    for (let round = 0; round < rounds; round++)
+      for (const sql of queries)
+        visit({
+          sql: constant(sql),
+          values: picker.pickValues(
+            picker.random() % (placeholdersIn(sql) + 2)
+          ),
+          ...picker.pickSettings(),
+        });
+  },
+});
+
+const formatOtherShapes = (seed, rounds) => ({
+  title: `format with values that are not an array and queries that are not a string, seed ${seed}`,
+  shape: shapes.format,
+  run: (visit) => {
+    const picker = createPicker(seed);
+    const valueShapes = [
+      () => constant(undefined),
+      () => constant(null),
+      () => listOf([]),
+      () => picker.pickValue(),
+    ];
+
+    for (let round = 0; round < rounds; round++)
+      for (const sql of queries) {
+        visit({
+          sql: constant(sql),
+          values: picker.pick(valueShapes)(),
+          ...picker.pickSettings(),
+        });
+        visit({
+          sql: withTags(
+            constant(new Object(sql), `new String(${JSON.stringify(sql)})`),
+            tag.queryNotString
+          ),
+          values: picker.pick(valueShapes)(),
+          ...picker.pickSettings(),
+        });
+      }
+
+    for (const sql of [42, undefined, null, ['SELECT ?']])
+      for (const values of [constant(undefined), listOf([constant(1)])])
+        visit({
+          sql: withTags(constant(sql), tag.queryNotString),
+          values,
+          ...picker.pickSettings(),
+        });
+  },
+});
+
+/** Visits each combination of the settings 2.0 reads, then each setting it refuses, alone, with every stringifyObjects. */
+const forEachSetting = (visit, withStringifyObjects) => {
+  const stringifyChoices = withStringifyObjects
+    ? stringifyObjects
+    : [undefined];
+
+  forEachCombination(
+    [stringifyChoices, timezones.accepted, sqlModes.accepted],
+    ([stringify, timezone, sqlMode]) => visit(stringify, timezone, sqlMode)
+  );
+  forEachCombination(
+    [stringifyChoices, refusedSettings],
+    ([stringify, { timezone, sqlMode }]) => visit(stringify, timezone, sqlMode)
+  );
+};
+
+const formatBenchmarkQueries = {
+  title: "format on the benchmark's realistic queries, with every setting",
+  shape: shapes.format,
+  run: (visit) => {
+    for (const { label, sql, values } of cases) {
+      const query = constant(sql, `/* ${label} */ ${JSON.stringify(sql)}`);
+      const queryValues = constant(values, `/* the values of ${label} */`);
+
+      forEachSetting(
+        (stringify, timezone, sqlMode) =>
+          visit({
+            sql: query,
+            values: queryValues,
+            stringifyObjects: stringify,
+            timezone,
+            sqlMode,
+          }),
+        true
+      );
+    }
+  },
+};
+
+const escapeEveryValue = {
+  title: 'escape on every value, with every setting',
+  shape: shapes.escape,
+  run: (visit) => {
+    for (const value of everyValue)
+      forEachSetting(
+        (stringify, timezone, sqlMode) =>
+          visit({ value, stringifyObjects: stringify, timezone, sqlMode }),
+        true
+      );
+  },
+};
+
+const escapeIdEveryValue = {
+  title: 'escapeId on every value and name, with every forbidQualified',
+  shape: shapes.escapeId,
+  run: (visit) =>
+    forEachCombination(
+      [[...identifiers, ...everyValue], forbidQualified],
+      ([value, forbid]) => visit({ value, forbidQualified: forbid })
+    ),
+};
+
+const toPositionalEveryQuery = {
+  title: 'toPositional on named placeholders, with every SQL mode',
+  shape: shapes.toPositional,
+  run: (visit) => {
+    const named = [
+      ...namedQueries.map((sql) => constant(sql)),
+      ...toPositionalCases.map(({ label, sql }) =>
+        constant(sql, `/* ${label} */ ${JSON.stringify(sql)}`)
+      ),
+    ];
+    const values = [
+      ...positionalValues,
+      ...toPositionalCases.map(({ label, values: caseValues }) =>
+        constant(caseValues, `/* the values of ${label} */`)
+      ),
+    ];
+
+    forEachCombination(
+      [named, values, [...sqlModes.accepted, ...sqlModes.refused]],
+      ([sql, value, sqlMode]) => visit({ sql, values: value, sqlMode })
+    );
+  },
+};
+
+const helperWithEverySetting = (shape, values) => ({
+  title: `${shape.name} on each of its arguments, with every timezone and SQL mode`,
+  shape,
+  run: (visit) => {
+    for (const value of values)
+      forEachSetting(
+        (_stringify, timezone, sqlMode) => visit({ value, timezone, sqlMode }),
+        false
+      );
+  },
+});
+
+const randomList = (picker, depth) =>
+  listOf(
+    Array.from({ length: 1 + (picker.random() % 4) }, () =>
+      depth > 0 && picker.chance(15)
+        ? randomList(picker, depth - 1)
+        : picker.pick(helperValues)
+    )
+  );
+
+const randomObject = (picker) =>
+  objectOf(
+    Array.from({ length: 1 + (picker.random() % 4) }, (_, index) => [
+      `${picker.pick(columnNames)}${index}`,
+      picker.pick(helperValues),
+    ])
+  );
+
+const helperOnRandomArguments = (shape, seed, total, createArgument) => ({
+  title: `${shape.name} on generated arguments, seed ${seed}`,
+  shape,
+  run: (visit) => {
+    const picker = createPicker(seed);
+
+    for (let round = 0; round < total; round++)
+      visit({
+        value: createArgument(picker),
+        ...picker.pickTimezoneAndSqlMode(),
+      });
+  },
+});
+
+const bufferToStringEveryBuffer = {
+  title: 'bufferToString on each buffer',
+  shape: shapes.bufferToString,
+  run: (visit) => {
+    for (const value of helperArguments.buffers) visit({ value });
+  },
+};
+
+/** Every section of the corpus, each one built from fixed seeds, so every run makes the same calls. */
+export const sections = [
+  formatGeneratedQueries(11, 60_000, false, []),
+  formatGeneratedQueries(13, 20_000, true, []),
+  formatGeneratedQueries(15, 20_000, false, judgeOpeners),
+  formatWrittenQueries(17, 3000),
+  formatOtherShapes(19, 100),
+  formatBenchmarkQueries,
+  escapeEveryValue,
+  escapeIdEveryValue,
+  toPositionalEveryQuery,
+  helperWithEverySetting(shapes.arrayToList, helperArguments.lists),
+  helperOnRandomArguments(shapes.arrayToList, 23, 5000, (picker) =>
+    randomList(picker, 2)
+  ),
+  bufferToStringEveryBuffer,
+  helperWithEverySetting(shapes.dateToString, helperArguments.dates),
+  helperWithEverySetting(shapes.temporalToString, helperArguments.temporals),
+  helperWithEverySetting(shapes.objectToValues, helperArguments.objects),
+  helperOnRandomArguments(shapes.objectToValues, 29, 5000, randomObject),
+];
