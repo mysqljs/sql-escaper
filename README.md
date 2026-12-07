@@ -396,6 +396,12 @@ format('SELECT ??');
 // => 'SELECT ??'
 ```
 
+A query that is not a string, a `String` object included, throws a `TypeError`, with values or without:
+
+```js
+format(42); // throws TypeError
+```
+
 #### Objects in SET clauses
 
 In `SET` or `ON DUPLICATE KEY UPDATE` contexts, an object marked with [`expand`](#expand) is expanded into `key = value` pairs [as `escape` expands it](#objects):
@@ -799,7 +805,7 @@ try {
 }
 ```
 
-An error thrown while the package reads what it was given passes through as it is, with no code, whether it comes from your own code (a `toString`, `toSqlString`, or getter), a proxy, an object that only imitates a built-in type, a query given to `format` that is not a string, or the runtime's stack limit. In **TypeScript**, `ErrorCode` is the union of the three codes.
+An error thrown while the package reads what it was given passes through as it is, with no code, whether it comes from your own code (a `toString`, `toSqlString`, or getter), a proxy, an object that only imitates a built-in type, or the runtime's stack limit. In **TypeScript**, `ErrorCode` is the union of the three codes.
 
 ---
 
