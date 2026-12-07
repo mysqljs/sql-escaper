@@ -31,6 +31,9 @@ const argumentAfterOptions = {
     'received an argument after options: options is the last argument, and every setting goes inside it',
 };
 
+const messageOf = (thrown: unknown): string =>
+  thrown instanceof TypeError ? thrown.message : '';
+
 describe('Options: a 1.x call with positional settings throws', () => {
   const calls = [
     {
@@ -598,6 +601,119 @@ describe('Options: an unknown name throws instead of being ignored', () => {
     );
     assert.strictEqual(withEmptyUnsafe, actual);
   });
+});
+
+describe('Options: an error writes an unknown name as it is, or quoted when the name is long or holds a character outside printable ASCII', () => {
+  const unknownNames: {
+    name: string;
+    call: (unknown: string) => () => unknown;
+    asItIs: (unknown: string) => string;
+    quoted: (quoted: string) => string;
+  }[] = [
+    {
+      name: 'an unknown option',
+      call: (unknown) => callWith(escape, date, { [unknown]: true }),
+      asItIs: (unknown) => unknownOption(unknown, escapeOptions).message,
+      quoted: (quoted) =>
+        `${quoted} is not an option: the options are ${escapeOptions}`,
+    },
+    {
+      name: 'an unknown option given to createOptions',
+      call: (unknown) => callWith(createOptions, { [unknown]: true }),
+      asItIs: (unknown) => unknownOption(unknown, escapeOptions).message,
+      quoted: (quoted) =>
+        `${quoted} is not an option: the options are ${escapeOptions}`,
+    },
+    {
+      name: 'an unknown option of expand',
+      call: (unknown) => callWith(expand, { id: 1 }, { [unknown]: true }),
+      asItIs: (unknown) => unknownOption(unknown, 'columns and unsafe').message,
+      quoted: (quoted) =>
+        `${quoted} is not an option: the options are columns and unsafe`,
+    },
+    {
+      name: 'an unknown SQL mode',
+      call: (unknown) =>
+        callWith(escape, date, { sqlMode: { [unknown]: true } }),
+      asItIs: (unknown) => unknownSqlMode(unknown).message,
+      quoted: (quoted) =>
+        `${quoted} in sqlMode is not a SQL mode: the SQL modes are ansiQuotes and noBackslashEscapes`,
+    },
+    {
+      name: 'an unknown unsafe use',
+      call: (unknown) =>
+        callWith(escape, date, { unsafe: { [unknown]: true } }),
+      asItIs: (unknown) => unknownUnsafeUse(unknown, escapeUses).message,
+      quoted: (quoted) =>
+        `${quoted} in unsafe is not an unsafe use: the unsafe uses are ${escapeUses}`,
+    },
+    {
+      name: 'an unknown unsafe use of expand',
+      call: (unknown) =>
+        callWith(expand, { id: 1 }, { unsafe: { [unknown]: true } }),
+      asItIs: (unknown) => unknownUnsafeUse(unknown, 'allColumns').message,
+      quoted: (quoted) =>
+        `${quoted} in unsafe is not an unsafe use: the unsafe uses are allColumns`,
+    },
+  ];
+  const writtenAsTheyAre = ['x'.repeat(32), ' "\\~'];
+  const writtenQuoted = [
+    {
+      unknown: 'x'.repeat(33),
+      quoted: `a string of 33 characters that starts with "${'x'.repeat(32)}"`,
+    },
+    {
+      unknown: 'x'.repeat(1_000_000),
+      quoted: `a string of 1000000 characters that starts with "${'x'.repeat(32)}"`,
+    },
+    {
+      unknown: `${'x'.repeat(31)}😀`,
+      quoted: `a string of 33 characters that starts with "${'x'.repeat(31)}\\ud83d"`,
+    },
+    { unknown: 'time\u001fzone', quoted: '"time\\u001fzone"' },
+    { unknown: 'time\u007fzone', quoted: '"time\\u007fzone"' },
+    { unknown: 'time\nzone', quoted: '"time\\nzone"' },
+    { unknown: 'timezone\u202e', quoted: '"timezone\\u202e"' },
+    { unknown: '"timezon\u00e9"', quoted: '"\\"timezon\\u00e9\\""' },
+  ];
+  const units = Array.from({ length: 32 }, (_, unit) => unit);
+  // Every run of 32 UTF-16 code units but the two that hold only printable ASCII, from U+0020 and from U+0040
+  const runsOutsidePrintableAscii = [
+    0,
+    ...Array.from({ length: 2045 }, (_, index) => index + 3),
+  ].map((run) => String.fromCharCode(...units.map((unit) => run * 32 + unit)));
+
+  for (const { name, call, asItIs, quoted } of unknownNames)
+    it(`should write ${name} of at most 32 characters, all printable ASCII, as it is, and quote any other by its first 32 characters, with those outside printable ASCII as escapes`, () => {
+      const messages = [
+        ...writtenAsTheyAre,
+        ...writtenQuoted.map(({ unknown }) => unknown),
+      ].map((unknown) => messageOf(thrownBy(call(unknown))));
+
+      assert.deepStrictEqual(messages, [
+        ...writtenAsTheyAre.map(asItIs),
+        ...writtenQuoted.map(({ quoted: shown }) => quoted(shown)),
+      ]);
+    });
+
+  for (const { name, call, quoted } of unknownNames)
+    it(`should write ${name} in printable ASCII only, as text that JSON reads back as it was, whatever UTF-16 code units outside printable ASCII it holds`, () => {
+      const afterTheName = quoted('').length;
+      const messages = runsOutsidePrintableAscii.map((unknown) =>
+        messageOf(thrownBy(call(unknown)))
+      );
+
+      assert.deepStrictEqual(
+        messages.filter((message) => !/^[\x20-\x7e]+$/.test(message)),
+        []
+      );
+      assert.deepStrictEqual(
+        messages.map((message) =>
+          JSON.parse(message.slice(0, message.length - afterTheName))
+        ),
+        runsOutsidePrintableAscii
+      );
+    });
 });
 
 describe('Options: stringifyObjects throws as any unknown option', () => {

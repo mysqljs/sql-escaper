@@ -64,8 +64,8 @@ const expandOptions: AcceptedOptions = {
   uses: 'allColumns',
 };
 
-/** The most characters of a timezone that an error quotes: the string may come from input, and the message must not grow with it. */
-const QUOTED_TIMEZONE_LENGTH = 32;
+/** The most characters of a text that an error quotes: the text may come from input, and the message must not grow with it. */
+const QUOTED_LENGTH = 32;
 
 const LAST_PRINTABLE_ASCII = 126;
 
@@ -74,15 +74,6 @@ let lastTimezoneFlags: number = optionFlag.utcOffset;
 
 const isOptionsObject = (value: unknown): value is OptionsObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const rejectUnknownOption = (
-  name: string,
-  accepted: AcceptedOptions
-): never => {
-  throw invalidArgument(
-    new TypeError(`${name} is not an option: the options are ${accepted.list}`)
-  );
-};
 
 const rejectNotBoolean = (path: string, value: unknown): never => {
   throw invalidArgument(
@@ -93,14 +84,6 @@ const rejectNotBoolean = (path: string, value: unknown): never => {
 const rejectNotObject = (path: string, value: unknown): never => {
   throw invalidArgument(
     new TypeError(`${path} must be an object, received ${typeOf(value)}`)
-  );
-};
-
-const rejectUnknownUnsafeUse = (name: string, uses: string): never => {
-  throw invalidArgument(
-    new TypeError(
-      `unsafe.${name} is not an unsafe use: the unsafe uses are ${uses}`
-    )
   );
 };
 
@@ -142,15 +125,54 @@ const quoteInAscii = (text: string): string => {
   return chunkStart === 0 ? quoted : ascii + quoted.slice(chunkStart);
 };
 
-const rejectInvalidTimezone = (timezone: string): never => {
-  const received =
-    timezone.length > QUOTED_TIMEZONE_LENGTH
-      ? `a string of ${timezone.length} characters that starts with ${quoteInAscii(timezone.slice(0, QUOTED_TIMEZONE_LENGTH))}`
-      : quoteInAscii(timezone);
+const quoteBounded = (text: string): string =>
+  text.length > QUOTED_LENGTH
+    ? `a string of ${text.length} characters that starts with ${quoteInAscii(text.slice(0, QUOTED_LENGTH))}`
+    : quoteInAscii(text);
 
+/** An error writes an ordinary name as it is, and quotes any other. */
+const isOrdinaryName = (name: string): boolean => {
+  const length = name.length;
+
+  if (length > QUOTED_LENGTH) return false;
+
+  for (let index = 0; index < length; index++) {
+    const code = name.charCodeAt(index);
+
+    if (code < charCode.space || code > LAST_PRINTABLE_ASCII) return false;
+  }
+
+  return true;
+};
+
+const settingNameIn = (parent: string, name: string): string =>
+  isOrdinaryName(name)
+    ? `${parent}.${name}`
+    : `${quoteBounded(name)} in ${parent}`;
+
+const rejectUnknownOption = (
+  name: string,
+  accepted: AcceptedOptions
+): never => {
   throw invalidArgument(
     new TypeError(
-      `timezone must be 'local', 'Z', or a UTC offset from -23:59 to +23:59 in the form '+02:00', '+0200', or '+02', received ${received}`
+      `${isOrdinaryName(name) ? name : quoteBounded(name)} is not an option: the options are ${accepted.list}`
+    )
+  );
+};
+
+const rejectUnknownUnsafeUse = (name: string, uses: string): never => {
+  throw invalidArgument(
+    new TypeError(
+      `${settingNameIn('unsafe', name)} is not an unsafe use: the unsafe uses are ${uses}`
+    )
+  );
+};
+
+const rejectInvalidTimezone = (timezone: string): never => {
+  throw invalidArgument(
+    new TypeError(
+      `timezone must be 'local', 'Z', or a UTC offset from -23:59 to +23:59 in the form '+02:00', '+0200', or '+02', received ${quoteBounded(timezone)}`
     )
   );
 };
@@ -226,7 +248,7 @@ const readSqlMode = (value: unknown): number => {
   let modeFlags = 0;
 
   for (let index = 0; index < length; index++) {
-    const name = names[index];
+    const name = names[index]!;
 
     if (name === 'noBackslashEscapes')
       modeFlags |= readBoolean(
@@ -243,7 +265,7 @@ const readSqlMode = (value: unknown): number => {
     else
       throw invalidArgument(
         new TypeError(
-          `sqlMode.${name} is not a SQL mode: the SQL modes are ansiQuotes and noBackslashEscapes`
+          `${settingNameIn('sqlMode', name)} is not a SQL mode: the SQL modes are ansiQuotes and noBackslashEscapes`
         )
       );
   }
