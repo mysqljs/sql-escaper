@@ -16,6 +16,13 @@ import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 
 type CodedCall = { name: string; call: () => unknown };
 
+type PrototypeProperty = {
+  name: string;
+  prototype: object;
+  key: string;
+  descriptor: PropertyDescriptor;
+};
+
 const noBackslashEscapes = { sqlMode: { noBackslashEscapes: true } };
 const sqlStrings = { unsafe: { toSqlString: true } };
 
@@ -222,10 +229,33 @@ const oneOfEachCode: {
   },
 ];
 
-const messagesAndCodes = oneOfEachCode.map(({ message, code }) => ({
+const messagesAndCodeProperties = oneOfEachCode.map(({ message, code }) => ({
   message,
-  code,
+  code: { value: code, enumerable: true, writable: true, configurable: true },
 }));
+
+// Two calls of each code, each rejected by a different check
+const twoChecksOfEachCode: { call: () => unknown; code: ErrorCode }[] = [
+  { call: callWith(raw, 42), code: 'ERR_SQL_ESCAPER_INVALID_ARGUMENT' },
+  {
+    call: callWith(toPositional, 42),
+    code: 'ERR_SQL_ESCAPER_INVALID_ARGUMENT',
+  },
+  { call: () => escape(Number.NaN), code: 'ERR_SQL_ESCAPER_INVALID_VALUE' },
+  {
+    call: callWith(escapeId, undefined),
+    code: 'ERR_SQL_ESCAPER_INVALID_VALUE',
+  },
+  {
+    call: () =>
+      format("SELECT 'C:\\' AS dir, ? AS name", ["it's"], noBackslashEscapes),
+    code: 'ERR_SQL_ESCAPER_AMBIGUOUS_SQL',
+  },
+  {
+    call: () => format('SELECT a/?*2', [[]]),
+    code: 'ERR_SQL_ESCAPER_AMBIGUOUS_SQL',
+  },
+];
 
 const thrownBy = (call: () => unknown): unknown => {
   try {
@@ -235,28 +265,32 @@ const thrownBy = (call: () => unknown): unknown => {
   }
 };
 
-// What a call of each code throws while the prototype holds the property, which is removed right after
-const thrownWhile = (
-  prototype: object,
-  key: string,
-  descriptor: PropertyDescriptor
-): unknown[] => {
-  Object.defineProperty(prototype, key, { ...descriptor, configurable: true });
-
+// What a call of each code throws while the prototypes hold the properties, which are removed right after
+const thrownWhile = (properties: PrototypeProperty[]): unknown[] => {
   try {
+    for (const { prototype, key, descriptor } of properties)
+      Object.defineProperty(prototype, key, {
+        ...descriptor,
+        configurable: true,
+      });
+
     return oneOfEachCode.map(({ call }) => thrownBy(call));
   } finally {
-    Reflect.deleteProperty(prototype, key);
+    for (const { prototype, key } of properties)
+      Reflect.deleteProperty(prototype, key);
   }
 };
 
-const messageAndOwnCodeOf = (thrown: unknown): unknown =>
+const messageAndCodePropertyOf = (thrown: unknown): unknown =>
   thrown instanceof TypeError
     ? {
         message: thrown.message,
-        code: Object.getOwnPropertyDescriptor(thrown, 'code')?.value,
+        code: Object.getOwnPropertyDescriptor(thrown, 'code'),
       }
     : thrown;
+
+const codeOf = (thrown: unknown): unknown =>
+  thrown instanceof TypeError && 'code' in thrown ? thrown.code : undefined;
 
 // The first line of a stack that ends in a position is its first frame on Node.js, Bun, and Deno
 const firstFrameOf = (thrown: unknown): string | undefined =>
@@ -265,12 +299,7 @@ const firstFrameOf = (thrown: unknown): string | undefined =>
     : undefined;
 
 describe('Error codes: every error the package throws is a TypeError that says who has to fix what', () => {
-  const prototypeProperties: {
-    name: string;
-    prototype: object;
-    key: string;
-    descriptor: PropertyDescriptor;
-  }[] = [
+  const inheritedCodes: PrototypeProperty[] = [
     {
       name: 'an accessor named code on Error.prototype',
       prototype: Error.prototype,
@@ -283,6 +312,14 @@ describe('Error codes: every error the package throws is a TypeError that says w
       key: 'code',
       descriptor: { value: 'ERR_INHERITED', writable: false },
     },
+    {
+      name: 'a code on Object.prototype',
+      prototype: Object.prototype,
+      key: 'code',
+      descriptor: { value: 'ERR_INHERITED', writable: true, enumerable: true },
+    },
+  ];
+  const inheritedDescriptorFields: PrototypeProperty[] = [
     {
       name: 'a string named get on Object.prototype',
       prototype: Object.prototype,
@@ -308,6 +345,13 @@ describe('Error codes: every error the package throws is a TypeError that says w
       descriptor: { value: () => {} },
     },
   ];
+  const prototypeProperties: PrototypeProperty[][] = [
+    ...inheritedCodes.map((code) => [code]),
+    ...inheritedDescriptorFields.map((field) => [field]),
+    ...inheritedCodes.flatMap((code) =>
+      inheritedDescriptorFields.map((field) => [code, field])
+    ),
+  ];
 
   for (const { code, calls } of codes)
     for (const { name, call } of calls)
@@ -315,18 +359,34 @@ describe('Error codes: every error the package throws is a TypeError that says w
         assert.throws(call, { name: 'TypeError', code });
       });
 
-  for (const { name, prototype, key, descriptor } of prototypeProperties)
-    it(`should keep the message and the own code of each error with ${name}`, () => {
-      const thrown = thrownWhile(prototype, key, descriptor);
+  it('should give each error its message, and its code as an own enumerable, writable, and configurable property', () => {
+    const thrown = oneOfEachCode.map(({ call }) => thrownBy(call));
 
-      assert.deepStrictEqual(thrown.map(messageAndOwnCodeOf), messagesAndCodes);
+    assert.deepStrictEqual(
+      thrown.map(messageAndCodePropertyOf),
+      messagesAndCodeProperties
+    );
+  });
+
+  for (const properties of prototypeProperties)
+    it(`should keep the message of each error, and its code as an own enumerable, writable, and configurable property, with ${properties.map(({ name }) => name).join(' and ')}`, () => {
+      const thrown = thrownWhile(properties);
+
+      assert.deepStrictEqual(
+        thrown.map(messageAndCodePropertyOf),
+        messagesAndCodeProperties
+      );
     });
 
   it('should start the stack of each error at the check that rejected, with no frame added for its code', () => {
-    const thrown = oneOfEachCode.map(({ call }) => thrownBy(call));
+    const thrown = twoChecksOfEachCode.map(({ call }) => thrownBy(call));
     const firstFrames = thrown.map(firstFrameOf);
 
-    assert.deepStrictEqual(thrown.map(messageAndOwnCodeOf), messagesAndCodes);
+    assert.deepStrictEqual(
+      thrown.map(codeOf),
+      twoChecksOfEachCode.map(({ code }) => code)
+    );
+    assert.strictEqual(firstFrames.includes(undefined), false);
     assert.strictEqual(new Set(firstFrames).size, firstFrames.length);
   });
 
