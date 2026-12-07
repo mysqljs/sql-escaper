@@ -1,17 +1,17 @@
 {
   "calls": {
     "format": {
-      "same": 1625373,
-      "both refuse, 2.0 with a code": 113094,
+      "same": 1640367,
+      "both refuse, 2.0 with a code": 118374,
       "both refuse, 2.0 without a code": 5346,
-      "refused as the guide explains": 211737,
+      "refused as the guide explains": 263541,
       "documented output change": 5694
     },
     "escape": {
-      "same": 754860,
-      "both refuse, 2.0 with a code": 54612,
+      "same": 764394,
+      "both refuse, 2.0 with a code": 55932,
       "both refuse, 2.0 without a code": 13104,
-      "refused as the guide explains": 236400,
+      "refused as the guide explains": 238224,
       "documented output change": 7020
     },
     "escapeId": {
@@ -76,13 +76,13 @@
       "refused as the guide explains": 38298
     },
     "A value with no name of its own": {
-      "refused as the guide explains": 31992
+      "refused as the guide explains": 51648
     },
     "An object with a toSqlString method": {
       "documented output change": 10380
     },
     "NaN and Infinity": {
-      "refused as the guide explains": 33786
+      "refused as the guide explains": 47982
     },
     "Query": {
       "refused as the guide explains": 20718
@@ -102,14 +102,14 @@
     "sqlMode": {
       "both refuse, 2.0 with a code": 222,
       "both refuse, 2.0 without a code": 6,
-      "refused as the guide explains": 77619,
+      "refused as the guide explains": 81099,
       "documented output change": 5034
     },
     "stringifyObjects: true": {
-      "refused as the guide explains": 6570
+      "refused as the guide explains": 13122
     },
     "timezone": {
-      "refused as the guide explains": 195435
+      "refused as the guide explains": 205179
     }
   },
   "digests": {
@@ -143,20 +143,25 @@
       "Asia/Kolkata": "7b60ad720233b70d0bd60c1aac7489a9bd78700e1898ab021f03cc1d84ba244d",
       "America/St_Johns": "7b60ad720233b70d0bd60c1aac7489a9bd78700e1898ab021f03cc1d84ba244d"
     },
+    "format on objects that carry the symbol of a mark without being one, with every setting": {
+      "UTC": "ebd41f067fa83a8636c46d5338fe110a0b26565bf664d33a79d0942613e49e74",
+      "Asia/Kolkata": "ebd41f067fa83a8636c46d5338fe110a0b26565bf664d33a79d0942613e49e74",
+      "America/St_Johns": "ebd41f067fa83a8636c46d5338fe110a0b26565bf664d33a79d0942613e49e74"
+    },
     "format on long strings, with every SQL mode": {
-      "UTC": "43e6470dbcad281fee0826b495a939b61aedb7b6237cc3b2aaa8c030a1773f46",
-      "Asia/Kolkata": "43e6470dbcad281fee0826b495a939b61aedb7b6237cc3b2aaa8c030a1773f46",
-      "America/St_Johns": "43e6470dbcad281fee0826b495a939b61aedb7b6237cc3b2aaa8c030a1773f46"
+      "UTC": "15e1ed5aed074f4d471990b4168c12e800c3f44116dcae3700b90503661c5d46",
+      "Asia/Kolkata": "15e1ed5aed074f4d471990b4168c12e800c3f44116dcae3700b90503661c5d46",
+      "America/St_Johns": "15e1ed5aed074f4d471990b4168c12e800c3f44116dcae3700b90503661c5d46"
     },
     "escape on every value, with every setting": {
-      "UTC": "2f6ed39fd4b0b307d9cd30da519fa4a34bfc6dcec93d3fb114e4887887a5e6b9",
-      "Asia/Kolkata": "2f6ed39fd4b0b307d9cd30da519fa4a34bfc6dcec93d3fb114e4887887a5e6b9",
-      "America/St_Johns": "2f6ed39fd4b0b307d9cd30da519fa4a34bfc6dcec93d3fb114e4887887a5e6b9"
+      "UTC": "a88fd2f7622a9ab85939c347827ca17de7c4efcd18b7f5f05eeac21b72531334",
+      "Asia/Kolkata": "a88fd2f7622a9ab85939c347827ca17de7c4efcd18b7f5f05eeac21b72531334",
+      "America/St_Johns": "a88fd2f7622a9ab85939c347827ca17de7c4efcd18b7f5f05eeac21b72531334"
     },
     "escape on long strings, with every SQL mode": {
-      "UTC": "43e6470dbcad281fee0826b495a939b61aedb7b6237cc3b2aaa8c030a1773f46",
-      "Asia/Kolkata": "43e6470dbcad281fee0826b495a939b61aedb7b6237cc3b2aaa8c030a1773f46",
-      "America/St_Johns": "43e6470dbcad281fee0826b495a939b61aedb7b6237cc3b2aaa8c030a1773f46"
+      "UTC": "15e1ed5aed074f4d471990b4168c12e800c3f44116dcae3700b90503661c5d46",
+      "Asia/Kolkata": "15e1ed5aed074f4d471990b4168c12e800c3f44116dcae3700b90503661c5d46",
+      "America/St_Johns": "15e1ed5aed074f4d471990b4168c12e800c3f44116dcae3700b90503661c5d46"
     },
     "escape passed to map, on each value alone, after another, and in generated lists, seed 31": {
       "UTC": "68633502f179b2e31e72f5521b44ec30e34eaa506a48d04747479dff5ed31372",

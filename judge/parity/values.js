@@ -18,7 +18,7 @@ export const tag = {
   markWithoutColumns: 64,
 };
 
-const expandSymbol = Symbol.for('sql-escaper.expand');
+export const expandSymbol = Symbol.for('sql-escaper.expand');
 
 const withoutMethods = (object) =>
   Object.fromEntries(

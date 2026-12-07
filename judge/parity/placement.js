@@ -1,6 +1,5 @@
-import { format as formatV1 } from 'sql-escaper-v1';
+import { format as formatV1, isExpand } from 'sql-escaper-v1';
 
-const expandSymbol = Symbol.for('sql-escaper.expand');
 const writtenStandIn = /\uE000(\d+)\uE001/g;
 const expandedStandIn = /\uE002(\d+)\uE003/g;
 const quote = "'";
@@ -8,11 +7,6 @@ const quote = "'";
 export const typeOf = (value) => Object.prototype.toString.call(value);
 
 export const isObject = (value) => typeof value === 'object' && value !== null;
-
-const isMark = (value) =>
-  isObject(value) &&
-  Object.hasOwn(value, expandSymbol) &&
-  value[expandSymbol] === true;
 
 export const isList = (value) => Array.isArray(value) || value instanceof Set;
 
@@ -29,14 +23,14 @@ export const hasSqlStringMethod = (value) =>
 /** An object or a `Map` not marked with `expand`, other than a list, a buffer, a date, and an object whose SQL the unsafe use `toSqlString` writes. */
 export const isUnmarkedObject = (value) =>
   isObject(value) &&
-  !isMark(value) &&
+  !isExpand(value) &&
   !isListBufferOrDate(value) &&
   !hasSqlStringMethod(value);
 
 /** The objects and the `Map`s 2.0 writes as `key = value` pairs: the object of each mark, and each unmarked object too when `expandsObjects`. */
 const expandedAmong = (values, expandsObjects) =>
   values.flatMap((value) => {
-    if (isMark(value)) return [value.value];
+    if (isExpand(value)) return [value.value];
 
     return expandsObjects && isUnmarkedObject(value) ? [value] : [];
   });

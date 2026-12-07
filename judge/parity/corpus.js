@@ -9,6 +9,7 @@ import {
   helperValues,
   identifiers,
   longStrings,
+  markLookalikes,
   positionalValues,
   settings,
 } from './pools.js';
@@ -194,11 +195,44 @@ const formatBenchmarkQueries = {
   },
 };
 
+/** Queries that place their first value as a value, where a SET clause expects `key = value` pairs, and as a name, and their second as a value. */
+const lookalikeQueries = [
+  'SELECT ?, ?',
+  'UPDATE t SET ? WHERE id = ?',
+  'SELECT ?? FROM t WHERE id = ?',
+].map((sql) => constant(sql));
+
+/** Each object that looks like a mark, before a value written as it is and before a number 2.0 refuses, so the entries that read where values land read it too. */
+const formatMarkLookalikes = {
+  title:
+    'format on objects that carry the symbol of a mark without being one, with every setting',
+  shape: shapes.format,
+  run: (visit) =>
+    forEachCombination(
+      [lookalikeQueries, markLookalikes, [constant(1), constant(Number.NaN)]],
+      ([sql, lookalike, next]) => {
+        const values = listOf([lookalike, next]);
+
+        forEachSetting(
+          (stringify, timezone, sqlMode) =>
+            visit({
+              sql,
+              values,
+              stringifyObjects: stringify,
+              timezone,
+              sqlMode,
+            }),
+          true
+        );
+      }
+    ),
+};
+
 const escapeEveryValue = {
   title: 'escape on every value, with every setting',
   shape: shapes.escape,
   run: (visit) => {
-    for (const value of everyValue)
+    for (const value of [...everyValue, ...markLookalikes])
       forEachSetting(
         (stringify, timezone, sqlMode) =>
           visit({ value, stringifyObjects: stringify, timezone, sqlMode }),
@@ -341,6 +375,7 @@ export const sections = [
   formatWrittenQueries(17, 3000),
   formatOtherShapes(19, 100),
   formatBenchmarkQueries,
+  formatMarkLookalikes,
   onLongStrings(shapes.format, (value) => ({
     sql: selectOneValue,
     values: listOf([value]),

@@ -3,6 +3,7 @@ import { sourceOf } from './source.js';
 import {
   builtOnEachCall,
   constant,
+  expandSymbol,
   formatsOwnQuery,
   handBuiltMark,
   listOf,
@@ -460,6 +461,13 @@ const marks = [
   handBuiltMark({ id: 1 }),
 ];
 
+/** Objects that carry the symbol of a mark without being one: with no value, with a value no mark holds, and with the symbol not `true`. */
+export const markLookalikes = [
+  constant({ [expandSymbol]: true }),
+  constant({ [expandSymbol]: true, value: 1 }),
+  constant({ [expandSymbol]: 1, value: { id: 1 } }),
+];
+
 /** The values that write SQL on every side for most queries. */
 export const commonValues = [
   ...strings,
@@ -504,8 +512,7 @@ export const everyValue = [
 /** Every value but the one whose SQL depends on the SQL mode its method receives, which the SQL wrapped by `raw` does not get. */
 export const helperValues = everyValue.filter((item) => item !== sqlModeProbe);
 
-/** Each character a string escapes, at the start, in the middle, and at the end of a string of a few hundred and of tens of thousands of characters. */
-export const longStrings = [
+const escapedCharacters = [
   '\0',
   '\b',
   '\t',
@@ -515,19 +522,40 @@ export const longStrings = [
   "'",
   '"',
   '\\',
-].flatMap((character) =>
-  [150, 15_000].map((run) => {
+];
+
+/** More than two blocks of 4,096 characters. */
+const pastTwoBlocks = 10_000;
+
+const longString = (value, source) => ({
+  ...constant(value, source),
+  size: value.length,
+});
+
+const repeatedPastTwoBlocks = (unit) => {
+  const times = Math.ceil(pastTwoBlocks / unit.length);
+
+  return longString(unit.repeat(times), `${sourceOf(unit)}.repeat(${times})`);
+};
+
+/** Each character a string escapes, at the start, in the middle, and at the end of a string of a few hundred and of tens of thousands of characters, then as every character and as every fourth character of a string past two blocks of 4,096 characters, and every one of them in turn. */
+export const longStrings = [
+  ...escapedCharacters.flatMap((character) => {
     const ends = [character, character, character];
 
-    return {
-      ...constant(
-        ends.join('a'.repeat(run)),
-        `${sourceOf(ends)}.join('a'.repeat(${run}))`
+    return [
+      ...[150, 15_000].map((run) =>
+        longString(
+          ends.join('a'.repeat(run)),
+          `${sourceOf(ends)}.join('a'.repeat(${run}))`
+        )
       ),
-      size: 3 + 2 * run,
-    };
-  })
-);
+      repeatedPastTwoBlocks(character),
+      repeatedPastTwoBlocks(`${character}abc`),
+    ];
+  }),
+  repeatedPastTwoBlocks(escapedCharacters.join('')),
+];
 
 export const identifiers = [
   'id',
