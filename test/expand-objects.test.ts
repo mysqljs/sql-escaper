@@ -412,6 +412,18 @@ describe('expandObjects: an object expands at a later position of the assignment
 
     assert.strictEqual(query, 'UPDATE t SET a = 1, `b` = 2');
   });
+
+  it('should expand an object after columns whose names start with a word that ends the list', () => {
+    const query = format(
+      'UPDATE t SET order_id = 1, group_id = 2, on_hold = 0, ?',
+      [{ b: 2 }]
+    );
+
+    assert.strictEqual(
+      query,
+      'UPDATE t SET order_id = 1, group_id = 2, on_hold = 0, `b` = 2'
+    );
+  });
 });
 
 describe('expandObjects: an object at a value position of the assignment list stays one quoted string', () => {
@@ -701,6 +713,12 @@ describe('expandObjects: only a keyword the server reads opens an assignment lis
       query,
       "SELECT * FROM pages WHERE CHARSET '[object Object]'"
     );
+  });
+
+  it('should not match SETTINGS as SET', () => {
+    const query = format('SELECT 1 SETTINGS a = 1, ?', [{ b: 2 }]);
+
+    assert.strictEqual(query, "SELECT 1 SETTINGS a = 1, '[object Object]'");
   });
 
   for (const { name, sql, values, expected } of lookalikes)
