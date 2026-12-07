@@ -1,15 +1,9 @@
 import type { EscapeOptions } from '../src/index.ts';
-import { Temporal as TemporalPolyfill } from '@js-temporal/polyfill';
 import { assert, describe, it, test } from 'poku';
 import { escape, EXPAND_SYMBOL, format, isExpand, raw } from '../src/index.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 
-/**
- * Uses the polyfill on runtimes without a Temporal global so these always run
- * @todo remove this, and the @js-temporal/polyfill library, once node version 26 is lts (it is "current" for now)
- */
-const Temporal = globalThis.Temporal ?? TemporalPolyfill;
 const expandObjects: EscapeOptions = { unsafe: { expandObjects: true } };
 
 const temporals = [
@@ -132,6 +126,22 @@ describe('Temporal: a Temporal that carries the properties of a mark is written 
       );
     });
 
+    it(`should refuse a marked ${name} in SET and ON DUPLICATE KEY UPDATE even with expandObjects`, () => {
+      assert.throws(
+        () => format('UPDATE t SET ?', [withMark(make())], expandObjects),
+        listBufferOrDateToSet
+      );
+      assert.throws(
+        () =>
+          format(
+            'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?',
+            [withMark(make())],
+            expandObjects
+          ),
+        listBufferOrDateToSet
+      );
+    });
+
     it(`should tell that a marked ${name} is not a mark`, () => {
       assert.strictEqual(isExpand(withMark(make())), false);
     });
@@ -216,6 +226,25 @@ describe('Temporal: a marked Temporal is written as the Temporal itself even whe
         expected
       );
     });
+
+  it('should write a marked Temporal whose mark holds a value with a toSqlString that throws as the Temporal itself, with the unsafe use toSqlString', () => {
+    const content = {
+      a: {
+        toSqlString: (): string => {
+          throw new RangeError(
+            'the content of a mark on a Temporal is never written'
+          );
+        },
+      },
+    };
+    const actual = format(
+      'SELECT * FROM t WHERE x = ?',
+      [withMark(Temporal.PlainDate.from('2026-11-29'), content)],
+      { unsafe: { toSqlString: true } }
+    );
+
+    assert.strictEqual(actual, "SELECT * FROM t WHERE x = '2026-11-29'");
+  });
 });
 
 describe('Temporal: a marked Temporal sets the columns it owns, never the content of its mark', () => {

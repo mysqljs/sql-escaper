@@ -78,6 +78,11 @@ describe('Unmarked objects: an object not marked to expand is refused where form
       values: (value) => ['foo', value],
     },
     {
+      name: 'a SET clause after a column whose name starts with ORDER',
+      sql: 'UPDATE users SET order_id = ?, ?',
+      values: (value) => [1, value],
+    },
+    {
       name: 'a SET clause after a marked object',
       sql: 'UPDATE users SET ?, ?',
       values: (value) => [expand({ name: 'foo' }, allColumns), value],

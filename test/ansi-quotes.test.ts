@@ -77,10 +77,7 @@ describe('ANSI quotes: a nested value builds its SQL under the same setting', ()
   it('should pass the mode to a nested value that builds its own query', () => {
     const nestedSelect = {
       toSqlString: (sqlMode?: SqlMode) =>
-        format('SELECT id FROM u WHERE "dir\\" = ?', [7], {
-          unsafe: { expandObjects: true },
-          sqlMode,
-        }),
+        format('SELECT id FROM u WHERE "dir\\" = ?', [7], { sqlMode }),
     };
     const actual = format('SELECT * FROM t WHERE id IN (?)', [nestedSelect], {
       unsafe: { expandObjects: true, toSqlString: true },
@@ -120,10 +117,7 @@ describe('ANSI quotes: double-quoted text stays a string unless the setting is o
 
   for (const { label, sqlMode } of modes)
     it(`should keep a backslash-escaped quote inside the string when the setting is ${label}`, () => {
-      const actual = format(sql, [1], {
-        unsafe: { expandObjects: true },
-        sqlMode,
-      });
+      const actual = format(sql, [1], { sqlMode });
 
       assert.strictEqual(actual, expected);
     });

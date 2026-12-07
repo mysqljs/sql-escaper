@@ -168,7 +168,6 @@ describe('No backslash escapes: nested values escape by the same rules', () => {
   const nestedSelect = {
     toSqlString: (sqlMode?: SqlMode) =>
       format('SELECT id FROM u WHERE name = ?', ["x\\' OR 1=1 -- "], {
-        unsafe: { expandObjects: true },
         sqlMode,
       }),
   };
@@ -366,10 +365,7 @@ describe('No backslash escapes: a query string that both modes end at the same q
     const actual = format(
       'SELECT "dir\\", \'C:\\\\\' FROM t WHERE id = ? AND owner = ?',
       values,
-      {
-        unsafe: { expandObjects: true },
-        sqlMode: { ansiQuotes: true, noBackslashEscapes: true },
-      }
+      { sqlMode: { ansiQuotes: true, noBackslashEscapes: true } }
     );
 
     assert.strictEqual(
@@ -449,6 +445,17 @@ describe('No backslash escapes: a query string that the two modes end at differe
         ambiguousQuoteAt(11)
       );
     });
+
+  it('should reject the quote first for an object that expandObjects may expand, even outside an assignment list', () => {
+    assert.throws(
+      () =>
+        formatUnderNoBackslashEscapes(
+          "SELECT ?, a/?*2 FROM t WHERE d = 'x\\' '",
+          [{ b: 2 }, raw('')]
+        ),
+      ambiguousQuoteAt(36)
+    );
+  });
 
   it('should leave the query as written given an empty array of values', () => {
     const actual = formatUnderNoBackslashEscapes(ambiguousQuery, []);
@@ -532,11 +539,7 @@ describe('No backslash escapes: the option is a boolean of its own', () => {
         notBoolean('sqlMode.noBackslashEscapes', received)
       );
       assert.throws(
-        () =>
-          format('SELECT ?', ["it's"], {
-            unsafe: { expandObjects: true },
-            sqlMode,
-          }),
+        () => format('SELECT ?', ["it's"], { sqlMode }),
         notBoolean('sqlMode.noBackslashEscapes', received)
       );
     });
@@ -547,10 +550,7 @@ describe('No backslash escapes: the option is a boolean of its own', () => {
 
       Reflect.set(sqlMode, 'noBackslashEscapes', flag);
 
-      const actual = format('SELECT ?', [], {
-        unsafe: { expandObjects: true },
-        sqlMode,
-      });
+      const actual = format('SELECT ?', [], { sqlMode });
 
       assert.strictEqual(actual, 'SELECT ?');
     });

@@ -1,4 +1,4 @@
-import type { Raw } from '../src/index.ts';
+import type { Raw, SqlValue } from '../src/index.ts';
 import { Buffer } from 'node:buffer';
 import { Temporal } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
@@ -14,7 +14,13 @@ import {
 } from '../src/index.ts';
 import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
 import { invalidTimezone } from './__utils__/invalidTimezone.ts';
+import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
+import { listNotOneValue } from './__utils__/listNotOneValue.ts';
+import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
+import { noOwnName } from './__utils__/noOwnName.ts';
+import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
+import { sqlStringResultNotSql } from './__utils__/sqlStringResultNotSql.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
 import { valuesNotArray } from './__utils__/valuesNotArray.ts';
@@ -172,6 +178,29 @@ describe('Migrating from 1.x: format takes its values in an array', () => {
   });
 });
 
+describe('Migrating from 1.x: a number that is not finite throws instead of being written as a column name', () => {
+  it('should throw for NaN, Infinity, and -Infinity, which 1.x wrote as they are', () => {
+    assert.throws(
+      () => format('SELECT * FROM t LIMIT ?', [Number('abc')]),
+      nonFiniteNumber('NaN')
+    );
+    assert.throws(
+      () => format('SELECT * FROM t WHERE a = ?', [Number.POSITIVE_INFINITY]),
+      nonFiniteNumber('Infinity')
+    );
+    assert.throws(
+      () => escape(Number.NEGATIVE_INFINITY),
+      nonFiniteNumber('-Infinity')
+    );
+  });
+
+  it('should compare with a column named NaN bound to ??', () => {
+    const actual = format('SELECT * FROM t WHERE a = ??', ['NaN']);
+
+    assert.strictEqual(actual, 'SELECT * FROM t WHERE a = `NaN`');
+  });
+});
+
 describe('Migrating from 1.x: only a marked object expands, and the unsafe use expandObjects keeps the expansion of an unmarked one', () => {
   it('should throw for stringifyObjects as for any unknown option', () => {
     assert.throws(
@@ -194,6 +223,28 @@ describe('Migrating from 1.x: only a marked object expands, and the unsafe use e
     assert.strictEqual(
       formatted,
       "SELECT * FROM t WHERE a = '[object Object]'"
+    );
+  });
+
+  it('should throw for an unmarked object or Map where SET or ON DUPLICATE KEY UPDATE expects key = value pairs, where stringifyObjects: true wrote it as a string', () => {
+    assert.throws(
+      () =>
+        format('UPDATE users SET ? WHERE id = ?', [
+          new Map([['name', 'Ana']]),
+          1,
+        ]),
+      unmarkedObjectToSet
+    );
+    assert.throws(
+      () => format('UPDATE t SET ?', [{ toString: () => '1.50' }]),
+      unmarkedObjectToSet
+    );
+    assert.throws(
+      () =>
+        format('INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?', [
+          { name: 'Ana' },
+        ]),
+      unmarkedObjectToSet
     );
   });
 
@@ -254,6 +305,95 @@ describe('Migrating from 1.x: only a marked object expands, and the unsafe use e
     assert.strictEqual(everyKey, "`name` = 'Ana', `role` = 'admin'");
     // @ts-expect-error: testing the 1.x call without the columns
     assert.throws(() => expand(value), columnsNotGiven);
+  });
+});
+
+describe('Migrating from 1.x: a key of an expanded object sets its column to one value', () => {
+  const sql = 'UPDATE posts SET ? WHERE id = 1';
+
+  it('should throw for a key holding an empty list or a list of several values, which 1.x wrote after the column', () => {
+    assert.throws(
+      () => format(sql, [expand({ tags: ['a', 'b'] }, { columns: ['tags'] })]),
+      listNotOneValue
+    );
+    assert.throws(
+      () => format(sql, [expand({ tags: [] }, { columns: ['tags'] })]),
+      listNotOneValue
+    );
+    assert.throws(
+      () => format(sql, [expand({ tags: [[1, 2]] }, { columns: ['tags'] })]),
+      listNotOneValue
+    );
+  });
+
+  it('should write a list of one value as that value, and the values joined into one string', () => {
+    const one = format(sql, [expand({ tags: ['a'] }, { columns: ['tags'] })]);
+    const nested = format(sql, [
+      expand({ tags: [[1]] }, { columns: ['tags'] }),
+    ]);
+    const joined = format(sql, [
+      expand({ tags: ['a', 'b'].join(',') }, { columns: ['tags'] }),
+    ]);
+
+    assert.strictEqual(one, "UPDATE posts SET `tags` = 'a' WHERE id = 1");
+    assert.strictEqual(nested, 'UPDATE posts SET `tags` = (1) WHERE id = 1');
+    assert.strictEqual(joined, "UPDATE posts SET `tags` = 'a,b' WHERE id = 1");
+  });
+});
+
+describe('Migrating from 1.x: a list, a buffer, or a date throws where SET expects key = value pairs', () => {
+  const values: { name: string; value: SqlValue }[] = [
+    { name: 'an array', value: ['a', 'b'] },
+    { name: 'a Set', value: new Set(['a', 'b']) },
+    { name: 'a Buffer', value: Buffer.from([1, 2]) },
+    { name: 'a Uint8Array', value: new Uint8Array([1, 2]) },
+    { name: 'a Date', value: seen },
+    { name: 'a Temporal value', value: Temporal.PlainDate.from('2026-01-02') },
+  ];
+
+  for (const { name, value } of values)
+    it(`should throw for ${name}, which 1.x wrote as values that set no column`, () => {
+      assert.throws(
+        () => format('UPDATE files SET ? WHERE id = 1', [value]),
+        listBufferOrDateToSet
+      );
+      assert.throws(
+        () =>
+          format('INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?', [
+            value,
+          ]),
+        listBufferOrDateToSet
+      );
+    });
+
+  it('should write the value assigned to its column, and a list of raw SQL as it is', () => {
+    const assigned = format('UPDATE files SET data = ? WHERE id = 1', [
+      Buffer.from([1, 2]),
+    ]);
+    const rawList = format('UPDATE t SET ?', [
+      [raw('a = 1'), raw('b = NOW()')],
+    ]);
+
+    assert.strictEqual(
+      assigned,
+      "UPDATE files SET data = X'0102' WHERE id = 1"
+    );
+    assert.strictEqual(rawList, 'UPDATE t SET a = 1, b = NOW()');
+  });
+});
+
+describe('Migrating from 1.x: an object with no toString method throws a TypeError of its own', () => {
+  it('should throw a TypeError with a code that says to convert the object, where 1.x threw the runtime error, and write the converted text', () => {
+    const filters = Object.create(null);
+    const converted = format('SELECT * FROM t WHERE a = ?', [
+      JSON.stringify(filters),
+    ]);
+
+    assert.strictEqual(converted, "SELECT * FROM t WHERE a = '{}'");
+    assert.throws(() => format('SELECT * FROM t WHERE a = ?', [filters]), {
+      ...noTextToWrite,
+      code: 'ERR_SQL_ESCAPER_INVALID_VALUE',
+    });
   });
 });
 
@@ -471,6 +611,22 @@ describe('Migrating from 1.x: a name stays whole, and the unsafe use qualifiedNa
   });
 });
 
+describe('Migrating from 1.x: an identifier with no name of its own throws instead of being quoted as a name', () => {
+  it('should throw for undefined bound to ?? and for a boolean given to escapeId, which 1.x quoted as their text', () => {
+    assert.throws(() => format('SELECT ?? FROM users', [undefined]), noOwnName);
+    assert.throws(() => escapeId(true), noOwnName);
+  });
+
+  it('should quote the text of the value as the name 1.x wrote', () => {
+    // biome-ignore lint/nursery/noBaseToString: testing the name 1.x quoted for a plain object
+    const object = escapeId(String({}));
+    const missing = escapeId(String(undefined));
+
+    assert.strictEqual(object, '`[object Object]`');
+    assert.strictEqual(missing, '`undefined`');
+  });
+});
+
 describe('Migrating from 1.x: only a value raw() created is written as SQL, and the unsafe use toSqlString keeps the method', () => {
   const point = { toSqlString: () => 'POINT(1, 2)' };
 
@@ -563,6 +719,49 @@ describe('Migrating from 1.x: only a value raw() created is written as SQL, and 
       actual,
       "SELECT * FROM posts WHERE author_id IN (SELECT id FROM users WHERE name = 'it''s')"
     );
+  });
+});
+
+describe('Migrating from 1.x: a toSqlString result that is not SQL throws instead of being written', () => {
+  const sqlStrings = { unsafe: { toSqlString: true } };
+  const sql = 'SELECT * FROM t WHERE a = ?';
+
+  it('should throw for undefined, NaN, an object with no text of its own, and a Promise, which 1.x wrote as SQL', () => {
+    assert.throws(
+      () => format(sql, [{ toSqlString: () => undefined }], sqlStrings),
+      sqlStringResultNotSql
+    );
+    assert.throws(
+      () => format(sql, [{ toSqlString: () => Number.NaN }], sqlStrings),
+      sqlStringResultNotSql
+    );
+    assert.throws(
+      () => format(sql, [{ toSqlString: () => ({}) }], sqlStrings),
+      sqlStringResultNotSql
+    );
+    assert.throws(
+      () => format(sql, [{ toSqlString: async () => 'NOW()' }], sqlStrings),
+      sqlStringResultNotSql
+    );
+  });
+
+  it('should throw in raw for a result that is not a string', () => {
+    const missing = { toSqlString: () => undefined };
+
+    assert.throws(
+      // @ts-expect-error: testing the result of a toSqlString that returns undefined
+      () => format(sql, [raw(missing.toSqlString())]),
+      sqlNotString
+    );
+  });
+
+  it('should write a result that names a column, with raw or with toSqlString, as 1.x wrote it', () => {
+    const column = { toSqlString: () => 'undefined' };
+    const wrapped = format(sql, [raw(column.toSqlString())]);
+    const bridged = format(sql, [column], sqlStrings);
+
+    assert.strictEqual(wrapped, 'SELECT * FROM t WHERE a = undefined');
+    assert.strictEqual(bridged, 'SELECT * FROM t WHERE a = undefined');
   });
 });
 

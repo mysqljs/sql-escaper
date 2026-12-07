@@ -64,8 +64,7 @@ describe('Everyday queries: each value takes its placeholder in order, escaped b
        FROM users
        WHERE email = ?
          AND active = ?`,
-      ['admin@example.com', true],
-      { unsafe: { expandObjects: true } }
+      ['admin@example.com', true]
     );
 
     assert.strictEqual(
@@ -82,8 +81,7 @@ describe('Everyday queries: each value takes its placeholder in order, escaped b
       `SELECT * FROM users
        WHERE id IN (SELECT user_id FROM orders WHERE total > ?)
          AND status = ?`,
-      [100, 'active'],
-      { unsafe: { expandObjects: true } }
+      [100, 'active']
     );
 
     assert.strictEqual(
@@ -825,7 +823,7 @@ describe('Everyday queries: an empty array of values leaves the query as written
 
   for (const { name, sql } of queries)
     it(`should return ${name} as written`, () => {
-      const actual = format(sql, [], { unsafe: { expandObjects: true } });
+      const actual = format(sql, []);
 
       assert.strictEqual(actual, sql);
     });
@@ -869,8 +867,7 @@ describe('Everyday queries: identifier and value placeholders in one query take 
       `SELECT ??
        FROM users
        WHERE ?? = ?`,
-      ['name', 'email', 'test@example.com'],
-      { unsafe: { expandObjects: true } }
+      ['name', 'email', 'test@example.com']
     );
 
     assert.strictEqual(
@@ -1093,7 +1090,7 @@ describe('Everyday queries: a BigInt is written as its digits', () => {
 
   for (const { name, sql, values, expected } of queries)
     it(`should format ${name} as its digits`, () => {
-      const actual = format(sql, values, { unsafe: { expandObjects: true } });
+      const actual = format(sql, values);
 
       assert.strictEqual(actual, expected);
     });

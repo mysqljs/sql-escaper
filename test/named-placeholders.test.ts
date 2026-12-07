@@ -412,6 +412,11 @@ describe('Named placeholders: a quote that the two modes read differently', () =
       position: 11,
     },
     {
+      name: 'a question mark after the string that ends in a backslash',
+      sql: "SELECT 'C:\\' AS path, ?",
+      position: 11,
+    },
+    {
       name: 'a placeholder that only a reading with backslash escapes finds',
       sql: "SELECT 'a\\' -- ', :id",
       position: 10,
