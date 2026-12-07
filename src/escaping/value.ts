@@ -1,16 +1,10 @@
-import type {
-  EscapeOptions,
-  Expand,
-  SqlValue,
-  ValueOptions,
-} from '../types.js';
+import type { EscapeOptions, Expand, SqlValue } from '../types.js';
 import { Buffer } from 'buffer';
 import { optionFlag, sqlModeOf } from '../mode-flags.js';
 import {
   escapeOptions,
   readOptions,
   rejectPositionalSettings,
-  valueOptions,
 } from '../options.js';
 import {
   hasOwnProperty,
@@ -195,18 +189,7 @@ export const writeBoundAssignments = (
   return sql;
 };
 
-/** Turns every own key of the object into a column. For an object the code did not build, limit the columns with `escape(expand(object, { columns }))` instead. */
-export const objectToValues: (
-  object: Record<string, SqlValue> | Map<string, SqlValue>,
-  options?: ValueOptions
-) => string = (object, options, positionalSqlMode?: unknown) => {
-  if (positionalSqlMode !== undefined)
-    rejectPositionalSettings(options, valueOptions);
-
-  return writeAssignments(object, readOptions(options, valueOptions));
-};
-
-export const bufferToString = (buffer: Buffer): string =>
+const writeBuffer = (buffer: Buffer): string =>
   `X${escapeString(buffer.toString('hex'))}`;
 
 const writeList = (array: SqlValue[], modeFlags: number): string => {
@@ -239,17 +222,6 @@ const writeOnlyValue = (list: SqlValue[], modeFlags: number): string => {
   return escapeValue(value, false, modeFlags);
 };
 
-/** Writes a list as comma-separated values, and each nested list as a group in parentheses. */
-export const arrayToList: (
-  array: SqlValue[],
-  options?: ValueOptions
-) => string = (array, options, positionalSqlMode?: unknown) => {
-  if (positionalSqlMode !== undefined)
-    rejectPositionalSettings(options, valueOptions);
-
-  return writeList(array, readOptions(options, valueOptions));
-};
-
 export const writeObjectAsText = (value: object, modeFlags: number): string =>
   escapeText(objectToText(value), modeFlags);
 
@@ -262,8 +234,8 @@ export const writeObjectUnlessText = (
   if (isTemporal(value)) return writeTemporal(value, modeFlags);
   if (Array.isArray(value)) return writeList(value, modeFlags);
   if (value instanceof Set) return writeList(Array.from(value), modeFlags);
-  if (Buffer.isBuffer(value)) return bufferToString(value);
-  if (value instanceof Uint8Array) return bufferToString(Buffer.from(value));
+  if (Buffer.isBuffer(value)) return writeBuffer(value);
+  if (value instanceof Uint8Array) return writeBuffer(Buffer.from(value));
 
   const sql = writeRawSql(value, modeFlags);
 
@@ -287,8 +259,8 @@ const writeColumnObject = (
   if (isTemporal(value)) return writeTemporal(value, modeFlags);
   if (Array.isArray(value)) return writeOnlyValue(value, modeFlags);
   if (value instanceof Set) return writeOnlyValue(Array.from(value), modeFlags);
-  if (Buffer.isBuffer(value)) return bufferToString(value);
-  if (value instanceof Uint8Array) return bufferToString(Buffer.from(value));
+  if (Buffer.isBuffer(value)) return writeBuffer(value);
+  if (value instanceof Uint8Array) return writeBuffer(Buffer.from(value));
 
   const sql = writeRawSql(value, modeFlags);
 

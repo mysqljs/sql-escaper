@@ -3,16 +3,12 @@ import type { Callee } from './__utils__/callWith.ts';
 import { Temporal } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
 import {
-  arrayToList,
   createOptions,
-  dateToString,
   escape,
   escapeId,
   expand,
   format,
-  objectToValues,
   raw,
-  temporalToString,
   toPositional,
 } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
@@ -113,19 +109,22 @@ const functions: readonly {
     ],
   },
   {
-    name: 'arrayToList',
-    callee: arrayToList,
+    name: 'escape of a list',
+    callee: escape,
     argumentLists: [[[date, "it's"]]],
   },
   {
-    name: 'objectToValues',
-    callee: objectToValues,
-    argumentLists: [[{ at: date, note: "it's" }], [{ 'app.id': 1 }]],
+    name: 'escape of a marked object',
+    callee: escape,
+    argumentLists: [
+      [expand({ at: date, note: "it's" }, { columns: ['at', 'note'] })],
+      [expand({ 'app.id': 1 }, { columns: ['app.id'] })],
+    ],
   },
-  { name: 'dateToString', callee: dateToString, argumentLists: [[date]] },
+  { name: 'escape of a date', callee: escape, argumentLists: [[date]] },
   {
-    name: 'temporalToString',
-    callee: temporalToString,
+    name: 'escape of a Temporal value',
+    callee: escape,
     argumentLists: [[instant]],
   },
 ];
@@ -355,14 +354,6 @@ describe('createOptions: a function throws for an option it does not take, as fo
         createOptions({ sqlMode: { ansiQuotes: true }, timezone: 'Z' })
       ),
       unknownOption('timezone', 'sqlMode')
-    );
-    assert.throws(
-      callWith(
-        arrayToList,
-        [date],
-        createOptions({ unsafe: { expandObjects: true } })
-      ),
-      unknownOption('unsafe', 'timezone and sqlMode')
     );
     assert.throws(
       callWith(

@@ -143,9 +143,6 @@ export type ExpandOptions =
       unsafe: ExpandUnsafeUses;
     };
 
-/** How `arrayToList`, `objectToValues`, `dateToString`, and `temporalToString` write values. */
-export type ValueOptions = Pick<EscapeOptions, 'timezone' | 'sqlMode'>;
-
 /** Any object received as options, before its settings are read. */
 export type OptionsObject = Readonly<Record<PropertyKey, unknown>>;
 

@@ -1,10 +1,4 @@
-import type { ValueOptions } from '../types.js';
 import { optionFlag, timezoneOffsetOf } from '../mode-flags.js';
-import {
-  readOptions,
-  rejectPositionalSettings,
-  valueOptions,
-} from '../options.js';
 import { escapeText } from './string.js';
 
 const pad2 = (value: number): string => (value < 10 ? '0' + value : '' + value);
@@ -73,16 +67,4 @@ export const writeDate = (date: Date, modeFlags: number): string => {
       pad3(millisecond),
     modeFlags
   );
-};
-
-/** Writes a date as a quoted `YYYY-MM-DD HH:mm:ss.sss` string, or `NULL` for an invalid date. */
-export const dateToString: (date: Date, options?: ValueOptions) => string = (
-  date,
-  options,
-  positionalSqlMode?: unknown
-) => {
-  if (positionalSqlMode !== undefined)
-    rejectPositionalSettings(options, valueOptions);
-
-  return writeDate(date, readOptions(options, valueOptions));
 };

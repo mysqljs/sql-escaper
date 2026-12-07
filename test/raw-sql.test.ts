@@ -1,14 +1,7 @@
 import type { EscapeOptions, SqlValue } from '../src/index.ts';
 import { Temporal } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
-import {
-  arrayToList,
-  escape,
-  expand,
-  format,
-  objectToValues,
-  raw,
-} from '../src/index.ts';
+import { escape, expand, format, raw } from '../src/index.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { sqlStringResultNotSql } from './__utils__/sqlStringResultNotSql.ts';
@@ -222,12 +215,14 @@ describe('Raw SQL: only a value raw() created is written as SQL', () => {
         assert.strictEqual(write(value), around(written));
       });
 
-  it('should write an object with a toSqlString method in arrayToList and objectToValues as any other object', () => {
+  it('should write an object with a toSqlString method in a list and in a marked object as any other object', () => {
     const value = { toSqlString: () => 'NOW()' };
-    const listed = arrayToList([1, value]);
-    const assigned = objectToValues({ at: value });
-    const listedRaw = arrayToList([1, raw(value.toSqlString())]);
-    const assignedRaw = objectToValues({ at: raw(value.toSqlString()) });
+    const listed = escape([1, value]);
+    const assigned = escape(expand({ at: value }, { columns: ['at'] }));
+    const listedRaw = escape([1, raw(value.toSqlString())]);
+    const assignedRaw = escape(
+      expand({ at: raw(value.toSqlString()) }, { columns: ['at'] })
+    );
 
     assert.strictEqual(listed, "1, '[object Object]'");
     assert.strictEqual(assigned, "`at` = '[object Object]'");

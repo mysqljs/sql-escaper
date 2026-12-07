@@ -2,15 +2,7 @@ import type { EscapeOptions, SqlValue } from '../src/index.ts';
 import type { NonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { Buffer } from 'node:buffer';
 import { assert, describe, it } from 'poku';
-import {
-  arrayToList,
-  escape,
-  escapeId,
-  expand,
-  format,
-  objectToValues,
-  raw,
-} from '../src/index.ts';
+import { escape, escapeId, expand, format, raw } from '../src/index.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
@@ -867,10 +859,13 @@ describe('Everyday queries: edge numbers and the empty string are written as the
         name: 'an object given to escape',
         write: (number) => escape({ a: number }, expandObjects),
       },
-      { name: 'arrayToList', write: (number) => arrayToList([1, number]) },
       {
-        name: 'objectToValues',
-        write: (number) => objectToValues({ a: number }),
+        name: 'an array given to escape',
+        write: (number) => escape([1, number]),
+      },
+      {
+        name: 'an expand mark that names its column given to escape',
+        write: (number) => escape(expand({ a: number }, { columns: ['a'] })),
       },
     ];
   const quotedNaN = [
@@ -980,7 +975,7 @@ describe('Everyday queries: a BigInt is written as its digits', () => {
     },
     {
       name: 'a BigInt in an array',
-      write: () => arrayToList([BigInt(1), BigInt('9007199254740993')]),
+      write: () => escape([BigInt(1), BigInt('9007199254740993')]),
       expected: '1, 9007199254740993',
     },
     {

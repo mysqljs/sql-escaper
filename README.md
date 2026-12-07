@@ -787,7 +787,6 @@ import type {
   TemporalValue,
   Timezone,
   UnsafeUses,
-  ValueOptions,
 } from 'sql-escaper';
 ```
 
@@ -836,7 +835,7 @@ Validate the shape of structured user input before escaping it, since the escape
 
 ### `NaN` and `Infinity`
 
-SQL has no literal for `NaN`, `Infinity`, or `-Infinity`. Written as they are, **MySQL** and **MariaDB** read `NaN` and `Infinity` as column names: the query fails, or it uses a column with that name. `escape`, `format`, `arrayToList`, and `objectToValues` throw a `TypeError` for these numbers in any value, including inside arrays, `Set`s, objects and `Map`s expanded into `key = value` pairs, and [`expand`](#expand) marks. Untrusted input produces them easily:
+SQL has no literal for `NaN`, `Infinity`, or `-Infinity`. Written as they are, **MySQL** and **MariaDB** read `NaN` and `Infinity` as column names: the query fails, or it uses a column with that name. `escape` and `format` throw a `TypeError` for these numbers in any value, including inside arrays, `Set`s, objects and `Map`s expanded into `key = value` pairs, and [`expand`](#expand) marks. Untrusted input produces them easily:
 
 ```js
 format('SELECT * FROM t LIMIT ?', [Number('abc')]); // throws TypeError

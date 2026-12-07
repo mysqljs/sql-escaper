@@ -1,6 +1,6 @@
 import type { EscapeOptions } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
-import { arrayToList, escape, expand, objectToValues } from '../src/index.ts';
+import { escape, expand } from '../src/index.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { notBoolean } from './__utils__/notBoolean.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
@@ -200,10 +200,10 @@ describe('An object with no string form throws a TypeError that says so, whereve
       write: (value) =>
         escape(expand({ a: value }, { unsafe: { allColumns: true } })),
     },
-    { name: 'given to arrayToList', write: (value) => arrayToList([value]) },
+    { name: 'as the only item of an array', write: (value) => escape([value]) },
     {
-      name: 'as the value given to objectToValues',
-      write: (value) => objectToValues({ a: value }),
+      name: 'as the value of a column an expand mark names',
+      write: (value) => escape(expand({ a: value }, { columns: ['a'] })),
     },
   ];
   const written = [

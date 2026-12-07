@@ -7,7 +7,8 @@ import type { EscapeIdOptions, EscapeOptions } from '../src/index.ts';
 import { Buffer } from 'node:buffer';
 import vm from 'node:vm';
 import { assert, test } from 'poku';
-import { escape, escapeId, format, objectToValues, raw } from '../src/index.ts';
+import { escape, escapeId, expand, format, raw } from '../src/index.ts';
+import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { noOwnName } from './__utils__/noOwnName.ts';
 
@@ -477,11 +478,16 @@ test('toSqlString returns sql as-is', () => {
   );
 });
 
-test('objects with no column return empty string for objectToValues', () => {
-  assert.strictEqual(objectToValues({}), '');
-  assert.strictEqual(objectToValues(new Map()), '');
-  // @ts-expect-error: testing a function value at runtime
-  assert.strictEqual(objectToValues({ fn: () => {} }), '');
+test('objects with no column throw when marked with expand', () => {
+  assert.throws(() => escape(expand({}, { columns: [] })), noColumnToSet);
+  assert.throws(
+    () => escape(expand(new Map(), { columns: [] })),
+    noColumnToSet
+  );
+  assert.throws(
+    () => escape(expand({ fn: () => {} }, { columns: ['fn'] })),
+    noColumnToSet
+  );
 });
 
 test('placeholders work with arithmetic operators', () => {

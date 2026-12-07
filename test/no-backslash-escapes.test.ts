@@ -1,17 +1,7 @@
 import type { SqlMode, SqlValue, TemporalValue } from '../src/index.ts';
 import { Buffer } from 'node:buffer';
 import { assert, describe, it } from 'poku';
-import {
-  arrayToList,
-  dateToString,
-  escape,
-  expand,
-  format,
-  objectToValues,
-  raw,
-  temporalToString,
-  toPositional,
-} from '../src/index.ts';
+import { escape, expand, format, raw, toPositional } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { notBoolean } from './__utils__/notBoolean.ts';
 
@@ -190,17 +180,16 @@ describe('No backslash escapes: nested values escape by the same rules', () => {
       assert.strictEqual(actual, expected);
     });
 
-  it('should double the quotes in arrayToList()', () => {
-    const actual = arrayToList(["it's"], { sqlMode: noBackslashEscapes });
+  it('should double the quotes in a list given to escape()', () => {
+    const actual = escape(["it's"], { sqlMode: noBackslashEscapes });
 
     assert.strictEqual(actual, "'it''s'");
   });
 
-  it('should double the quotes in objectToValues()', () => {
-    const actual = objectToValues(
-      { name: "it's" },
-      { sqlMode: noBackslashEscapes }
-    );
+  it('should double the quotes in a marked object given to escape()', () => {
+    const actual = escape(expand({ name: "it's" }, { columns: ['name'] }), {
+      sqlMode: noBackslashEscapes,
+    });
 
     assert.strictEqual(actual, "`name` = 'it''s'");
   });
@@ -526,12 +515,12 @@ describe('No backslash escapes: every kind of value', () => {
       assert.strictEqual(actual, expected);
     });
 
-  it('should escape the text in dateToString() and temporalToString()', () => {
-    const date = dateToString(new Date(0), {
+  it('should escape the text of a date and of a Temporal value given to escape()', () => {
+    const date = escape(new Date(0), {
       timezone: 'Z',
       sqlMode: noBackslashEscapes,
     });
-    const temporal = temporalToString(hostileTemporal, {
+    const temporal = escape(hostileTemporal, {
       timezone: 'Z',
       sqlMode: noBackslashEscapes,
     });

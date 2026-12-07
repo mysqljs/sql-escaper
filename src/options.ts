@@ -54,13 +54,6 @@ export const escapeOptions: AcceptedOptions = {
   example: "{ timezone: 'Z' }",
 };
 
-export const valueOptions: AcceptedOptions = {
-  names: optionName.timezone | optionName.sqlMode,
-  list: 'timezone and sqlMode',
-  uses: '',
-  example: "{ timezone: 'Z' }",
-};
-
 export const sqlModeOptions: AcceptedOptions = {
   names: optionName.sqlMode,
   list: 'sqlMode',

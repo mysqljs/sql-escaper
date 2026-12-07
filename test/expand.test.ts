@@ -8,14 +8,7 @@ import type {
 import { Buffer } from 'node:buffer';
 import { Temporal as TemporalPolyfill } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
-import {
-  escape,
-  expand,
-  format,
-  isExpand,
-  objectToValues,
-  raw,
-} from '../src/index.ts';
+import { escape, expand, format, isExpand, raw } from '../src/index.ts';
 import { callWith } from './__utils__/callWith.ts';
 import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
 import { listNotOneValue } from './__utils__/listNotOneValue.ts';
@@ -315,8 +308,8 @@ describe('expand: only a list of one value can be the value of a column', () => 
       statement: (pair) => pair,
     },
     {
-      name: 'an object passed to objectToValues',
-      write: (list) => objectToValues({ tags: list }),
+      name: 'a mark that names its column passed to escape',
+      write: (list) => escape(expand({ tags: list }, { columns: ['tags'] })),
       statement: (pair) => pair,
     },
   ];

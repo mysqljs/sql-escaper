@@ -2,15 +2,11 @@ import type { EscapeIdOptions, EscapeOptions, SqlMode } from '../src/index.ts';
 import { Temporal } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
 import {
-  arrayToList,
   createOptions,
-  dateToString,
   escape,
   escapeId,
   expand,
   format,
-  objectToValues,
-  temporalToString,
   toPositional,
 } from '../src/index.ts';
 import { callWith } from './__utils__/callWith.ts';
@@ -108,26 +104,29 @@ describe('Options: a 1.x call with positional settings throws, pointing to the m
       error: notOptionsObject('null', toPositionalExample),
     },
     {
-      name: 'arrayToList given a timezone',
-      call: callWith(arrayToList, [date], 'Z'),
+      name: 'escape of a list given a timezone',
+      call: callWith(escape, [date], 'Z'),
       error: notOptionsObject('string', escapeExample),
     },
     {
-      name: 'objectToValues given a SQL mode after an undefined timezone',
-      call: callWith(objectToValues, { name: "it's" }, undefined, {
-        noBackslashEscapes: true,
-      }),
+      name: 'escape of a marked object given a SQL mode after undefined options',
+      call: callWith(
+        escape,
+        expand({ name: "it's" }, { columns: ['name'] }),
+        undefined,
+        { noBackslashEscapes: true }
+      ),
       error: argumentAfterOptions(escapeExample),
     },
     {
-      name: 'dateToString given a timezone',
-      call: callWith(dateToString, date, 'Z'),
+      name: 'escape of a date given a timezone',
+      call: callWith(escape, date, 'Z'),
       error: notOptionsObject('string', escapeExample),
     },
     {
-      name: 'temporalToString given a timezone',
+      name: 'escape of a Temporal value given a timezone',
       call: callWith(
-        temporalToString,
+        escape,
         Temporal.Instant.from('2026-01-02T03:04:05Z'),
         'Z'
       ),
@@ -231,7 +230,7 @@ describe('Options: each setting is read strictly', () => {
         callWith(format, 'SELECT ?', ['a'], { timezone: value }),
         error
       );
-      assert.throws(callWith(arrayToList, ['a'], { timezone: value }), error);
+      assert.throws(callWith(escape, ['a'], { timezone: value }), error);
     });
 
   const notObjects = [
@@ -382,8 +381,8 @@ describe('Options: an unknown name throws instead of being ignored', () => {
       unknownOption('timezone', 'sqlMode')
     );
     assert.throws(
-      callWith(arrayToList, [date], { stringifyObjects: true }),
-      unknownOption('stringifyObjects', 'timezone and sqlMode')
+      callWith(escape, [date], { stringifyObjects: true }),
+      stringifyObjectsRemoved
     );
   });
 
