@@ -1,6 +1,6 @@
 # Migrating from 1.x to 2.0
 
-Each entry shows a call from **1.x** and the **2.0** call that writes the same output.
+Each entry shows a call from **1.x** and the **2.0** call that writes the same output. Where **2.0** removed an output on purpose, the entry says why and shows what **2.0** does instead.
 
 ---
 
@@ -175,6 +175,32 @@ format('SELECT * FROM users WHERE id = ?', null);
 format('SELECT * FROM users WHERE id = ?');
 
 // => 'SELECT * FROM users WHERE id = ?'
+```
+
+---
+
+## NaN and Infinity
+
+A number that is not finite (`NaN`, `Infinity`, or `-Infinity`) throws a `TypeError` wherever it is written as a value, as [`NaN` and `Infinity`](https://github.com/mysqljs/sql-escaper#nan-and-infinity) shows. It is removed on purpose: **1.x** wrote it as it is, and SQL has no literal for these numbers, so every server reads `NaN` and `Infinity` as column names, which fails when the table has no such column, and rejects `LIMIT NaN`. Pass a finite number instead, or `null` for no value:
+
+```js
+// 1.x
+format('SELECT * FROM t LIMIT ?', [Number('abc')]); // 'SELECT * FROM t LIMIT NaN'
+format('SELECT * FROM t WHERE a = ?', [Infinity]); // 'SELECT * FROM t WHERE a = Infinity'
+
+// 2.0
+format('SELECT * FROM t LIMIT ?', [Number('abc')]); // throws TypeError
+format('SELECT * FROM t WHERE a = ?', [Infinity]); // throws TypeError
+```
+
+To compare with a column named `NaN` on purpose, bind its name to `??`, which quotes it:
+
+```js
+// 1.x
+format('SELECT * FROM t WHERE a = ?', [Number.NaN]); // 'SELECT * FROM t WHERE a = NaN'
+
+// 2.0
+format('SELECT * FROM t WHERE a = ??', ['NaN']); // 'SELECT * FROM t WHERE a = `NaN`'
 ```
 
 ---

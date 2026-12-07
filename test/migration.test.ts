@@ -14,6 +14,7 @@ import {
 } from '../src/index.ts';
 import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
 import { invalidTimezone } from './__utils__/invalidTimezone.ts';
+import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
@@ -169,6 +170,29 @@ describe('Migrating from 1.x: format takes its values in an array', () => {
       () => format('SELECT * FROM users WHERE id = ?', null),
       valuesNotArray('null')
     );
+  });
+});
+
+describe('Migrating from 1.x: a number that is not finite throws instead of being written as a column name', () => {
+  it('should throw for NaN, Infinity, and -Infinity, which 1.x wrote as they are', () => {
+    assert.throws(
+      () => format('SELECT * FROM t LIMIT ?', [Number('abc')]),
+      nonFiniteNumber('NaN')
+    );
+    assert.throws(
+      () => format('SELECT * FROM t WHERE a = ?', [Number.POSITIVE_INFINITY]),
+      nonFiniteNumber('Infinity')
+    );
+    assert.throws(
+      () => escape(Number.NEGATIVE_INFINITY),
+      nonFiniteNumber('-Infinity')
+    );
+  });
+
+  it('should compare with a column named NaN bound to ??', () => {
+    const actual = format('SELECT * FROM t WHERE a = ??', ['NaN']);
+
+    assert.strictEqual(actual, 'SELECT * FROM t WHERE a = `NaN`');
   });
 });
 
