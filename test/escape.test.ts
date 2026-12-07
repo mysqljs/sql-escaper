@@ -1,6 +1,7 @@
 import type { EscapeOptions } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { escape, expand } from '../src/index.ts';
+import { aroundFirstDifference } from './__utils__/aroundFirstDifference.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
@@ -8,33 +9,143 @@ import { withoutStringForm } from './__utils__/withoutStringForm.ts';
 
 const expandObjects: EscapeOptions = { unsafe: { expandObjects: true } };
 
-describe('escape: a string escapes each character that needs it, however long', () => {
+describe('escape: a string escapes each character that needs it in every SQL mode, however long', () => {
+  type Written = { unit: string; literal: (body: string) => string };
+
+  const quoted = (unit: string): Written => ({
+    unit,
+    literal: (body) => `'${body}'`,
+  });
+  const replacingBackslashes = (unit: string): Written => ({
+    unit,
+    literal: (body) => `REPLACE('${body}', '\\%', LEFT('\\%', 1))`,
+  });
   const characters = [
-    { name: 'a NUL character', character: '\0', escaped: '\\0' },
-    { name: 'a backspace', character: '\b', escaped: '\\b' },
-    { name: 'a tab', character: '\t', escaped: '\\t' },
-    { name: 'a line feed', character: '\n', escaped: '\\n' },
-    { name: 'a carriage return', character: '\r', escaped: '\\r' },
-    { name: 'a Control+Z', character: '\x1a', escaped: '\\Z' },
-    { name: 'a quote', character: "'", escaped: "\\'" },
-    { name: 'a double quote', character: '"', escaped: '\\"' },
-    { name: 'a backslash', character: '\\', escaped: '\\\\' },
+    {
+      name: 'a NUL character',
+      character: '\0',
+      withBackslashEscapes: quoted('\\0'),
+      withoutBackslashEscapes: quoted('\0'),
+    },
+    {
+      name: 'a backspace',
+      character: '\b',
+      withBackslashEscapes: quoted('\\b'),
+      withoutBackslashEscapes: quoted('\b'),
+    },
+    {
+      name: 'a tab',
+      character: '\t',
+      withBackslashEscapes: quoted('\\t'),
+      withoutBackslashEscapes: quoted('\t'),
+    },
+    {
+      name: 'a line feed',
+      character: '\n',
+      withBackslashEscapes: quoted('\\n'),
+      withoutBackslashEscapes: quoted('\n'),
+    },
+    {
+      name: 'a carriage return',
+      character: '\r',
+      withBackslashEscapes: quoted('\\r'),
+      withoutBackslashEscapes: quoted('\r'),
+    },
+    {
+      name: 'a Control+Z',
+      character: '\x1a',
+      withBackslashEscapes: quoted('\\Z'),
+      withoutBackslashEscapes: quoted('\x1a'),
+    },
+    {
+      name: 'a quote',
+      character: "'",
+      withBackslashEscapes: quoted("\\'"),
+      withoutBackslashEscapes: quoted("''"),
+    },
+    {
+      name: 'a double quote',
+      character: '"',
+      withBackslashEscapes: quoted('\\"'),
+      withoutBackslashEscapes: quoted('"'),
+    },
+    {
+      name: 'a backslash',
+      character: '\\',
+      withBackslashEscapes: quoted('\\\\'),
+      withoutBackslashEscapes: replacingBackslashes('\\%'),
+    },
   ];
-  const lengths = [
-    { name: 'several hundred', run: 'a'.repeat(150) },
-    { name: 'tens of thousands of', run: 'a'.repeat(15_000) },
+  const layouts = [
+    {
+      name: 'at the start, the middle, and the end of a string of several hundred characters',
+      place: (text: string) => [text, text, text].join('a'.repeat(150)),
+    },
+    {
+      name: 'at the start, the middle, and the end of a string of tens of thousands of characters',
+      place: (text: string) => [text, text, text].join('a'.repeat(15_000)),
+    },
+    {
+      name: 'as every character of a string past two blocks of 4,096 characters',
+      place: (text: string) => text.repeat(10_000),
+    },
+    {
+      name: 'as every fourth character of a string past two blocks of 4,096 characters',
+      place: (text: string) => `${text}abc`.repeat(2500),
+    },
   ];
+  const everyCharacterInTurn = '\0\b\t\n\r\x1a\'"\\'.repeat(1112);
+  const everyCharacterEscaped = `'${'\\0\\b\\t\\n\\r\\Z\\\'\\"\\\\'.repeat(1112)}'`;
+  const everyCharacterWithoutBackslashEscapes = `REPLACE('${"\0\b\t\n\r\x1a''\"\\%".repeat(1112)}', '\\%', LEFT('\\%', 1))`;
+  const sqlModes = [
+    {
+      name: 'with the SQL mode left out',
+      sqlMode: undefined,
+      escaping: 'withBackslashEscapes',
+      everyCharacter: everyCharacterEscaped,
+    },
+    {
+      name: 'with ansiQuotes',
+      sqlMode: { ansiQuotes: true },
+      escaping: 'withBackslashEscapes',
+      everyCharacter: everyCharacterEscaped,
+    },
+    {
+      name: 'with noBackslashEscapes',
+      sqlMode: { noBackslashEscapes: true },
+      escaping: 'withoutBackslashEscapes',
+      everyCharacter: everyCharacterWithoutBackslashEscapes,
+    },
+    {
+      name: 'with ansiQuotes and noBackslashEscapes',
+      sqlMode: { ansiQuotes: true, noBackslashEscapes: true },
+      escaping: 'withoutBackslashEscapes',
+      everyCharacter: everyCharacterWithoutBackslashEscapes,
+    },
+  ] as const;
 
-  for (const { name, character, escaped } of characters)
-    for (const { name: length, run } of lengths)
-      it(`should escape ${name} at the start, the middle, and the end of a string of ${length} characters`, () => {
-        const actual = escape([character, character, character].join(run));
+  for (const { name: mode, sqlMode, escaping, everyCharacter } of sqlModes) {
+    for (const { name, character, ...written } of characters)
+      for (const { name: layout, place } of layouts)
+        it(`should escape ${name} ${layout}, ${mode}`, () => {
+          const { unit, literal } = written[escaping];
+          const { actual, expected, where } = aroundFirstDifference(
+            escape(place(character), { sqlMode }),
+            literal(place(unit))
+          );
 
-        assert.strictEqual(
-          actual,
-          `'${[escaped, escaped, escaped].join(run)}'`
-        );
-      });
+          assert.strictEqual(actual, expected, where);
+        });
+
+    it(`should escape every character that needs it, in turn, in a string past two blocks of 4,096 characters, ${mode}`, () => {
+      const { actual, expected, where } = aroundFirstDifference(
+        escape(everyCharacterInTurn, { sqlMode }),
+        everyCharacter
+      );
+
+      assert.strictEqual(actual, expected, where);
+    });
+  }
 });
 
 describe('escape: an object not marked with expand stays one quoted string', () => {

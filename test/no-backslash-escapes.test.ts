@@ -72,9 +72,9 @@ describe('No backslash escapes: a string reads the same whether the session hono
     },
     { name: 'no special character', value: 'plain', expected: "'plain'" },
     {
-      name: 'quotes at the start, the middle, and the end of a string of several hundred characters',
-      value: ["'", "'", "'"].join('a'.repeat(150)),
-      expected: `'${["''", "''", "''"].join('a'.repeat(150))}'`,
+      name: 'a quote that follows another quote',
+      value: "a''b",
+      expected: "'a''''b'",
     },
   ];
   const writeEveryString = () =>
