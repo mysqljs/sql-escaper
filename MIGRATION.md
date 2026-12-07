@@ -305,7 +305,7 @@ escape(expand({}, { columns: [] })); // throws TypeError
 
 ## Objects
 
-**2.0** expands only an object or a `Map` marked with [`expand`](https://github.com/mysqljs/sql-escaper#expand) into `key = value` pairs, and writes any other object as a quoted string, as `stringifyObjects: true` did. `stringifyObjects` is no longer an option, so passing it throws a `TypeError`, as any unknown option does.
+**2.0** expands only an object or a `Map` marked with [`expand`](https://github.com/mysqljs/sql-escaper#expand) into `key = value` pairs. An unmarked object or `Map` throws a `TypeError` where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects such pairs, and anywhere else its text is written as a quoted string. `stringifyObjects` is no longer an option, so passing it throws a `TypeError`, as any unknown option does.
 
 To keep the expansion of an unmarked object while the code moves to `expand`, pass the unsafe use [`expandObjects`](https://github.com/mysqljs/sql-escaper#expandobjects). It is deprecated and goes away in a later major version.
 
@@ -326,12 +326,12 @@ format('SELECT * FROM t WHERE a = ?', [{ id: 1 }]);
 // => "SELECT * FROM t WHERE a = '[object Object]'"
 ```
 
-Where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects `key = value` pairs, an unmarked object or `Map` throws a `TypeError`, as it does [with `stringifyObjects` left out or false](#format-with-stringifyobjects-left-out-or-false), which shows how to mark it. It is removed on purpose: **1.x** wrote it there as a string, whatever its text, which sets no column, so every server rejects the query as a syntax error:
+Where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects `key = value` pairs, **1.x** wrote an unmarked object or `Map` as a string too, whatever its text, which sets no column, so every server rejects the query as a syntax error. That output is removed on purpose, and [with `stringifyObjects` left out or false](#format-with-stringifyobjects-left-out-or-false) shows how to mark the object:
 
 ```js
 // 1.x
 format('UPDATE users SET ? WHERE id = ?', [{ name: 'Ana' }, 1], true);
-// "UPDATE users SET '[object Object]' WHERE id = 1"
+// => "UPDATE users SET '[object Object]' WHERE id = 1"
 
 // 2.0
 format('UPDATE users SET ? WHERE id = ?', [{ name: 'Ana' }, 1]); // throws TypeError
@@ -339,7 +339,7 @@ format('UPDATE users SET ? WHERE id = ?', [{ name: 'Ana' }, 1]); // throws TypeE
 
 ### format with stringifyObjects left out or false
 
-Where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects `key = value` pairs, **1.x** expanded an unmarked object, which now throws a `TypeError`. Mark it with `expand` and the columns it may set. **1.x** read `null` and any other falsy value, such as `0` or `''`, as `false`:
+Where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects `key = value` pairs, **1.x** expanded an unmarked object. Mark it with `expand` and the columns it may set. **1.x** read `null` and any other falsy value, such as `0` or `''`, as `false`:
 
 ```js
 // 1.x
@@ -366,11 +366,9 @@ format('UPDATE users SET ? WHERE id = ?', [{ name: 'Ana' }, 1], {
 // => "UPDATE users SET `name` = 'Ana' WHERE id = 1"
 ```
 
-Anywhere else, an unmarked object is still written as a quoted string.
-
 ### escape with stringifyObjects left out
 
-**1.x** expanded an unmarked object, which is now written as a quoted string. Mark it with `expand` and the columns it may set. **1.x** read `null` as left out:
+**1.x** expanded an unmarked object. Mark it with `expand` and the columns it may set. **1.x** read `null` as left out:
 
 ```js
 // 1.x
@@ -445,7 +443,7 @@ A key of an expanded object or `Map` whose value is an empty list, or a list of 
 format('UPDATE posts SET ? WHERE id = 1', [
   expand({ tags: ['a', 'b'] }, ['tags']),
 ]);
-// "UPDATE posts SET `tags` = 'a', 'b' WHERE id = 1"
+// => "UPDATE posts SET `tags` = 'a', 'b' WHERE id = 1"
 
 // 2.0
 format('UPDATE posts SET ? WHERE id = 1', [
@@ -465,7 +463,7 @@ Where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects `key = value` pairs, a
 ```js
 // 1.x
 format('UPDATE files SET ? WHERE id = 1', [Buffer.from([1, 2])]);
-// "UPDATE files SET X'0102' WHERE id = 1"
+// => "UPDATE files SET X'0102' WHERE id = 1"
 
 // 2.0
 format('UPDATE files SET ? WHERE id = 1', [Buffer.from([1, 2])]); // throws TypeError
@@ -641,7 +639,7 @@ escape(
 
 ### A value with no name of its own
 
-An identifier with no name of its own throws a `TypeError` in `escapeId`, in `??`, in each item of an array, and in each key of an expanded `Map`: `undefined`, `null`, a boolean, a `Symbol`, or an object or function whose text is missing, is its source code, or is only its type, such as `{}`, a `Map`, or an `expand` mark. It is removed on purpose: **1.x** quoted its text as the name, such as `` `undefined` `` or `` `true` ``, which every server rejects where no column has that name:
+An identifier with no name of its own throws a `TypeError` in `escapeId`, in `??`, in each item of an array, and in each key of an expanded `Map`: `undefined`, `null`, a boolean, a `Symbol`, or an object or function whose text is missing, is its source code, or is only its type, such as `{}`, a `Map`, or an `expand` mark. It is removed on purpose: **1.x** quoted its text as the name, such as `` `undefined` `` or `` `true` ``, which every server rejects unless a column or table has that name, or the query creates it, as in `` CREATE TABLE `[object Object]` ``:
 
 ```js
 // 1.x
@@ -653,7 +651,7 @@ format('SELECT ?? FROM users', [undefined]); // throws TypeError
 escapeId(true); // throws TypeError
 ```
 
-Every server accepts the name where a column or table has it, or where the query creates it, as in `` CREATE TABLE `[object Object]` ``. To write it on purpose, pass the text of the value:
+To write such a name on purpose, pass the text of the value:
 
 ```js
 const table = {};
@@ -798,7 +796,7 @@ format('SELECT * FROM t WHERE a = ?', [missing], {
 format('SELECT * FROM t WHERE a = ?', [raw(missing.toSqlString())]); // throws TypeError
 ```
 
-Where the table has such a column, every server accepts the old output and compares with it. To write it on purpose, return its name as a string:
+To compare with such a column on purpose, return its name as a string:
 
 ```js
 const column = { toSqlString: () => 'undefined' };
