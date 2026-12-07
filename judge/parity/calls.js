@@ -75,6 +75,13 @@ const preparedForFormat = createPreparedOptions();
 const preparedForEscape = createPreparedOptions();
 const preparedForEscapeId = createPreparedOptions();
 
+/** The values argument 2.0 receives in place of the one 1.x received. */
+export const formatValuesOf = (args) =>
+  args.values.build('drivers', args.sqlMode.build());
+
+const escapedValueOf = (args) =>
+  args.value.build('drivers', args.sqlMode.build());
+
 const formatOptionsOf = (args) =>
   optionsOf(args, formatUnsafeUses(args.stringifyObjects.build()));
 
@@ -132,16 +139,25 @@ const helperValue = ({ value, sqlMode }) =>
 
 const helperValueSource = ({ value }) => value.source('wrapped');
 
+const writtenInFormat = (args) => {
+  const values = formatValuesOf(args);
+
+  return Array.isArray(values) ? values : [];
+};
+
+const writtenAlone = ({ value }) => [value.build('drivers')];
+
 /**
  * Each 1.x call shape, with the 2.0 calls the guide translates it to.
  *
- * Values, SQL texts, and settings pass through as they are: only the shape of the call changes. The 1.x call builds its values in the dialect it is given, `v1` unless a documented change restates them.
+ * Values, SQL texts, and settings pass through as they are: only the shape of the call changes. The 1.x call builds its values in the dialect it is given, `v1` unless a documented change restates them. `written` returns the values 2.0 writes at the top level of the call, as it receives them.
  */
 export const shapes = {
   format: {
     name: 'format',
     translation: '"format" and "Drivers": the options Drivers builds',
     same: sameText,
+    written: writtenInFormat,
     v1: ({ sql, values, stringifyObjects, timezone, sqlMode }, dialect) =>
       formatV1(
         sql.build(),
@@ -162,7 +178,7 @@ export const shapes = {
         call: (args) =>
           format(
             args.sql.build(),
-            args.values.build('drivers', args.sqlMode.build()),
+            formatValuesOf(args),
             preparedForFormat(
               settingsKey(args.stringifyObjects, args.timezone, args.sqlMode),
               () => formatOptionsOf(args)
@@ -178,11 +194,7 @@ export const shapes = {
       {
         name: 'plain object',
         call: (args) =>
-          format(
-            args.sql.build(),
-            args.values.build('drivers', args.sqlMode.build()),
-            formatOptionsOf(args)
-          ),
+          format(args.sql.build(), formatValuesOf(args), formatOptionsOf(args)),
         source: (args) =>
           callSource('format', [
             args.sql.source(),
@@ -200,6 +212,7 @@ export const shapes = {
     translation:
       '"escape" and "Drivers", with expandObjects when "escape with stringifyObjects left out" asks for it',
     same: sameText,
+    written: (args) => [escapedValueOf(args)],
     v1: ({ value, stringifyObjects, timezone, sqlMode }, dialect) =>
       escapeV1(
         value.build(dialect),
@@ -217,7 +230,7 @@ export const shapes = {
         name: 'createOptions',
         call: (args) =>
           escape(
-            args.value.build('drivers', args.sqlMode.build()),
+            escapedValueOf(args),
             preparedForEscape(
               settingsKey(args.stringifyObjects, args.timezone, args.sqlMode),
               () => escapeOptionsOf(args)
@@ -231,11 +244,7 @@ export const shapes = {
       },
       {
         name: 'plain object',
-        call: (args) =>
-          escape(
-            args.value.build('drivers', args.sqlMode.build()),
-            escapeOptionsOf(args)
-          ),
+        call: (args) => escape(escapedValueOf(args), escapeOptionsOf(args)),
         source: (args) =>
           callSource('escape', [
             args.value.source('drivers'),
@@ -252,6 +261,7 @@ export const shapes = {
     translation:
       '"Names": qualifiedNames for forbidQualified left out or falsy, no options for it truthy',
     same: sameText,
+    written: writtenAlone,
     v1: ({ value, forbidQualified }, dialect) =>
       escapeIdV1(value.build(dialect), forbidQualified.build()),
     v1Source: (args, dialect) =>
@@ -295,6 +305,7 @@ export const shapes = {
     name: 'toPositional',
     translation: '"toPositional": the SQL mode moves inside sqlMode',
     same: samePositional,
+    written: () => [],
     v1: ({ sql, values, sqlMode }) =>
       toPositionalV1(sql.build(), values.build(), sqlMode.build()),
     v1Source: (args) =>
@@ -328,6 +339,7 @@ export const shapes = {
     translation:
       '"A function passed to map": each call wrapped, with qualifiedNames as "Keys of an object marked with expand" says, and the SQL of each toSqlString method wrapped as "An object with a toSqlString method" says',
     same: sameTexts,
+    written: ({ value }) => value.build('wrapped'),
     v1: ({ value, callback }, dialect) =>
       value.build(dialect).map(callback.build()),
     v1Source: ({ value, callback }, dialect) =>
@@ -347,6 +359,7 @@ export const shapes = {
     translation:
       '"arrayToList", with the SQL of each toSqlString method wrapped as "An object with a toSqlString method" says',
     same: sameText,
+    written: (args) => [helperValue(args)],
     ...helperV1('arrayToList', arrayToList),
     forms: [escapeReplacing(helperValue, helperValueSource)],
   },
@@ -354,6 +367,7 @@ export const shapes = {
     name: 'bufferToString',
     translation: '"bufferToString"',
     same: sameText,
+    written: writtenAlone,
     v1: ({ value }, dialect) => bufferToString(value.build(dialect)),
     v1Source: ({ value }, dialect) =>
       callSource('bufferToString', [value.source(dialect)]),
@@ -369,6 +383,7 @@ export const shapes = {
     name: 'dateToString',
     translation: '"dateToString"',
     same: sameText,
+    written: writtenAlone,
     ...helperV1('dateToString', dateToString),
     forms: [
       escapeReplacing(
@@ -381,6 +396,7 @@ export const shapes = {
     name: 'temporalToString',
     translation: '"temporalToString"',
     same: sameText,
+    written: writtenAlone,
     ...helperV1('temporalToString', temporalToString),
     forms: [
       escapeReplacing(
@@ -394,6 +410,7 @@ export const shapes = {
     translation:
       '"objectToValues" keeping every own key, with qualifiedNames as "objectToValues with a dotted key" says, and the SQL of each toSqlString method wrapped as "An object with a toSqlString method" says',
     same: sameText,
+    written: (args) => [helperValue(args)],
     ...helperV1('objectToValues', objectToValues),
     forms: [
       escapeReplacing(
