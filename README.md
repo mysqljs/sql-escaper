@@ -782,7 +782,7 @@ It is deprecated: it keeps the output of code written for **1.x** while that cod
 
 ### Errors
 
-Every error the package throws is a `TypeError` with a `code`, which stays the same when its message is reworded and tells who has to fix what:
+Given arguments of the types the package declares, every error it throws is a `TypeError` with a `code`, which stays the same when its message is reworded and tells who has to fix what:
 
 | Code                               | Meaning                                                                                                                                                 | Example                                                                        |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
