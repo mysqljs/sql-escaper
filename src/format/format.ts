@@ -31,7 +31,7 @@ import {
   checkOptionsArgument,
   escapeOptions,
   readOptions,
-  rejectPositionalSettings,
+  rejectArgumentAfterOptions,
 } from '../options.js';
 import {
   findNextPlaceholder,
@@ -57,7 +57,7 @@ const regex = {
 } as const;
 
 const queryAsWritten = (sql: string, options: unknown): string => {
-  checkOptionsArgument(options, escapeOptions);
+  checkOptionsArgument(options);
 
   return sql;
 };
@@ -318,7 +318,7 @@ const writeQuery = (
   return result;
 };
 
-// biome-ignore-start lint/complexity/useMaxParams: the last two parameters catch the positional settings of a 1.x call
+// biome-ignore-start lint/complexity/useMaxParams: the last two parameters catch an argument given after the options
 /** Replaces each `?` with an escaped value and each `??` with an escaped identifier, leaving the placeholders inside strings, identifiers, and comments as written. With no values, it returns the query as written. */
 export const format: (
   sql: string,
@@ -328,11 +328,11 @@ export const format: (
   sql,
   values,
   options,
-  positionalTimezone?: unknown,
-  positionalSqlMode?: unknown
+  afterOptions?: unknown,
+  secondAfterOptions?: unknown
 ) => {
-  if (positionalTimezone !== undefined || positionalSqlMode !== undefined)
-    rejectPositionalSettings(options, escapeOptions);
+  if (afterOptions !== undefined || secondAfterOptions !== undefined)
+    rejectArgumentAfterOptions(options);
 
   if (values === undefined || values === null)
     return queryAsWritten(sql, options);
@@ -343,4 +343,4 @@ export const format: (
 
   return writeQuery(sql, valuesArray, readOptions(options, escapeOptions));
 };
-// biome-ignore-end lint/complexity/useMaxParams: the last two parameters catch the positional settings of a 1.x call
+// biome-ignore-end lint/complexity/useMaxParams: the last two parameters catch an argument given after the options

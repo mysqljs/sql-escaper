@@ -13,7 +13,6 @@ import {
   toPositional,
 } from '../src/index.ts';
 import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
-import { stringifyObjectsRemoved } from './__utils__/stringifyObjectsRemoved.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
 
@@ -124,16 +123,16 @@ describe('Migrating from 1.x: a function passed straight to map receives the ind
 });
 
 describe('Migrating from 1.x: only a marked object expands, and the unsafe use expandObjects keeps the expansion of an unmarked one', () => {
-  it('should throw for stringifyObjects, pointing to the migration guide', () => {
+  it('should throw for stringifyObjects as for any unknown option', () => {
     assert.throws(
       // @ts-expect-error: testing the option 2.0 removed
       () => escape({ id: 1 }, { stringifyObjects: true }),
-      stringifyObjectsRemoved
+      unknownOption('stringifyObjects', 'timezone, sqlMode, and unsafe')
     );
     assert.throws(
       // @ts-expect-error: testing the option 2.0 removed
       () => format('UPDATE t SET ?', [{ id: 1 }], { stringifyObjects: false }),
-      stringifyObjectsRemoved
+      unknownOption('stringifyObjects', 'timezone, sqlMode, and unsafe')
     );
   });
 

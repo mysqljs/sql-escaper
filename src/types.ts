@@ -146,12 +146,11 @@ export type ExpandOptions =
 /** Any object received as options, before its settings are read. */
 export type OptionsObject = Readonly<Record<PropertyKey, unknown>>;
 
-/** Which options and unsafe uses a function takes and which removed options it rejects by name, how its errors list the options and the unsafe uses, and the example of its options object that its errors give, if any. */
+/** Which options and unsafe uses a function takes, and how its errors list them. */
 export type AcceptedOptions = {
   readonly names: number;
   readonly list: string;
   readonly uses: string;
-  readonly example: string;
 };
 
 /** What `createOptions` read from the options once: the flags of the calls that take them, and which options and unsafe uses were given. */

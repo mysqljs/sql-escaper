@@ -49,7 +49,7 @@ export const toPositional = (
     throw new TypeError('argument sql must be a string');
 
   if (!mayHoldPlaceholder(sql)) {
-    checkOptionsArgument(options, sqlModeOptions);
+    checkOptionsArgument(options);
 
     return { sql, values: [] };
   }

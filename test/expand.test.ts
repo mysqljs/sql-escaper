@@ -14,7 +14,6 @@ import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
 import { listNotOneValue } from './__utils__/listNotOneValue.ts';
 import { listsNotOneValue } from './__utils__/listsNotOneValue.ts';
 import { listsOfOneValue } from './__utils__/listsOfOneValue.ts';
-import { migrationGuide } from './__utils__/migrationGuide.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { noOwnName } from './__utils__/noOwnName.ts';
 import { notBoolean } from './__utils__/notBoolean.ts';
@@ -902,10 +901,6 @@ describe('expand: only the allowed columns of a value expand', () => {
 
 describe('expand: the options name the columns to expand, read as strictly as the options of escape', () => {
   const body = { name: 'Ana', role: 'admin' };
-  const notOptionsObject = (received: string) => ({
-    name: 'TypeError',
-    message: `argument options must be an object, received ${received}: pass the settings in one object, such as { columns: ['name', 'email'] }, instead of positional arguments, as the migration guide shows: ${migrationGuide}`,
-  });
   const bothChoices = {
     name: 'TypeError',
     message:
@@ -937,12 +932,12 @@ describe('expand: the options name the columns to expand, read as strictly as th
     {
       name: 'the columns given as the second argument, as 1.x took them',
       options: ['name'],
-      error: notOptionsObject('array'),
+      error: notObject('argument options', 'array'),
     },
     {
       name: 'null as the options',
       options: null,
-      error: notOptionsObject('null'),
+      error: notObject('argument options', 'null'),
     },
     {
       name: 'both the columns and allColumns',

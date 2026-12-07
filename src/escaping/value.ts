@@ -4,7 +4,7 @@ import { optionFlag, sqlModeOf } from '../mode-flags.js';
 import {
   escapeOptions,
   readOptions,
-  rejectPositionalSettings,
+  rejectArgumentAfterOptions,
 } from '../options.js';
 import {
   hasOwnProperty,
@@ -315,11 +315,11 @@ export const escapeValue = (
 export const escape: (value: SqlValue, options?: EscapeOptions) => string = (
   value,
   options,
-  positionalTimezone?: unknown,
-  positionalSqlMode?: unknown
+  afterOptions?: unknown,
+  secondAfterOptions?: unknown
 ) => {
-  if (positionalTimezone !== undefined || positionalSqlMode !== undefined)
-    rejectPositionalSettings(options, escapeOptions);
+  if (afterOptions !== undefined || secondAfterOptions !== undefined)
+    rejectArgumentAfterOptions(options);
 
   return escapeValue(value, true, readOptions(options, escapeOptions), false);
 };

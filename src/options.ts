@@ -10,17 +10,16 @@ import type {
 import { optionFlag, sqlModeFlag, utcOffsetFlags } from './mode-flags.js';
 
 const optionName = {
-  stringifyObjects: 1,
-  timezone: 2,
-  sqlMode: 4,
-  unsafe: 8,
+  timezone: 1,
+  sqlMode: 2,
+  unsafe: 4,
 } as const;
 
 // Bits apart from those of optionName: one number holds every option and unsafe use given to createOptions
 const unsafeUseName = {
-  expandObjects: 16,
-  toSqlString: 32,
-  qualifiedNames: 64,
+  expandObjects: 8,
+  toSqlString: 16,
+  qualifiedNames: 32,
 } as const;
 
 const optionNameOf: Readonly<Record<string, number>> = optionName;
@@ -33,16 +32,12 @@ const preparedMark: unique symbol = Symbol('sql-escaper.prepared-options');
 // Written only by createOptions, for the objects it creates and freezes
 const resolvedOptions = new WeakMap<object, ResolvedOptions>();
 
-const migrationGuide =
-  'https://github.com/mysqljs/sql-escaper/blob/main/MIGRATION.md';
-
 const regex = {
   timezone: /([+\-\s])(\d\d):?(\d\d)?/,
 } as const;
 
 export const escapeOptions: AcceptedOptions = {
   names:
-    optionName.stringifyObjects |
     optionName.timezone |
     optionName.sqlMode |
     optionName.unsafe |
@@ -51,28 +46,24 @@ export const escapeOptions: AcceptedOptions = {
     unsafeUseName.qualifiedNames,
   list: 'timezone, sqlMode, and unsafe',
   uses: 'expandObjects, toSqlString, and qualifiedNames',
-  example: "{ timezone: 'Z' }",
 };
 
 export const sqlModeOptions: AcceptedOptions = {
   names: optionName.sqlMode,
   list: 'sqlMode',
   uses: '',
-  example: '{ sqlMode: { noBackslashEscapes: true } }',
 };
 
 export const escapeIdOptions: AcceptedOptions = {
   names: optionName.unsafe | unsafeUseName.qualifiedNames,
   list: 'unsafe',
   uses: 'qualifiedNames',
-  example: '',
 };
 
 const expandOptions: AcceptedOptions = {
   names: 0,
   list: 'columns and unsafe',
   uses: 'allColumns',
-  example: "{ columns: ['name', 'email'] }",
 };
 
 let lastTimezone = 'Z';
@@ -88,37 +79,10 @@ const typeOf = (value: unknown): string => {
 const isOptionsObject = (value: unknown): value is OptionsObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const settingsInOneObject = (accepted: AcceptedOptions): string =>
-  accepted.example === ''
-    ? 'pass the settings in one object'
-    : `pass the settings in one object, such as ${accepted.example},`;
-
-const rejectNotOptions = (value: unknown, accepted: AcceptedOptions): never => {
-  throw new TypeError(
-    `argument options must be an object, received ${typeOf(value)}: ${settingsInOneObject(accepted)} instead of positional arguments, as the migration guide shows: ${migrationGuide}`
-  );
-};
-
 const rejectUnknownOption = (
   name: string,
   accepted: AcceptedOptions
 ): never => {
-  if (
-    (accepted.names & optionName.sqlMode) !== 0 &&
-    (name === 'ansiQuotes' || name === 'noBackslashEscapes')
-  )
-    throw new TypeError(
-      `${name} is not an option: set it inside sqlMode, such as { sqlMode: { ${name}: true } }, as the migration guide shows: ${migrationGuide}`
-    );
-
-  if (
-    (accepted.names & optionName.stringifyObjects) !== 0 &&
-    name === 'stringifyObjects'
-  )
-    throw new TypeError(
-      `stringifyObjects is not an option: an object not marked with expand() is written as a quoted string, as stringifyObjects: true wrote it, so leave the option out and mark each object to expand with expand(), or pass unsafe: { expandObjects: true } to keep expanding unmarked objects, as the migration guide shows: ${migrationGuide}`
-    );
-
   throw new TypeError(
     `${name} is not an option: the options are ${accepted.list}`
   );
@@ -275,24 +239,18 @@ const readOption = (
   return rejectUnknownOption(name, accepted);
 };
 
-/** Throws for a 1.x call, which passes the settings as positional arguments instead of one options object. */
-export const checkOptionsArgument = (
-  options: unknown,
-  accepted: AcceptedOptions
-): void => {
+/** Throws when the options are neither left out nor an object, without reading any setting. */
+export const checkOptionsArgument = (options: unknown): void => {
   if (options !== undefined && !isOptionsObject(options))
-    rejectNotOptions(options, accepted);
+    rejectNotObject('argument options', options);
 };
 
-/** Throws for a 1.x call that passes a setting after the place of the options object. */
-export const rejectPositionalSettings = (
-  options: unknown,
-  accepted: AcceptedOptions
-): never => {
-  checkOptionsArgument(options, accepted);
+/** Throws for an argument given after the options, which would otherwise be dropped along with the setting it holds. */
+export const rejectArgumentAfterOptions = (options: unknown): never => {
+  checkOptionsArgument(options);
 
   throw new TypeError(
-    `received an argument after options: ${settingsInOneObject(accepted)} instead of positional arguments, as the migration guide shows: ${migrationGuide}`
+    'received an argument after options: options is the last argument, and every setting goes inside it'
   );
 };
 
@@ -316,7 +274,8 @@ export const readOptions = (
   accepted: AcceptedOptions
 ): number => {
   if (options === undefined) return 0;
-  if (!isOptionsObject(options)) return rejectNotOptions(options, accepted);
+  if (!isOptionsObject(options))
+    return rejectNotObject('argument options', options);
 
   if (options[preparedMark] === true) {
     const resolved = resolvedOptions.get(options);
@@ -376,7 +335,7 @@ const readAllColumns = (value: unknown): boolean => {
 
 const rejectNoColumns = (): never => {
   throw new TypeError(
-    `argument options must name the columns to expand, such as ${expandOptions.example}, or ask for every own key with unsafe: { allColumns: true }, as the migration guide shows: ${migrationGuide}`
+    "argument options must name the columns to expand, such as { columns: ['name', 'email'] }"
   );
 };
 
@@ -386,7 +345,7 @@ export const readExpandOptions = (
 ): readonly string[] | undefined => {
   if (options === undefined) return rejectNoColumns();
   if (!isOptionsObject(options))
-    return rejectNotOptions(options, expandOptions);
+    return rejectNotObject('argument options', options);
 
   const names = Object.getOwnPropertyNames(options);
   const length = names.length;

@@ -10,18 +10,13 @@ import {
   toPositional,
 } from '../src/index.ts';
 import { callWith } from './__utils__/callWith.ts';
-import { migrationGuide } from './__utils__/migrationGuide.ts';
 import { notBoolean } from './__utils__/notBoolean.ts';
 import { notObject } from './__utils__/notObject.ts';
-import { sqlModeGivenAsOption } from './__utils__/sqlModeGivenAsOption.ts';
-import { stringifyObjectsRemoved } from './__utils__/stringifyObjectsRemoved.ts';
 import { timezoneNotString } from './__utils__/timezoneNotString.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unknownSqlMode } from './__utils__/unknownSqlMode.ts';
 import { unknownUnsafeUse } from './__utils__/unknownUnsafeUse.ts';
 
-const escapeExample = "{ timezone: 'Z' }";
-const toPositionalExample = '{ sqlMode: { noBackslashEscapes: true } }';
 const escapeOptions = 'timezone, sqlMode, and unsafe';
 const escapeUses = 'expandObjects, toSqlString, and qualifiedNames';
 const date = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
@@ -29,84 +24,77 @@ const date = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
 const nonEnumerable = (name: string, value: unknown) =>
   Object.defineProperty({}, name, { value });
 
-const notOptionsObject = (received: string, example: string) => ({
+const argumentAfterOptions = {
   name: 'TypeError',
-  message: `argument options must be an object, received ${received}: pass the settings in one object, such as ${example}, instead of positional arguments, as the migration guide shows: ${migrationGuide}`,
-});
+  message:
+    'received an argument after options: options is the last argument, and every setting goes inside it',
+};
 
-const argumentAfterOptions = (example: string) => ({
-  name: 'TypeError',
-  message: `received an argument after options: pass the settings in one object, such as ${example}, instead of positional arguments, as the migration guide shows: ${migrationGuide}`,
-});
-
-describe('Options: a 1.x call with positional settings throws, pointing to the migration guide', () => {
+describe('Options: a 1.x call with positional settings throws', () => {
   const calls = [
     {
       name: 'escape given stringifyObjects',
       call: callWith(escape, { id: 1 }, true),
-      error: notOptionsObject('boolean', escapeExample),
+      error: notObject('argument options', 'boolean'),
     },
     {
       name: 'escape given stringifyObjects and a timezone',
       call: callWith(escape, date, false, 'Z'),
-      error: notOptionsObject('boolean', escapeExample),
+      error: notObject('argument options', 'boolean'),
     },
     {
       name: 'escape given a timezone after an undefined stringifyObjects',
       call: callWith(escape, date, undefined, 'Z'),
-      error: argumentAfterOptions(escapeExample),
+      error: argumentAfterOptions,
     },
     {
       name: 'escape given a SQL mode after undefined settings',
       call: callWith(escape, "it's", undefined, undefined, {
         noBackslashEscapes: true,
       }),
-      error: argumentAfterOptions(escapeExample),
+      error: argumentAfterOptions,
     },
     {
       name: 'format given stringifyObjects',
       call: callWith(format, 'UPDATE t SET ?', [{ id: 1 }], false),
-      error: notOptionsObject('boolean', escapeExample),
+      error: notObject('argument options', 'boolean'),
     },
     {
       name: 'format given stringifyObjects and no value to write',
       call: callWith(format, 'SELECT 1', [], true),
-      error: notOptionsObject('boolean', escapeExample),
+      error: notObject('argument options', 'boolean'),
     },
     {
       name: 'format given null as stringifyObjects',
       call: callWith(format, 'SELECT ?', [1], null),
-      error: notOptionsObject('null', escapeExample),
+      error: notObject('argument options', 'null'),
     },
     {
       name: 'format given a timezone after an undefined stringifyObjects',
       call: callWith(format, 'SELECT ?', [date], undefined, 'Z'),
-      error: argumentAfterOptions(escapeExample),
+      error: argumentAfterOptions,
     },
     {
       name: 'format given a SQL mode after undefined settings',
       call: callWith(format, 'SELECT ?', ["it's"], undefined, undefined, {
         noBackslashEscapes: true,
       }),
-      error: argumentAfterOptions(escapeExample),
+      error: argumentAfterOptions,
     },
     {
-      name: 'escapeId given forbidQualified, without suggesting an unsafe use',
+      name: 'escapeId given forbidQualified',
       call: callWith(escapeId, 'app.users', true),
-      error: {
-        name: 'TypeError',
-        message: `argument options must be an object, received boolean: pass the settings in one object instead of positional arguments, as the migration guide shows: ${migrationGuide}`,
-      },
+      error: notObject('argument options', 'boolean'),
     },
     {
       name: 'toPositional given null as the SQL mode',
       call: callWith(toPositional, 'SELECT :id', { id: 1 }, null),
-      error: notOptionsObject('null', toPositionalExample),
+      error: notObject('argument options', 'null'),
     },
     {
       name: 'escape of a list given a timezone',
       call: callWith(escape, [date], 'Z'),
-      error: notOptionsObject('string', escapeExample),
+      error: notObject('argument options', 'string'),
     },
     {
       name: 'escape of a marked object given a SQL mode after undefined options',
@@ -116,12 +104,12 @@ describe('Options: a 1.x call with positional settings throws, pointing to the m
         undefined,
         { noBackslashEscapes: true }
       ),
-      error: argumentAfterOptions(escapeExample),
+      error: argumentAfterOptions,
     },
     {
       name: 'escape of a date given a timezone',
       call: callWith(escape, date, 'Z'),
-      error: notOptionsObject('string', escapeExample),
+      error: notObject('argument options', 'string'),
     },
     {
       name: 'escape of a Temporal value given a timezone',
@@ -130,12 +118,12 @@ describe('Options: a 1.x call with positional settings throws, pointing to the m
         Temporal.Instant.from('2026-01-02T03:04:05Z'),
         'Z'
       ),
-      error: notOptionsObject('string', escapeExample),
+      error: notObject('argument options', 'string'),
     },
     {
       name: 'escape given an array as its options',
       call: callWith(escape, 'a', []),
-      error: notOptionsObject('array', escapeExample),
+      error: notObject('argument options', 'array'),
     },
   ];
 
@@ -382,18 +370,18 @@ describe('Options: an unknown name throws instead of being ignored', () => {
     );
     assert.throws(
       callWith(escape, [date], { stringifyObjects: true }),
-      stringifyObjectsRemoved
+      unknownOption('stringifyObjects', escapeOptions)
     );
   });
 
-  it('should reject a SQL mode given where the options go, as toPositional took it in 1.x, pointing to the migration guide', () => {
+  it('should reject a SQL mode given where the options go, as toPositional took it in 1.x, as any unknown option', () => {
     assert.throws(
       callWith(toPositional, 'SELECT :id', { id: 1 }, { ansiQuotes: true }),
-      sqlModeGivenAsOption('ansiQuotes')
+      unknownOption('ansiQuotes', 'sqlMode')
     );
     assert.throws(
       callWith(format, 'SELECT ?', ["it's"], { noBackslashEscapes: true }),
-      sqlModeGivenAsOption('noBackslashEscapes')
+      unknownOption('noBackslashEscapes', escapeOptions)
     );
     assert.throws(
       callWith(escapeId, 'app.users', { noBackslashEscapes: true }),
@@ -496,29 +484,29 @@ describe('Options: an unknown name throws instead of being ignored', () => {
   });
 });
 
-describe('Options: stringifyObjects throws, saying what replaces it and pointing to the migration guide', () => {
+describe('Options: stringifyObjects throws as any unknown option', () => {
   for (const value of [true, false, undefined])
     it(`should throw for stringifyObjects set to ${value} in escape, format, and createOptions`, () => {
       assert.throws(
         callWith(escape, { id: 1 }, { stringifyObjects: value }),
-        stringifyObjectsRemoved
+        unknownOption('stringifyObjects', escapeOptions)
       );
       assert.throws(
         callWith(format, 'UPDATE t SET ?', [{ id: 1 }], {
           stringifyObjects: value,
         }),
-        stringifyObjectsRemoved
+        unknownOption('stringifyObjects', escapeOptions)
       );
       assert.throws(
         callWith(createOptions, { stringifyObjects: value }),
-        stringifyObjectsRemoved
+        unknownOption('stringifyObjects', escapeOptions)
       );
     });
 
   it('should throw for stringifyObjects that is not enumerable', () => {
     assert.throws(
       callWith(escape, { id: 1 }, nonEnumerable('stringifyObjects', true)),
-      stringifyObjectsRemoved
+      unknownOption('stringifyObjects', escapeOptions)
     );
   });
 

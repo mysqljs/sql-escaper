@@ -6,7 +6,7 @@ Each entry shows a call from **1.x** and the **2.0** call that writes the same o
 
 ## Options object
 
-The settings that **1.x** took as positional arguments now go in one options object. A **1.x** call throws a `TypeError` that links to this guide.
+The settings that **1.x** took as positional arguments now go in one options object. A **1.x** call that passes one throws a `TypeError`.
 
 > [!TIP]
 >
@@ -233,7 +233,7 @@ escape(expand({}, { columns: [] })); // throws TypeError
 
 ## Objects
 
-**2.0** expands only an object or a `Map` marked with [`expand`](https://github.com/mysqljs/sql-escaper#expand) into `key = value` pairs, and writes any other object as a quoted string, as `stringifyObjects: true` did. `stringifyObjects` is no longer an option, so passing it throws a `TypeError` that links to this guide.
+**2.0** expands only an object or a `Map` marked with [`expand`](https://github.com/mysqljs/sql-escaper#expand) into `key = value` pairs, and writes any other object as a quoted string, as `stringifyObjects: true` did. `stringifyObjects` is no longer an option, so passing it throws a `TypeError`, as any unknown option does.
 
 To keep the expansion of an unmarked object while the code moves to `expand`, pass the unsafe use [`expandObjects`](https://github.com/mysqljs/sql-escaper#expandobjects). It is deprecated and goes away in a later major version.
 

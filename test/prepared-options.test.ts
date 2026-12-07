@@ -15,7 +15,6 @@ import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { callWith } from './__utils__/callWith.ts';
 import { notBoolean } from './__utils__/notBoolean.ts';
 import { notObject } from './__utils__/notObject.ts';
-import { sqlModeGivenAsOption } from './__utils__/sqlModeGivenAsOption.ts';
 import { timezoneNotString } from './__utils__/timezoneNotString.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unknownSqlMode } from './__utils__/unknownSqlMode.ts';
@@ -177,7 +176,7 @@ describe('createOptions: the options are read once, when it is called, as strict
     {
       name: 'a SQL mode given where the options go',
       options: { noBackslashEscapes: true },
-      error: sqlModeGivenAsOption('noBackslashEscapes'),
+      error: unknownOption('noBackslashEscapes', escapeOptions),
     },
     {
       name: 'an own __proto__ SQL mode',
