@@ -31,7 +31,7 @@ Don't cause a regression: every input, security vectors included, must come out 
 
 The modules are stacked in layers. A module imports only from its own layer or a lower one, type-only imports included, and the imports within a layer never form a cycle. From the bottom up:
 
-1. The shared types, the sentinels, the symbols of the expand and raw marks, and the checks that tell value kinds apart.
+1. The shared types, the sentinels, the symbols of the expand and raw marks, the checks that tell value kinds apart, and the functions that give each error its code.
 2. Character and syntax scanning (strings, identifiers, and comments), and the reading of the options each call runs with.
 3. Placeholder search and value escaping.
 4. The reading of executable comments and optimizer hints.
@@ -46,6 +46,7 @@ A new module joins the layer whose description fits what it does.
 - **The options reader walks the list of own names and reads each known option by its literal name:** `for...in` misses a non-enumerable property, and reading by the listed name, or `for...in` followed by a search for the names it missed, measured slower on Node.
 - **`format` reads its options apart from its placeholder loop:** the loop runs in a function of its own, since the options reader inlined into it took the inlining budget of the loop's callees and made a call with options up to 2% slower on Node.
 - **Some nesting, duplication, and check ordering on the hottest paths stays on purpose:** `format` keeps the nested branches of its placeholder loop and calls its checks for a placeholder left without a value one by one, the named placeholder scanner keeps its own digit loop, and expansion reads its unsafe uses apart from the other operations, since one shared reader cost about 5% more CPU instructions in a process that formats and expands. Writing an object and deciding whether to expand it keep separate tests for the unsafe use `toSqlString`, since one shared test cost about 1.4% more for objects written as column values. The mark of a raw value is tested with `in` before the own-property check, since that check alone cost about 5% more for objects that are not raw. Each was measured against the flatter, shared, or shorter form, which ran slower on Node, so changing any of them needs a benchmark that shows no loss. On Node, compare CPU instructions process by process, not only the median time: a change anywhere in `format`'s placeholder loop, even code that never runs, can make V8 compile `format` into a slower mode in part of the runs.
+- **An error is created where the input is rejected, and gets its code with `Object.defineProperty`:** created in the function that gives the code, its stack would start there, with frames that push the caller's own out of the ten that Node keeps, so every `new TypeError` is the direct argument of one of the three functions that give a code. The code is defined, not assigned, since an assignment is taken by a `code` accessor, or stopped by a read-only `code`, that a prototype defines. The three descriptors are built once and inherit nothing, since a `get` or a `set` on `Object.prototype` turns a descriptor literal into an invalid one, and the engine's error would replace the package's. Defining costs 8% to 11% more CPU instructions than assigning for a call that throws and is caught.
 
 ### Tests
 

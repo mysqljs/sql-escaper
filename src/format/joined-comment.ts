@@ -1,4 +1,5 @@
 import type { CommentReader } from '../types.js';
+import { ambiguousSql } from '../errors.js';
 import { createCommentReader } from '../executable-comments/reader-state.js';
 import {
   executableCommentLocation,
@@ -27,8 +28,10 @@ const joinsComment = (
   formsDashComment(before, after, secondAfter);
 
 export const rejectJoinedComment = (placeholderPosition: number): never => {
-  throw new TypeError(
-    `argument sql has a placeholder at position ${placeholderPosition} whose value forms /* or -- with the characters around it, which starts a comment: separate the placeholder from those characters with a space or parentheses`
+  throw ambiguousSql(
+    new TypeError(
+      `argument sql has a placeholder at position ${placeholderPosition} whose value forms /* or -- with the characters around it, which starts a comment: separate the placeholder from those characters with a space or parentheses`
+    )
   );
 };
 

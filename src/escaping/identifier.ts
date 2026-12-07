@@ -1,4 +1,5 @@
 import type { EscapeIdOptions, SqlValue } from '../types.js';
+import { invalidValue } from '../errors.js';
 import { optionFlag } from '../mode-flags.js';
 import { escapeIdOptions, readOptions } from '../options.js';
 import { isDefaultText } from '../value-kinds.js';
@@ -13,7 +14,7 @@ const noOwnName =
   'an identifier has no name of its own, such as undefined, null, a boolean, a Symbol, or an object or function whose text is missing, is its source code, or is only its type, like [object Object]: pass the name as a string';
 
 const rejectNoOwnName = (): never => {
-  throw new TypeError(noOwnName);
+  throw invalidValue(new TypeError(noOwnName));
 };
 
 const objectToIdentifier = (value: object): string => {

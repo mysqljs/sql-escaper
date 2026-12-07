@@ -1,4 +1,5 @@
 import type { Expand, ExpandOptions, SqlValue } from './types.js';
+import { invalidArgument } from './errors.js';
 import { EXPAND_SYMBOL } from './expand-symbol.js';
 import { readExpandOptions } from './options.js';
 import {
@@ -34,7 +35,9 @@ export const expand = (
   options: ExpandOptions
 ): Expand => {
   if (!isMarkable(value) || isTemporal(value))
-    throw new TypeError('argument value must be an object or a Map');
+    throw invalidArgument(
+      new TypeError('argument value must be an object or a Map')
+    );
 
   const columns = readExpandOptions(options);
 

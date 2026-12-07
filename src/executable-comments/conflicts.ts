@@ -1,3 +1,4 @@
+import { ambiguousSql } from '../errors.js';
 import { formsCommentDelimiter } from '../scanning/comment-syntax.js';
 
 export const commentConflict = {
@@ -39,14 +40,18 @@ export const rejectCommentDelimiter = (
       sql.charCodeAt(placeholderEnd)
     )
   )
-    throw new TypeError(
-      `argument sql has a placeholder at position ${placeholderPosition} inside an executable comment or optimizer hint, and its value forms */ or /*, which a server that skips the comment reads as comment syntax: move the placeholder out of the comment`
+    throw ambiguousSql(
+      new TypeError(
+        `argument sql has a placeholder at position ${placeholderPosition} inside an executable comment or optimizer hint, and its value forms */ or /*, which a server that skips the comment reads as comment syntax: move the placeholder out of the comment`
+      )
     );
 };
 
 export const rejectPlaceholderInVersion = (position: number): never => {
-  throw new TypeError(
-    `argument sql has a placeholder at position ${position} in the version of an executable comment, where its value would decide which servers run the comment: move the placeholder out of the version`
+  throw ambiguousSql(
+    new TypeError(
+      `argument sql has a placeholder at position ${position} in the version of an executable comment, where its value would decide which servers run the comment: move the placeholder out of the version`
+    )
   );
 };
 
@@ -57,20 +62,28 @@ export const rejectCommentConflict = (
 ): never => {
   switch (conflict) {
     case commentConflict.hiddenDelimiter:
-      throw new TypeError(
-        `argument sql has ${sql.slice(position, position + 2)} at position ${position} in a string, identifier, or line comment inside an executable comment or optimizer hint, which a server that skips the comment reads as comment syntax: remove it from the comment`
+      throw ambiguousSql(
+        new TypeError(
+          `argument sql has ${sql.slice(position, position + 2)} at position ${position} in a string, identifier, or line comment inside an executable comment or optimizer hint, which a server that skips the comment reads as comment syntax: remove it from the comment`
+        )
       );
     case commentConflict.overlappingEnd:
-      throw new TypeError(
-        `argument sql has */* at position ${position}, where a server ends an executable comment or optimizer hint but format reads the start of another comment: put a space between */ and *`
+      throw ambiguousSql(
+        new TypeError(
+          `argument sql has */* at position ${position}, where a server ends an executable comment or optimizer hint but format reads the start of another comment: put a space between */ and *`
+        )
       );
     case commentConflict.overlappingStart:
-      throw new TypeError(
-        `argument sql has /*/ at position ${position}, where a server that does not nest comments ends one but format reads the start of another: put a space between / and */`
+      throw ambiguousSql(
+        new TypeError(
+          `argument sql has /*/ at position ${position}, where a server that does not nest comments ends one but format reads the start of another: put a space between / and */`
+        )
       );
     default:
-      throw new TypeError(
-        `argument sql has */ at position ${position}, which servers that run the executable comments around it and servers that skip them read as the end of different comments: remove the comment nested in the executable comment or optimizer hint`
+      throw ambiguousSql(
+        new TypeError(
+          `argument sql has */ at position ${position}, which servers that run the executable comments around it and servers that skip them read as the end of different comments: remove the comment nested in the executable comment or optimizer hint`
+        )
       );
   }
 };

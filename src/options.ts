@@ -7,6 +7,7 @@ import type {
   PreparedOptions,
   ResolvedOptions,
 } from './types.js';
+import { invalidArgument } from './errors.js';
 import { optionFlag, sqlModeFlag, utcOffsetFlags } from './mode-flags.js';
 
 const optionName = {
@@ -83,22 +84,28 @@ const rejectUnknownOption = (
   name: string,
   accepted: AcceptedOptions
 ): never => {
-  throw new TypeError(
-    `${name} is not an option: the options are ${accepted.list}`
+  throw invalidArgument(
+    new TypeError(`${name} is not an option: the options are ${accepted.list}`)
   );
 };
 
 const rejectNotBoolean = (path: string, value: unknown): never => {
-  throw new TypeError(`${path} must be a boolean, received ${typeOf(value)}`);
+  throw invalidArgument(
+    new TypeError(`${path} must be a boolean, received ${typeOf(value)}`)
+  );
 };
 
 const rejectNotObject = (path: string, value: unknown): never => {
-  throw new TypeError(`${path} must be an object, received ${typeOf(value)}`);
+  throw invalidArgument(
+    new TypeError(`${path} must be an object, received ${typeOf(value)}`)
+  );
 };
 
 const rejectUnknownUnsafeUse = (name: string, uses: string): never => {
-  throw new TypeError(
-    `unsafe.${name} is not an unsafe use: the unsafe uses are ${uses}`
+  throw invalidArgument(
+    new TypeError(
+      `unsafe.${name} is not an unsafe use: the unsafe uses are ${uses}`
+    )
   );
 };
 
@@ -126,8 +133,10 @@ const parseTimezone = (timezone: string): number => {
 const readTimezone = (value: unknown): number => {
   if (value === undefined || value === 'local' || value === '') return 0;
   if (typeof value !== 'string')
-    throw new TypeError(
-      `timezone must be a string such as 'local', 'Z', or '+02:00', received ${typeOf(value)}`
+    throw invalidArgument(
+      new TypeError(
+        `timezone must be a string such as 'local', 'Z', or '+02:00', received ${typeOf(value)}`
+      )
     );
 
   if (value !== lastTimezone) {
@@ -162,8 +171,10 @@ const readSqlMode = (value: unknown): number => {
         sqlModeFlag.ansiQuotes
       );
     else
-      throw new TypeError(
-        `sqlMode.${name} is not a SQL mode: the SQL modes are ansiQuotes and noBackslashEscapes`
+      throw invalidArgument(
+        new TypeError(
+          `sqlMode.${name} is not a SQL mode: the SQL modes are ansiQuotes and noBackslashEscapes`
+        )
       );
   }
 
@@ -249,8 +260,10 @@ export const checkOptionsArgument = (options: unknown): void => {
 export const rejectArgumentAfterOptions = (options: unknown): never => {
   checkOptionsArgument(options);
 
-  throw new TypeError(
-    'received an argument after options: options is the last argument, and every setting goes inside it'
+  throw invalidArgument(
+    new TypeError(
+      'received an argument after options: options is the last argument, and every setting goes inside it'
+    )
   );
 };
 
@@ -288,8 +301,8 @@ export const readOptions = (
 };
 
 const rejectNotColumnList = (received: string): never => {
-  throw new TypeError(
-    `columns must be an array of strings, received ${received}`
+  throw invalidArgument(
+    new TypeError(`columns must be an array of strings, received ${received}`)
   );
 };
 
@@ -334,8 +347,10 @@ const readAllColumns = (value: unknown): boolean => {
 };
 
 const rejectNoColumns = (): never => {
-  throw new TypeError(
-    "argument options must name the columns to expand, such as { columns: ['name', 'email'] }"
+  throw invalidArgument(
+    new TypeError(
+      "argument options must name the columns to expand, such as { columns: ['name', 'email'] }"
+    )
   );
 };
 
@@ -362,8 +377,10 @@ export const readExpandOptions = (
 
   if (!allColumns) return columns === undefined ? rejectNoColumns() : columns;
   if (columns !== undefined)
-    throw new TypeError(
-      'argument options has both columns and unsafe.allColumns, which choose the keys to expand in two ways: pass only columns'
+    throw invalidArgument(
+      new TypeError(
+        'argument options has both columns and unsafe.allColumns, which choose the keys to expand in two ways: pass only columns'
+      )
     );
 
   return undefined;

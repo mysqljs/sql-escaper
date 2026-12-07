@@ -4,6 +4,7 @@
  */
 
 export type {
+  ErrorCode,
   EscapeIdOptions,
   EscapeOptions,
   Expand,

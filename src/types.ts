@@ -143,6 +143,22 @@ export type ExpandOptions =
       unsafe: ExpandUnsafeUses;
     };
 
+/**
+ * The `code` of every error the package throws, each one a `TypeError`, by who has to fix what:
+ *
+ * - `ERR_SQL_ESCAPER_INVALID_ARGUMENT`: an argument or an option of the call is wrong, so the call fails whatever the data.
+ * - `ERR_SQL_ESCAPER_INVALID_VALUE`: a value has no SQL form, anywhere or where it was placed.
+ * - `ERR_SQL_ESCAPER_AMBIGUOUS_SQL`: a position in the SQL text is one that servers or SQL modes would read differently, or one where the value would change how the text around it is read.
+ *
+ * An error thrown by the caller's own code, such as a `toString` method, passes through as it is, with no code.
+ *
+ * @see https://github.com/mysqljs/sql-escaper#errors
+ */
+export type ErrorCode =
+  | 'ERR_SQL_ESCAPER_INVALID_ARGUMENT'
+  | 'ERR_SQL_ESCAPER_INVALID_VALUE'
+  | 'ERR_SQL_ESCAPER_AMBIGUOUS_SQL';
+
 /** Any object received as options, before its settings are read. */
 export type OptionsObject = Readonly<Record<PropertyKey, unknown>>;
 

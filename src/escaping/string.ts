@@ -1,3 +1,4 @@
+import { invalidValue } from '../errors.js';
 import { sqlModeFlag } from '../mode-flags.js';
 import { hasNoStringForm } from '../value-kinds.js';
 
@@ -12,7 +13,7 @@ const rejectConversion = (
   noStringFormMessage: string
 ): never => {
   if (typeof value === 'object' && value !== null && hasNoStringForm(value))
-    throw new TypeError(noStringFormMessage);
+    throw invalidValue(new TypeError(noStringFormMessage));
 
   throw error;
 };

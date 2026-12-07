@@ -1,3 +1,4 @@
+import { ambiguousSql } from '../errors.js';
 import { scanFlag, sqlModeFlag } from '../mode-flags.js';
 import {
   charCode,
@@ -49,8 +50,10 @@ const followsOddBackslashRun = (sql: string, position: number): boolean => {
 };
 
 export const rejectAmbiguousQuote = (position: number): never => {
-  throw new TypeError(
-    `argument sql has a quote after an odd number of backslashes at position ${position}, which the SQL modes read differently: pass the string that holds it as a value instead`
+  throw ambiguousSql(
+    new TypeError(
+      `argument sql has a quote after an odd number of backslashes at position ${position}, which the SQL modes read differently: pass the string that holds it as a value instead`
+    )
   );
 };
 

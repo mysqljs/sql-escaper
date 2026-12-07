@@ -768,12 +768,36 @@ It is deprecated: it keeps the output of code written for **1.x** while that cod
 
 ---
 
+### Errors
+
+Every error the package throws is a `TypeError` with a `code`, which stays the same when its message is reworded and tells who has to fix what:
+
+| Code                               | Meaning                                                                                                                                                 | Example                                                                        |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `ERR_SQL_ESCAPER_INVALID_ARGUMENT` | An argument or an option of the call is wrong, so the call fails whatever the data.                                                                     | An unknown option, or a number given to `raw`.                                 |
+| `ERR_SQL_ESCAPER_INVALID_VALUE`    | A value has no SQL form, anywhere or where it was placed.                                                                                               | `NaN`, or an unmarked object where a `SET` clause expects `key = value` pairs. |
+| `ERR_SQL_ESCAPER_AMBIGUOUS_SQL`    | A position in the SQL text is one that servers or SQL modes would read differently, or one where the value would change how the text around it is read. | A value that writes `*/` inside an [executable comment](#executable-comments). |
+
+```js
+try {
+  format('SELECT * FROM t LIMIT ?', [Number('abc')]);
+} catch (error) {
+  error.code;
+  // => 'ERR_SQL_ESCAPER_INVALID_VALUE'
+}
+```
+
+An error thrown by your own code, such as a `toString` method, passes through as it is, with no code. In **TypeScript**, `ErrorCode` is the union of the three codes.
+
+---
+
 ### TypeScript
 
 You can import the available types:
 
 ```ts
 import type {
+  ErrorCode,
   EscapeIdOptions,
   EscapeOptions,
   Expand,

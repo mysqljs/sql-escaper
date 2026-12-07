@@ -1,5 +1,6 @@
 import type { EscapeOptions, Expand, SqlValue } from '../types.js';
 import { Buffer } from 'buffer';
+import { invalidValue } from '../errors.js';
 import { optionFlag, sqlModeOf } from '../mode-flags.js';
 import {
   escapeOptions,
@@ -29,8 +30,10 @@ export let sqlStringsWritten = 0;
 export let assignmentsWritten = 0;
 
 const rejectListNotOneValue = (): never => {
-  throw new TypeError(
-    'a key of an object expanded into key = value pairs holds a list of zero or several values, which cannot be the value of one column: join them into one string, such as with JSON.stringify, or write one row per value'
+  throw invalidValue(
+    new TypeError(
+      'a key of an object expanded into key = value pairs holds a list of zero or several values, which cannot be the value of one column: join them into one string, such as with JSON.stringify, or write one row per value'
+    )
   );
 };
 
@@ -74,20 +77,26 @@ const writeAssignments = (
 };
 
 const rejectNoColumnToSet = (): never => {
-  throw new TypeError(
-    'an object expanded into key = value pairs has no column to set: give it at least one column or skip the query'
+  throw invalidValue(
+    new TypeError(
+      'an object expanded into key = value pairs has no column to set: give it at least one column or skip the query'
+    )
   );
 };
 
 export const rejectListBufferOrDateToSet = (): never => {
-  throw new TypeError(
-    'a list, a buffer, or a date where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs would be written as values that set no column: assign it to a column, as in column = ?, or pass the columns to set as an object marked with expand()'
+  throw invalidValue(
+    new TypeError(
+      'a list, a buffer, or a date where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs would be written as values that set no column: assign it to a column, as in column = ?, or pass the columns to set as an object marked with expand()'
+    )
   );
 };
 
 const rejectNonFiniteNumber = (value: number): never => {
-  throw new TypeError(
-    `a value is the number ${value}, which has no SQL literal: pass a finite number, or null for no value`
+  throw invalidValue(
+    new TypeError(
+      `a value is the number ${value}, which has no SQL literal: pass a finite number, or null for no value`
+    )
   );
 };
 
@@ -101,7 +110,7 @@ const sqlStringResultNotSql =
   'a toSqlString method returned a value that cannot be written as SQL, such as undefined, NaN, a date, or an object whose text is [object Object]: return the SQL as a string';
 
 const rejectSqlStringResult = (): never => {
-  throw new TypeError(sqlStringResultNotSql);
+  throw invalidValue(new TypeError(sqlStringResultNotSql));
 };
 
 const writeSqlStringResult = (result: unknown): string => {
