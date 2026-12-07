@@ -742,7 +742,7 @@ format('SELECT ?', [point], options);
 // => 'SELECT POINT(1, 2)'
 ```
 
-A result that cannot be written as SQL, such as `undefined`, `NaN`, a date, a `Symbol`, a function, or an object whose text is missing or is only its type, like a plain object or a `Promise`, throws a `TypeError`:
+A result that cannot be written as SQL, such as `undefined`, `NaN`, a `Date`, a `Temporal` value, a `Symbol`, a function, or an object whose text is missing or is only its type, like a plain object or a `Promise`, throws a `TypeError`:
 
 ```js
 escape({ toSqlString: async () => 'NOW()' }, options); // throws TypeError
