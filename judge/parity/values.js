@@ -13,11 +13,10 @@ export const tag = {
   handBuiltMark: 2,
   inheritedSqlMode: 4,
   sqlStringNotSql: 8,
-  sqlStringNotText: 16,
-  refusedTimezone: 32,
-  refusedSqlMode: 64,
-  queryNotString: 128,
-  markWithoutColumns: 256,
+  refusedTimezone: 16,
+  refusedSqlMode: 32,
+  queryNotString: 64,
+  markWithoutColumns: 128,
 };
 
 const expandSymbol = Symbol.for('sql-escaper.expand');
@@ -66,7 +65,7 @@ const v1Values = {
  * - `v1`: the value as code written for 1.x builds it.
  * - `restated`: the value 1.x would need to write what "An object with a toSqlString method" says 2.0 writes, an object marked with `expand` and expanded without its methods.
  * - `drivers`: the value 2.0 receives with the unsafe uses of "Drivers", which still write the SQL of a `toSqlString` method.
- * - `helpers`: the value the `escape` call that replaces `arrayToList` or `objectToValues` receives, with that SQL wrapped by `raw`.
+ * - `wrapped`: the value 2.0 receives without that unsafe use, with that SQL wrapped by `raw` as "An object with a toSqlString method" says.
  */
 export const dialects = {
   v1: v1Values,
@@ -102,12 +101,12 @@ export const dialects = {
     ownQuerySource: (sql, values) =>
       `{ toSqlString: (sqlMode) => format(${sql}, ${values}, ${ownQueryOptions}) }`,
   },
-  helpers: {
+  wrapped: {
     ...v2Marks,
     handBuiltMark: v1Values.handBuiltMark,
     handBuiltMarkSource: v1Values.handBuiltMarkSource,
-    sqlString: (object) => raw(object.toSqlString()),
-    sqlStringSource: (source) => `raw(${source}.toSqlString())`,
+    sqlString: (object) => raw(String(object.toSqlString())),
+    sqlStringSource: (source) => `raw(String(${source}.toSqlString()))`,
     ownQuery: (sql, values, sqlMode) => raw(format(sql, values, { sqlMode })),
     ownQuerySource: (sql, values) =>
       `raw(format(${sql}, ${values}, ${ownQueryOptions}))`,

@@ -18,6 +18,7 @@ import {
   toPositional,
 } from '../../lib/index.mjs';
 import { callSource, sourceOf } from './source.js';
+import { constant } from './values.js';
 
 const isLeftOut = (setting) => setting === undefined || setting === null;
 
@@ -87,6 +88,10 @@ const escapeIdOptionsOf = (forbidQualified) =>
 
 const sameText = (left, right) => left === right;
 
+const sameTexts = (left, right) =>
+  left.length === right.length &&
+  left.every((text, index) => text === right[index]);
+
 const samePositional = (left, right) =>
   left.sql === right.sql &&
   left.values.length === right.values.length &&
@@ -105,6 +110,15 @@ const helperV1 = (name, helper) => ({
     ]),
 });
 
+/** What `map` calls for each item of a list: 1.x `escape` passed straight to it, which reads the index as `stringifyObjects` and the list as the timezone, and the same call with the list left out, which "A function passed to map" says the wrapped call writes. */
+export const mapCallbacks = {
+  passed: constant(escapeV1, 'escape'),
+  withoutTimezone: constant(
+    (value, index) => escapeV1(value, index),
+    '(value, index) => escape(value, index)'
+  ),
+};
+
 /** The escape call that replaces a helper, with the timezone and the SQL mode in its options, as each "Helpers" entry shows. */
 const escapeReplacing = (translate, translateSource, unsafe) => ({
   name: 'escape',
@@ -114,9 +128,9 @@ const escapeReplacing = (translate, translateSource, unsafe) => ({
 });
 
 const helperValue = ({ value, sqlMode }) =>
-  value.build('helpers', sqlMode.build());
+  value.build('wrapped', sqlMode.build());
 
-const helperValueSource = ({ value }) => value.source('helpers');
+const helperValueSource = ({ value }) => value.source('wrapped');
 
 /**
  * Each 1.x call shape, with the 2.0 calls the guide translates it to.
@@ -309,10 +323,29 @@ export const shapes = {
       },
     ],
   },
+  escapeInMap: {
+    name: 'map(escape)',
+    translation:
+      '"A function passed to map": each call wrapped, with qualifiedNames as "Keys of an object marked with expand" says, and the SQL of each toSqlString method wrapped as "An object with a toSqlString method" says',
+    same: sameTexts,
+    v1: ({ value, callback }, dialect) =>
+      value.build(dialect).map(callback.build()),
+    v1Source: ({ value, callback }, dialect) =>
+      `${value.source(dialect)}.map(${callback.source()})`,
+    forms: [
+      {
+        name: 'a wrapped call',
+        call: ({ value }) =>
+          value.build('wrapped').map((item) => escape(item, qualifiedNames)),
+        source: ({ value }) =>
+          `${value.source('wrapped')}.map((value) => escape(value, ${sourceOf(qualifiedNames)}))`,
+      },
+    ],
+  },
   arrayToList: {
     name: 'arrayToList',
     translation:
-      '"arrayToList", with the SQL of each toSqlString method wrapped by raw as "An object with a toSqlString method" says',
+      '"arrayToList", with the SQL of each toSqlString method wrapped as "An object with a toSqlString method" says',
     same: sameText,
     ...helperV1('arrayToList', arrayToList),
     forms: [escapeReplacing(helperValue, helperValueSource)],
@@ -359,7 +392,7 @@ export const shapes = {
   objectToValues: {
     name: 'objectToValues',
     translation:
-      '"objectToValues" keeping every own key, with qualifiedNames as "objectToValues with a dotted key" says, and the SQL of each toSqlString method wrapped by raw',
+      '"objectToValues" keeping every own key, with qualifiedNames as "objectToValues with a dotted key" says, and the SQL of each toSqlString method wrapped as "An object with a toSqlString method" says',
     same: sameText,
     ...helperV1('objectToValues', objectToValues),
     forms: [

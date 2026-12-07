@@ -1,7 +1,7 @@
 import { cases, toPositionalCases } from '../../benchmark/cases.js';
 import { createTextGenerator } from '../generator.js';
 import { createRandom } from '../random.js';
-import { shapes } from './calls.js';
+import { mapCallbacks, shapes } from './calls.js';
 import {
   commonValues,
   everyValue,
@@ -234,6 +234,30 @@ const toPositionalEveryQuery = {
   },
 };
 
+const escapeInMapEveryValue = (seed, total) => ({
+  title: `escape passed to map, on each value alone, after another, and in generated lists, seed ${seed}`,
+  shape: shapes.escapeInMap,
+  run: (visit) => {
+    const picker = createPicker(seed);
+    const callback = mapCallbacks.passed;
+
+    for (const item of everyValue) {
+      visit({ value: listOf([item]), callback });
+      visit({ value: listOf([constant('a'), item]), callback });
+    }
+
+    for (let round = 0; round < total; round++)
+      visit({
+        value: listOf(
+          Array.from({ length: 1 + (picker.random() % 4) }, () =>
+            picker.pick(everyValue)
+          )
+        ),
+        callback,
+      });
+  },
+});
+
 const helperWithEverySetting = (shape, values) => ({
   title: `${shape.name} on each of its arguments, with every timezone and SQL mode`,
   shape,
@@ -294,6 +318,7 @@ export const sections = [
   formatOtherShapes(19, 100),
   formatBenchmarkQueries,
   escapeEveryValue,
+  escapeInMapEveryValue(31, 5000),
   escapeIdEveryValue,
   toPositionalEveryQuery,
   helperWithEverySetting(shapes.arrayToList, helperArguments.lists),

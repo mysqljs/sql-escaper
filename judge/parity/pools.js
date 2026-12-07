@@ -34,7 +34,6 @@ const sqlStringReturning = (result, resultSource, tags = tag.none) =>
   );
 
 // "A toSqlString result that is not SQL": a string, a finite number, a boolean, a bigint, null, and an object with text of its own are still written, and any other result is not SQL.
-const notText = tag.sqlStringNotText;
 const notSql = tag.sqlStringNotSql;
 
 const strings = [
@@ -200,23 +199,22 @@ const sqlStrings = [
   sqlStringReturning('-- x', "'-- x'"),
   sqlStringReturning('/*', "'/*'"),
   sqlStringReturning("'", '"\'"'),
-  sqlStringReturning(42, '42', notText),
-  sqlStringReturning(-0, '-0', notText),
+  sqlStringReturning(42, '42'),
+  sqlStringReturning(-0, '-0'),
   sqlStringReturning(Number.NaN, 'Number.NaN', notSql),
   sqlStringReturning(
     Number.POSITIVE_INFINITY,
     'Number.POSITIVE_INFINITY',
     notSql
   ),
-  sqlStringReturning(1n, '1n', notText),
-  sqlStringReturning(true, 'true', notText),
-  sqlStringReturning(null, 'null', notText),
+  sqlStringReturning(1n, '1n'),
+  sqlStringReturning(true, 'true'),
+  sqlStringReturning(null, 'null'),
   sqlStringReturning(undefined, 'undefined', notSql),
   sqlStringReturning({}, '{}', notSql),
   sqlStringReturning(
     { toString: () => 'CURRENT_DATE' },
-    "{ toString: () => 'CURRENT_DATE' }",
-    notText
+    "{ toString: () => 'CURRENT_DATE' }"
   ),
   sqlStringReturning(new Date(0), 'new Date(0)', notSql),
   sqlStringReturning(
@@ -225,8 +223,8 @@ const sqlStrings = [
     notSql
   ),
   sqlStringReturning(Symbol('s'), "Symbol('s')", notSql),
-  sqlStringReturning([], '[]', notText),
-  sqlStringReturning([1, 2], '[1, 2]', notText),
+  sqlStringReturning([], '[]'),
+  sqlStringReturning([1, 2], '[1, 2]'),
   withSqlString(
     { toSqlString: async () => 'NOW()' },
     "{ toSqlString: async () => 'NOW()' }",
@@ -471,7 +469,7 @@ export const everyValue = [
   ...marks,
 ];
 
-/** Every value but the one whose SQL depends on the SQL mode its method receives, which the replacement of a helper does not pass. */
+/** Every value but the one whose SQL depends on the SQL mode its method receives, which the SQL wrapped by `raw` does not get. */
 export const helperValues = everyValue.filter((item) => item !== sqlModeProbe);
 
 export const identifiers = [
