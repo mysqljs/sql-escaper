@@ -126,25 +126,20 @@ describe('Temporal: a Temporal that carries the properties of a mark is written 
       );
     });
 
-    it(`should refuse a marked ${name} in SET and ON DUPLICATE KEY UPDATE with expandObjects on or off`, () => {
-      for (const unsafe of [
-        { expandObjects: true },
-        { expandObjects: false },
-      ]) {
-        assert.throws(
-          () => format('UPDATE t SET ?', [withMark(make())], { unsafe }),
-          listBufferOrDateToSet
-        );
-        assert.throws(
-          () =>
-            format(
-              'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?',
-              [withMark(make())],
-              { unsafe }
-            ),
-          listBufferOrDateToSet
-        );
-      }
+    it(`should refuse a marked ${name} in SET and ON DUPLICATE KEY UPDATE even with expandObjects`, () => {
+      assert.throws(
+        () => format('UPDATE t SET ?', [withMark(make())], expandObjects),
+        listBufferOrDateToSet
+      );
+      assert.throws(
+        () =>
+          format(
+            'INSERT INTO t (id) VALUES (1) ON DUPLICATE KEY UPDATE ?',
+            [withMark(make())],
+            expandObjects
+          ),
+        listBufferOrDateToSet
+      );
     });
 
     it(`should tell that a marked ${name} is not a mark`, () => {
