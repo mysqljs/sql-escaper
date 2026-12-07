@@ -20,6 +20,7 @@ import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { noOwnName } from './__utils__/noOwnName.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
+import { sqlStringResultNotSql } from './__utils__/sqlStringResultNotSql.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
 import { valuesNotArray } from './__utils__/valuesNotArray.ts';
@@ -718,6 +719,49 @@ describe('Migrating from 1.x: only a value raw() created is written as SQL, and 
       actual,
       "SELECT * FROM posts WHERE author_id IN (SELECT id FROM users WHERE name = 'it''s')"
     );
+  });
+});
+
+describe('Migrating from 1.x: a toSqlString result that is not SQL throws instead of being written', () => {
+  const sqlStrings = { unsafe: { toSqlString: true } };
+  const sql = 'SELECT * FROM t WHERE a = ?';
+
+  it('should throw for undefined, NaN, an object with no text of its own, and a Promise, which 1.x wrote as SQL', () => {
+    assert.throws(
+      () => format(sql, [{ toSqlString: () => undefined }], sqlStrings),
+      sqlStringResultNotSql
+    );
+    assert.throws(
+      () => format(sql, [{ toSqlString: () => Number.NaN }], sqlStrings),
+      sqlStringResultNotSql
+    );
+    assert.throws(
+      () => format(sql, [{ toSqlString: () => ({}) }], sqlStrings),
+      sqlStringResultNotSql
+    );
+    assert.throws(
+      () => format(sql, [{ toSqlString: async () => 'NOW()' }], sqlStrings),
+      sqlStringResultNotSql
+    );
+  });
+
+  it('should throw in raw for a result that is not a string', () => {
+    const missing = { toSqlString: () => undefined };
+
+    assert.throws(
+      // @ts-expect-error: testing the result of a toSqlString that returns undefined
+      () => format(sql, [raw(missing.toSqlString())]),
+      sqlNotString
+    );
+  });
+
+  it('should write a result that names a column, with raw or with toSqlString, as 1.x wrote it', () => {
+    const column = { toSqlString: () => 'undefined' };
+    const wrapped = format(sql, [raw(column.toSqlString())]);
+    const bridged = format(sql, [column], sqlStrings);
+
+    assert.strictEqual(wrapped, 'SELECT * FROM t WHERE a = undefined');
+    assert.strictEqual(bridged, 'SELECT * FROM t WHERE a = undefined');
   });
 });
 

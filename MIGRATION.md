@@ -781,6 +781,40 @@ format(
 // => "SELECT * FROM posts WHERE author_id IN (SELECT id FROM users WHERE name = 'it''s')"
 ```
 
+### A toSqlString result that is not SQL
+
+With `unsafe: { toSqlString: true }`, a result that [cannot be written as SQL](https://github.com/mysqljs/sql-escaper#tosqlstring), such as `undefined`, `NaN`, `{}`, or the `Promise` of an `async` method, throws a `TypeError`. It is removed on purpose: **1.x** wrote its text as SQL, which every server rejects, as an unknown column for `undefined` and `NaN` unless the table has one of that name, and as a syntax error for `[object Object]`. A string, a finite number, a boolean, a `bigint`, `null`, and an object with text of its own are still written. `raw` takes only a string, so it throws for these results too:
+
+```js
+const missing = { toSqlString: () => undefined };
+
+// 1.x
+format('SELECT * FROM t WHERE a = ?', [missing]); // 'SELECT * FROM t WHERE a = undefined'
+
+// 2.0
+format('SELECT * FROM t WHERE a = ?', [missing], {
+  unsafe: { toSqlString: true },
+}); // throws TypeError
+format('SELECT * FROM t WHERE a = ?', [raw(missing.toSqlString())]); // throws TypeError
+```
+
+Where the table has such a column, every server accepts the old output and compares with it. To write it on purpose, return its name as a string:
+
+```js
+const column = { toSqlString: () => 'undefined' };
+
+// 1.x
+format('SELECT * FROM t WHERE a = ?', [column]);
+
+// 2.0
+format('SELECT * FROM t WHERE a = ?', [raw(column.toSqlString())]);
+format('SELECT * FROM t WHERE a = ?', [column], {
+  unsafe: { toSqlString: true },
+});
+
+// => 'SELECT * FROM t WHERE a = undefined'
+```
+
 ### The Raw type
 
 In **TypeScript**, `Raw` describes only a value `raw` creates. Give an object of your own its own type, and wrap its SQL with `raw` to pass it as a `Raw`.
