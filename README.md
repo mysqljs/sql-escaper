@@ -782,7 +782,7 @@ It is deprecated: it keeps the output of code written for **1.x** while that cod
 
 ### Errors
 
-Given arguments of the types the package declares, every error it throws is a `TypeError` with a `code`, which stays the same when its message is reworded and tells who has to fix what:
+Every error the package's own checks throw is a `TypeError` with a `code`, which stays the same when its message is reworded and tells who has to fix what:
 
 | Code                               | Meaning                                                                                                                                                 | Example                                                                        |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -799,7 +799,7 @@ try {
 }
 ```
 
-An error thrown by your own code, such as a `toString` method, passes through as it is, with no code. In **TypeScript**, `ErrorCode` is the union of the three codes.
+An error thrown while the package reads what it was given passes through as it is, with no code, whether it comes from your own code (a `toString`, `toSqlString`, or getter), a proxy, an object that only imitates a built-in type, a query given to `format` that is not a string, or the runtime's stack limit. In **TypeScript**, `ErrorCode` is the union of the three codes.
 
 ---
 
