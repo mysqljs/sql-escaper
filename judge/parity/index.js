@@ -1,24 +1,39 @@
 import process from 'node:process';
-import { sections } from './corpus.js';
 import { findMissingHeadings } from './guide.js';
 import { printReport } from './report.js';
 import { checkCall, createTally } from './verdicts.js';
 
+/** Local time is UTC in the first zone, and in the second is off UTC by an offset that is not a whole number of hours, whatever the machine's zone. */
+const zones = ['UTC', 'Asia/Kolkata'];
+
 const secondsSince = (from) => ((performance.now() - from) / 1000).toFixed(1);
 
+const runIn = (zone) => {
+  // biome-ignore lint/style/noProcessEnv: the runtime reads the zone of local time from TZ, even after it starts
+  process.env.TZ = zone;
+};
+
+runIn(zones[0]);
+
+// The corpus builds its dates in local time as it loads.
+const { sections } = await import('./corpus.js');
 const start = performance.now();
 const missingHeadings = await findMissingHeadings();
 const tally = createTally();
 
-for (const section of sections) {
-  const sectionStart = performance.now();
-  const callsBefore = tally.calls;
+for (const zone of zones) {
+  runIn(zone);
 
-  section.run((args) => checkCall(tally, section.shape, args));
+  for (const section of sections) {
+    const sectionStart = performance.now();
+    const callsBefore = tally.calls;
 
-  console.log(
-    `${section.title}: ${tally.calls - callsBefore} calls in ${secondsSince(sectionStart)} seconds`
-  );
+    section.run((args) => checkCall(tally, section.shape, args, zone));
+
+    console.log(
+      `${section.title}, with TZ=${zone}: ${tally.calls - callsBefore} calls in ${secondsSince(sectionStart)} seconds`
+    );
+  }
 }
 
 console.log();

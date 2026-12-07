@@ -18,7 +18,8 @@ const outcomeLine = (outcome) =>
     ? `=> ${resultSource(outcome.result)}`
     : `throws ${describeError(outcome.error)}`;
 
-const printExample = ({ shape, args, before, restated, afterEach }) => {
+const printExample = ({ zone, shape, args, before, restated, afterEach }) => {
+  console.log(`    with TZ=${zone}`);
   console.log(`    1.10.3  ${shape.v1Source(args, 'v1')}`);
   console.log(`            ${outcomeLine(before)}`);
 

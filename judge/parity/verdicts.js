@@ -155,8 +155,8 @@ const restate = (shape, args, changes) => {
   };
 };
 
-/** Makes the 1.x call and each 2.0 call the guide translates it to, then counts the verdict of each 2.0 call. */
-export const checkCall = (tally, shape, args) => {
+/** Makes the 1.x call and each 2.0 call the guide translates it to, then counts the verdict of each 2.0 call. The reproductions of the call name `zone`, the time zone the process runs it in. */
+export const checkCall = (tally, shape, args, zone) => {
   const before = outcomeOf(() => shape.v1(args, 'v1'));
   const outcomes = shape.forms.map((form) => outcomeOf(() => form.call(args)));
   const changes = findDocumentedChanges(shape, args);
@@ -164,6 +164,7 @@ export const checkCall = (tally, shape, args) => {
     changes.length === 0 ? undefined : restate(shape, args, changes);
   const example = {
     size: sizeOf(args),
+    zone,
     shape,
     args,
     before,
