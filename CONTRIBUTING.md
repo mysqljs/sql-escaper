@@ -72,6 +72,17 @@ To try queries other than those **CI** runs, set `JUDGE_SEED` to replace the see
 JUDGE_SEED=7 JUDGE_TEXTS=1000 bun run judge
 ```
 
+### Parity with 1.x
+
+The parity check calls **1.10.3** and **2.0** on a fixed, seeded corpus, each call translated as the migration guide says, and fails when **2.0** writes something else or refuses for a reason the guide does not explain. It prints how many calls reach each verdict and each guide entry, and the smallest calls that reproduce each difference. **CI** runs it on every pull request, next to the judge. It needs only **Bun**:
+
+```sh
+bun --bun run build:esm
+bun run parity
+```
+
+The check explains a difference only through a guide entry it names by its heading, and fails when that heading is gone from the guide.
+
 ---
 
 ### Lint
