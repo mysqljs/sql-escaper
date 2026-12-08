@@ -127,6 +127,11 @@ const printUnexplained = (tally) => {
   }
 };
 
+export const printSummary = (tally) => {
+  printCountsByShape(tally);
+  printUnexplained(tally);
+};
+
 export const printReport = (tally) => {
   printTranslations();
   printCountsByShape(tally);

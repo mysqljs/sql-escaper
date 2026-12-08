@@ -74,7 +74,7 @@ JUDGE_SEED=7 JUDGE_TEXTS=1000 bun run judge
 
 ### Parity with 1.x
 
-The parity check calls **1.10.3** and **2.0** on a fixed, seeded corpus, each call translated as the migration guide says, with local time in UTC, in `Asia/Kolkata`, five and a half hours east of UTC, and in `America/St_Johns`, three and a half hours west of UTC, or two and a half in daylight saving time. It fails when **2.0** writes other SQL than **1.10.3**, or writes where **1.10.3** throws, unless a documented change of the guide explains it, and when **2.0** refuses a call that **1.10.3** writes with an error that no guide entry explains for that call. It prints how many calls reach each verdict and each guide entry, and the smallest calls that reproduce each difference. **CI** runs it next to the judge. It needs **Bun** 1.4 or later, which has `Temporal`:
+The parity check calls **1.10.3** and **2.0** on a fixed, seeded corpus, each call translated as the migration guide says, with local time in UTC, in `Asia/Kolkata`, five and a half hours east of UTC, and in `America/St_Johns`, three and a half hours west of UTC, or two and a half in daylight saving time. It fails when **2.0** writes other SQL than **1.10.3**, or writes where **1.10.3** throws, unless a documented change of the guide explains it, and when **2.0** refuses a call that **1.10.3** writes with an error that no guide entry explains for that call. A passing run prints how many calls reach each verdict, and a failing one, or a run with `--verbose`, also prints how many calls reach each guide entry, with examples, and the smallest calls that reproduce each difference. **CI** runs it next to the judge. It needs **Bun** 1.4 or later, which has `Temporal`:
 
 ```sh
 bun --bun run build:esm

@@ -7,12 +7,13 @@ import {
   writeCounts,
 } from './counts.js';
 import { findMissingHeadings } from './guide.js';
-import { printReport } from './report.js';
+import { printReport, printSummary } from './report.js';
 import { checkCall, createTally, takeDigest } from './verdicts.js';
 
 /** Local time is UTC in the first zone, is off UTC by an offset that is not a whole number of hours in the second, and in the third is west of UTC, off by such an offset, and changes for daylight saving time, whatever the machine's zone. */
 const zones = ['UTC', 'Asia/Kolkata', 'America/St_Johns'];
 const writesCounts = process.argv.includes('--write-counts');
+const verbose = process.argv.includes('--verbose');
 const pinCommand = '`bun run parity --write-counts`';
 
 const secondsSince = (from) => ((performance.now() - from) / 1000).toFixed(1);
@@ -32,6 +33,7 @@ const tally = createTally();
 const digests = Object.fromEntries(
   sections.map((section) => [section.title, {}])
 );
+const sectionLines = [];
 
 for (const zone of zones) {
   runIn(zone);
@@ -45,20 +47,11 @@ for (const zone of zones) {
     );
     digests[section.title][zone] = takeDigest(tally);
 
-    console.log(
+    sectionLines.push(
       `${section.title}, with TZ=${zone}: ${tally.calls - callsBefore} calls in ${secondsSince(sectionStart)} seconds`
     );
   }
 }
-
-console.log();
-printReport(tally);
-console.log(`\nChecked in ${secondsSince(start)} seconds`);
-
-for (const heading of missingHeadings)
-  console.error(
-    `\nMIGRATION.md has no heading "${heading}", which the check names as the entry that explains a change: restore the heading, or point the check at the entry that explains it now`
-  );
 
 const counts = countsOf(tally, digests);
 const { pinned, problem } = writesCounts
@@ -68,6 +61,30 @@ const changedCounts =
   pinned === undefined ? [] : findChangedCounts(pinned, counts);
 const movedDigests =
   pinned === undefined ? [] : findMovedDigests(pinned, counts);
+const unexplained = Array.from(tally.unexplained.values()).reduce(
+  (total, { count }) => total + count,
+  0
+);
+const failed =
+  missingHeadings.length > 0 ||
+  problem !== undefined ||
+  changedCounts.length > 0 ||
+  movedDigests.length > 0 ||
+  unexplained > 0;
+
+if (verbose || failed) {
+  for (const line of sectionLines) console.log(line);
+
+  console.log();
+  printReport(tally);
+} else printSummary(tally);
+
+console.log(`\nChecked in ${secondsSince(start)} seconds`);
+
+for (const heading of missingHeadings)
+  console.error(
+    `\nMIGRATION.md has no heading "${heading}", which the check names as the entry that explains a change: restore the heading, or point the check at the entry that explains it now`
+  );
 
 if (writesCounts) {
   await writeCounts(counts);
@@ -103,21 +120,9 @@ if (changedCounts.length > 0 || movedDigests.length > 0)
     `\nWhen the change is intended, pin the new counts and digests with ${pinCommand} and commit them with it: the pull request must say why each count and each section listed above moved`
   );
 
-const unexplained = Array.from(tally.unexplained.values()).reduce(
-  (total, { count }) => total + count,
-  0
-);
-
 if (unexplained > 0)
   console.error(
     `\n${unexplained} comparisons are unexplained: in each call listed above, 2.0 writes other SQL than 1.10.3, writes where 1.10.3 throws, or refuses for a reason MIGRATION.md does not explain`
   );
 
-if (
-  missingHeadings.length > 0 ||
-  problem !== undefined ||
-  changedCounts.length > 0 ||
-  movedDigests.length > 0 ||
-  unexplained > 0
-)
-  process.exitCode = 1;
+if (failed) process.exitCode = 1;

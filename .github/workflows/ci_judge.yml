@@ -59,7 +59,7 @@ jobs:
           bun-version: 'latest'
 
       - name: 📦 Installing Dependencies
-        run: bun ci
+        run: bun ci --no-summary
 
       - name: 🚀 Building SQL Escaper
         run: bun --bun run build:esm
