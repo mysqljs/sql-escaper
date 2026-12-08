@@ -33,10 +33,36 @@ jobs:
           bun-version: 'latest'
 
       - name: 📦 Installing Dependencies
-        run: bun ci
+        run: bun ci --no-summary
 
       - name: 🚀 Building SQL Escaper
         run: bun --bun run build:esm
 
       - name: ⚖️ Judging Formatted Values
         run: bun run judge
+
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    name: Parity with 1.x
+    permissions:
+      contents: read
+    steps:
+      - name: ➕ Actions - Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: ➕ Actions - Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 'latest'
+
+      - name: 📦 Installing Dependencies
+        run: bun ci --no-summary
+
+      - name: 🚀 Building SQL Escaper
+        run: bun --bun run build:esm
+
+      - name: 🪞 Comparing with 1.x
+        run: bun run parity

@@ -38,6 +38,11 @@ describe('Named placeholders: each name turns into a placeholder that takes its 
       expected: { sql: 'SELECT ?', values: ['twelve'] },
     },
     {
+      name: 'a name that ends before a dollar sign',
+      sql: 'SELECT :id$x',
+      expected: { sql: 'SELECT ?$x', values: [7] },
+    },
+    {
       name: 'a name made of digits that ends at the first letter',
       sql: 'SELECT :1abc',
       expected: { sql: 'SELECT ?abc', values: ['one'] },

@@ -1,21 +1,25 @@
+import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { docker } from '@pokujs/docker';
-import { host, servers } from './servers.js';
+import { host, ServerFailure, servers } from './servers.js';
 
-const project = docker.compose({
-  file: fileURLToPath(new URL('compose.yaml', import.meta.url)),
-  verbose: true,
-});
+const composeFile = fileURLToPath(new URL('compose.yaml', import.meta.url));
+const project = docker.compose({ file: composeFile, verbose: true });
 
 let lastCommand = Promise.resolve(true);
 let removal = null;
 
-const run = async (command, purpose) => {
+if (!process.argv.includes('--verbose'))
+  // biome-ignore lint/style/noProcessEnv: Docker Compose reads its progress mode from COMPOSE_PROGRESS, which its commands inherit
+  process.env.COMPOSE_PROGRESS = 'quiet';
+
+const run = async (command, purpose, Failure = Error) => {
   lastCommand = command();
 
   if (!(await lastCommand))
-    throw new Error(
+    throw new Failure(
       `Docker Compose could not ${purpose}: check that Docker with Compose is installed and running, and read Docker's output above`
     );
 };
@@ -56,5 +60,29 @@ export const startServers = async () => {
   if (removal !== null)
     throw new Error('The judge stopped before it started the servers');
 
-  await run(() => project.up(), 'start the servers');
+  await run(() => project.up(), 'start the servers', ServerFailure);
+};
+
+const printCompose = (...commandArguments) =>
+  new Promise((resolve) => {
+    const child = spawn(
+      'docker',
+      ['compose', '--file', composeFile, ...commandArguments],
+      { stdio: ['ignore', 'inherit', 'inherit'] }
+    );
+
+    child.once('error', (error) => {
+      console.error(error.message);
+      resolve();
+    });
+    child.once('close', resolve);
+  });
+
+export const printContainers = async () => {
+  console.log(
+    '\nThe containers of the servers and their logs, before the judge removes them:'
+  );
+
+  await printCompose('ps', '--all');
+  await printCompose('logs');
 };

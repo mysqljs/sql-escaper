@@ -1,9 +1,12 @@
 import { constants } from 'node:os';
 import process from 'node:process';
 import { runBatch } from './batch.js';
-import { removeServers, startServers } from './compose.js';
+import { printContainers, removeServers, startServers } from './compose.js';
+import { ServerFailure } from './servers.js';
 
 const wholeNumber = /^\d+$/;
+
+const secondsSince = (start) => Math.round((Date.now() - start) / 1000);
 
 const readOverride = (name, minimum, maximum) => {
   // biome-ignore lint/style/noProcessEnv: the environment overrides the seed and number of texts for an ad hoc local run
@@ -119,6 +122,7 @@ const stopOnSignal = (signal) => {
     .finally(() => process.exit());
 };
 
+const judgeStart = Date.now();
 const failures = [];
 
 process.once('SIGINT', stopOnSignal);
@@ -131,12 +135,18 @@ try {
     const start = Date.now();
     const report = await runBatch(batch);
 
-    printBatch(batch, report, Math.round((Date.now() - start) / 1000));
+    printBatch(batch, report, secondsSince(start));
     failures.push(...failuresOf(batch, report));
   }
+} catch (error) {
+  if (error instanceof ServerFailure) await printContainers();
+
+  throw error;
 } finally {
   await removeServers();
 }
+
+console.log(`\nJudged in ${secondsSince(judgeStart)} seconds`);
 
 if (failures.length > 0) {
   console.error(`\n${failures.join('\n')}`);

@@ -526,6 +526,8 @@ format('SELECT ?', [raw(point.toSqlString())]);
 // => 'SELECT POINT(1, 2)'
 ```
 
+A method that returns anything other than a string, such as a number, is wrapped as `raw(String(value.toSqlString()))`.
+
 Inside an expanded object, raw values are preserved **(discouraged)**:
 
 ```js
@@ -740,7 +742,7 @@ format('SELECT ?', [point], options);
 // => 'SELECT POINT(1, 2)'
 ```
 
-A result that cannot be written as SQL, such as `undefined`, `NaN`, a date, a `Symbol`, a function, or an object whose text is missing or is only its type, like a plain object or a `Promise`, throws a `TypeError`:
+A result that cannot be written as SQL, such as `undefined`, `NaN`, a `Date`, a `Temporal` value, a `Symbol`, a function, or an object whose text is missing or is only its type, like a plain object or a `Promise`, throws a `TypeError`:
 
 ```js
 escape({ toSqlString: async () => 'NOW()' }, options); // throws TypeError
@@ -748,7 +750,7 @@ escape({ toSqlString: async () => 'NOW()' }, options); // throws TypeError
 
 > [!CAUTION]
 >
-> The method is looked up through the prototype chain, so code that sets a function on `Object.prototype.toSqlString` makes every plain object, such as a request body parsed from JSON, write the SQL that function returns. Wrap the SQL your code builds with `raw(value.toSqlString())` instead.
+> The method is looked up through the prototype chain, so code that sets a function on `Object.prototype.toSqlString` makes every plain object, such as a request body parsed from JSON, write the SQL that function returns. Wrap the SQL your code builds with [`raw`](#raw) instead.
 
 It is deprecated: it keeps the output of code written for **1.x** while that code moves to `raw`, and it goes away in a later major version.
 
