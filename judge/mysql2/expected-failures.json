@@ -1,0 +1,15 @@
+{
+  "test/integration/connection/test-nested-tables-query.test.mts": ["Values"],
+  "test/integration/connection/test-query-zero.test.mts": ["Values"],
+  "test/integration/connection/test-select-json.test.mts": ["Values"],
+  "test/integration/connection/test-transaction-commit.test.mts": ["Values"],
+  "test/integration/connection/test-transaction-rollback.test.mts": ["Values"],
+  "test/integration/connection/test-type-cast-null-fields.test.mts": ["Values"],
+  "test/integration/connection/test-typecast.test.mts": ["Values"],
+  "test/integration/named-placeholders.test.mts": ["Values"],
+  "test/unit/connection/test-named-placeholders-resolve.test.mts": ["Values"],
+  "test/unit/parsers/stringify-objects-as-true.test.mts": [
+    "stringifyObjects: true"
+  ],
+  "test/unit/protocol/SqlString.test.mts": ["NaN and Infinity", "Values"]
+}
