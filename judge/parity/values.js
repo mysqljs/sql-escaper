@@ -50,7 +50,7 @@ const v1Values = {
     `{ [Symbol.for('sql-escaper.expand')]: true, value: ${sourceOf(object)} }`,
 };
 
-/** The marks 2.0 builds, and a mark built by hand as code written for 1.x builds it. */
+/** The marks 2.x builds, and a mark built by hand as code written for 1.x builds it. */
 const v2Marks = {
   expand: (object, columns) =>
     columns === undefined ? expand(object) : expand(object, { columns }),
@@ -67,9 +67,9 @@ const v2Marks = {
  * How each side writes a value that the guide translates.
  *
  * - `v1`: the value as code written for 1.x builds it.
- * - `restated`: the value 1.x would need to write what "An object with a toSqlString method" says 2.0 writes, an object marked with `expand` and expanded without its methods.
- * - `drivers`: the value 2.0 receives with the unsafe uses of "Drivers", which still write the SQL of a `toSqlString` method.
- * - `wrapped`: the value 2.0 receives without that unsafe use, with that SQL wrapped by `raw` as "An object with a toSqlString method" says.
+ * - `restated`: the value 1.x would need to write what "An object with a toSqlString method" says 2.x writes, an object marked with `expand` and expanded without its methods.
+ * - `drivers`: the value 2.x receives with the unsafe uses of "Drivers", which still write the SQL of a `toSqlString` method.
+ * - `wrapped`: the value 2.x receives without that unsafe use, with that SQL wrapped by `raw` as "An object with a toSqlString method" says.
  */
 const dialects = {
   v1: v1Values,

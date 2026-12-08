@@ -132,7 +132,7 @@ const preparedForEscape = createPreparedOptions();
 const preparedForEscapeId = createPreparedOptions();
 const preparedForToPositional = createPreparedOptions();
 
-/** The values argument 2.0 receives in place of the one 1.x received. */
+/** The values argument 2.x receives in place of the one 1.x received. */
 export const formatValuesOf = (callArguments) =>
   callArguments.values.build('drivers', callArguments.sqlMode.build());
 
@@ -225,9 +225,9 @@ const placedAlone = (callArguments) =>
   placeValues([driversValue(callArguments)]);
 
 /**
- * Each 1.x call shape, with the 2.0 calls the guide translates it to.
+ * Each 1.x call shape, with the 2.x calls the guide translates it to.
  *
- * Values, SQL texts, and settings pass through as they are: only the shape of the call changes. The 1.x call builds its values in the dialect it is given, `v1` unless a documented change restates them. `placed` tells where 2.0 writes each value the call receives.
+ * Values, SQL texts, and settings pass through as they are: only the shape of the call changes. The 1.x call builds its values in the dialect it is given, `v1` unless a documented change restates them. `placed` tells where 2.x writes each value the call receives.
  */
 export const shapes = {
   format: {

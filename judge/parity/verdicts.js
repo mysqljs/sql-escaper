@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { findDocumentedChanges, findErrorEntry } from './guide.js';
 
-/** Both refusals count apart by whether the error 2.0 throws carries a code of the package, which every entry of the guide promises. */
+/** Both refusals count apart by whether the error 2.x throws carries a code of the package, which every entry of the guide promises. */
 export const verdict = {
   same: 'same',
-  bothRefuseCoded: 'both refuse, 2.0 with a code',
-  bothRefuseUncoded: 'both refuse, 2.0 without a code',
+  bothRefuseCoded: 'both refuse, 2.x with a code',
+  bothRefuseUncoded: 'both refuse, 2.x without a code',
   refusedAsGuided: 'refused as the guide explains',
   documentedChange: 'documented output change',
   unexplained: 'unexplained',
@@ -40,7 +40,7 @@ export const describeError = (error) =>
     ? `${error.name}${codeInBrackets(error)}: ${error.message}`
     : `a thrown ${typeof error}`;
 
-/** Judges one 2.0 call against the 1.x call it must match, by the table of verdicts. */
+/** Judges one 2.x call against the 1.x call it must match, by the table of verdicts. */
 const judge = (shape, callArguments, expected, after) => {
   if (after.error === undefined) {
     if (
@@ -53,8 +53,8 @@ const judge = (shape, callArguments, expected, after) => {
       verdict: verdict.unexplained,
       reason:
         expected.error === undefined
-          ? '2.0 writes other SQL than 1.x'
-          : '2.0 writes SQL where 1.x throws',
+          ? '2.x writes other SQL than 1.x'
+          : '2.x writes SQL where 1.x throws',
     };
   }
 
@@ -68,7 +68,7 @@ const judge = (shape, callArguments, expected, after) => {
   if (!isCoded(after.error))
     return {
       verdict: verdict.unexplained,
-      reason: `2.0 throws an error without a code of the package where 1.x writes: ${describeError(after.error).replace(digits, 'N')}`,
+      reason: `2.x throws an error without a code of the package where 1.x writes: ${describeError(after.error).replace(digits, 'N')}`,
     };
 
   const entry = findErrorEntry(shape, callArguments, after.error);
@@ -76,13 +76,13 @@ const judge = (shape, callArguments, expected, after) => {
   if (entry === undefined)
     return {
       verdict: verdict.unexplained,
-      reason: `2.0 throws an error that no guide entry explains for ${shape.name}, where 1.x writes: ${describeError(after.error).replace(digits, 'N')}`,
+      reason: `2.x throws an error that no guide entry explains for ${shape.name}, where 1.x writes: ${describeError(after.error).replace(digits, 'N')}`,
     };
 
   return { verdict: verdict.refusedAsGuided, headings: [entry.heading] };
 };
 
-/** Judges a 2.0 call that a documented change applies to: a verdict the call reaches on its own stands, and otherwise the restated 1.x call, which writes what the change's entry says 2.0 writes, must explain it. Only a call that writes what the restated call writes is a documented output change. */
+/** Judges a 2.x call that a documented change applies to: a verdict the call reaches on its own stands, and otherwise the restated 1.x call, which writes what the change's entry says 2.x writes, must explain it. Only a call that writes what the restated call writes is a documented output change. */
 const judgeChanged = (
   shape,
   callArguments,
@@ -130,7 +130,7 @@ export const createTally = () => ({
   digest: createDigest(),
 });
 
-/** Ends the digest of the comparisons since the last one ended: the verdict, the code of the error 2.0 throws, and the guide entries of each, in order. */
+/** Ends the digest of the comparisons since the last one ended: the verdict, the code of the error 2.x throws, and the guide entries of each, in order. */
 export const takeDigest = (tally) => {
   const { pending, hash } = tally.digest;
 
@@ -210,7 +210,7 @@ const restate = (shape, callArguments, changes) => {
   };
 };
 
-/** Makes the 1.x call and each 2.0 call the guide translates it to, then counts the verdict of each 2.0 call. The reproductions of the call name `zone`, the time zone the process runs it in. */
+/** Makes the 1.x call and each 2.x call the guide translates it to, then counts the verdict of each 2.x call. The reproductions of the call name `zone`, the time zone the process runs it in. */
 export const checkCall = (tally, shape, callArguments, zone) => {
   const before = outcomeOf(() => shape.v1(callArguments, 'v1'));
   const outcomes = shape.forms.map((form) =>
@@ -270,7 +270,7 @@ export const checkCall = (tally, shape, callArguments, zone) => {
   if (disagree(shape, outcomes))
     countIn(
       tally.unexplained,
-      `${shape.name}: the 2.0 calls write different SQL from each other`,
+      `${shape.name}: the 2.x calls write different SQL from each other`,
       unexplainedKept,
       example
     );

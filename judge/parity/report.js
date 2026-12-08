@@ -38,7 +38,7 @@ const printExample = ({
   }
 
   for (const { form, after } of afterEach) {
-    console.log(`    2.0     ${form.source(callArguments)}`);
+    console.log(`    2.x     ${form.source(callArguments)}`);
     console.log(`            ${outcomeLine(after)}`);
   }
 };
@@ -78,7 +78,7 @@ const printTranslations = () => {
 const printCountsByShape = (tally) => {
   console.table(Object.fromEntries(tally.byShape));
   console.log(
-    `${tally.calls} calls to 1.x, each compared with the 2.0 calls the guide translates it to: ${tally.checks} comparisons`
+    `${tally.calls} calls to 1.x, each compared with the 2.x calls the guide translates it to: ${tally.checks} comparisons`
   );
 };
 

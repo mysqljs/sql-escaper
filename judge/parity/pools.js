@@ -622,7 +622,7 @@ const settingsOf = (name, items, tags = tag.none) =>
 
 const settingOf = (value) => constant(value);
 
-/** Every setting, split into the ones 2.0 reads and the ones it refuses with a `TypeError`. */
+/** Every setting, split into the ones 2.x reads and the ones it refuses with a `TypeError`. */
 export const settings = {
   stringifyObjects: settingsOf(
     'stringifyObjects',

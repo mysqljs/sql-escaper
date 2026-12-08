@@ -122,7 +122,7 @@ if (changedCounts.length > 0 || movedDigests.length > 0)
 
 if (unexplained > 0)
   console.error(
-    `\n${unexplained} comparisons are unexplained: in each call listed above, 2.0 writes other SQL than 1.x, writes where 1.x throws, or refuses for a reason MIGRATION.md does not explain`
+    `\n${unexplained} comparisons are unexplained: in each call listed above, 2.x writes other SQL than 1.x, writes where 1.x throws, or refuses for a reason MIGRATION.md does not explain`
   );
 
 if (failed) process.exitCode = 1;

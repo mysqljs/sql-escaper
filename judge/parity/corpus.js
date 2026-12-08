@@ -22,7 +22,7 @@ const [stringifyObjectsLeftOut] = settings.stringifyObjects;
 const [timezoneLeftOut] = timezones.accepted;
 const [sqlModeLeftOut] = sqlModes.accepted;
 
-/** Each setting 2.0 refuses, given alone: a timezone with the SQL mode left out, or a SQL mode with the timezone left out. */
+/** Each setting 2.x refuses, given alone: a timezone with the SQL mode left out, or a SQL mode with the timezone left out. */
 const refusedSettings = [
   ...timezones.refused.map((timezone) => ({
     timezone,
@@ -153,7 +153,7 @@ const formatOtherShapes = (seed, rounds) => ({
   },
 });
 
-/** Visits each combination of the settings 2.0 reads, then each setting it refuses, alone, with every stringifyObjects. */
+/** Visits each combination of the settings 2.x reads, then each setting it refuses, alone, with every stringifyObjects. */
 const forEachSetting = (visit, withStringifyObjects) => {
   const stringifyChoices = withStringifyObjects
     ? settings.stringifyObjects
@@ -204,7 +204,7 @@ const lookalikeQueries = [
   'SELECT ?? FROM t WHERE id = ?',
 ].map((sql) => constant(sql));
 
-/** Each object that looks like a mark, before a value written as it is and before a number 2.0 refuses, whose guide entry reads where the object lands too. */
+/** Each object that looks like a mark, before a value written as it is and before a number 2.x refuses, whose guide entry reads where the object lands too. */
 const formatMarkLookalikes = {
   title:
     'format on objects that carry the symbol of a mark without being one, with every setting',

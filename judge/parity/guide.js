@@ -40,7 +40,7 @@ const itemsAtEveryDepth = (value) =>
     ? [value, ...Array.from(value).flatMap(itemsAtEveryDepth)]
     : [value];
 
-/** Each value 2.0 writes as a value: the ones the call places, and the columns of the objects it expands, with the items of their lists. */
+/** Each value 2.x writes as a value: the ones the call places, and the columns of the objects it expands, with the items of their lists. */
 const writtenValuesOf = ({ values, pairs, expanded }) =>
   [...values, ...pairs, ...expanded.flatMap(columnValuesOf)].flatMap(
     itemsAtEveryDepth
@@ -50,7 +50,7 @@ const writtenValuesOf = ({ values, pairs, expanded }) =>
 const namesIn = (value) =>
   Array.isArray(value) ? Array.from(value, namesIn).flat() : [value];
 
-/** Each name 2.0 writes: the ones the call places, and the keys of each `Map` it expands. */
+/** Each name 2.x writes: the ones the call places, and the keys of each `Map` it expands. */
 const namesOf = ({ names, expanded }) => [
   ...names.flatMap(namesIn),
   ...expanded
@@ -128,7 +128,7 @@ const holdsSql = (list) =>
 const holdsTag = (wanted) => (_shape, callArguments) =>
   hasTag(callArguments, wanted);
 
-/** Where the call places each value, read once for all the 2.0 calls that translate it. */
+/** Where the call places each value, read once for all the 2.x calls that translate it. */
 const placementOf = (shape, callArguments) => {
   let placement = placements.get(callArguments);
 
@@ -144,9 +144,9 @@ const placing = (test) => (shape, callArguments) =>
   test(placementOf(shape, callArguments), callArguments);
 
 /**
- * The guide entry that explains each error 2.0 throws where 1.x writes: its code, the start of its message, the 1.x calls the entry covers, and whether the call places a value the entry says 2.0 refuses where 2.0 writes it, as the entry names it.
+ * The guide entry that explains each error 2.x throws where 1.x writes: its code, the start of its message, the 1.x calls the entry covers, and whether the call places a value the entry says 2.x refuses where 2.x writes it, as the entry names it.
  *
- * A row that reads where values land knows where each one goes, but not which one 2.0 refused. An error that matches no row is unexplained.
+ * A row that reads where values land knows where each one goes, but not which one 2.x refused. An error that matches no row is unexplained.
  */
 const explainedErrors = [
   {
@@ -272,12 +272,12 @@ const explainedErrors = [
 const ownSqlMode = constant({});
 const localTimezone = constant('local');
 
-/** Each output 2.0 changed on purpose, with the guide entry that documents it: the calls it applies to, and how it restates the 1.x call into one that writes what the entry says 2.0 writes. */
+/** Each output 2.x changed on purpose, with the guide entry that documents it: the calls it applies to, and how it restates the 1.x call into one that writes what the entry says 2.x writes. */
 export const documentedChanges = [
   {
     heading: 'sqlMode',
     reason:
-      'an inherited ansiQuotes no longer counts, so 2.0 reads the SQL mode as 1.x read one without it',
+      'an inherited ansiQuotes no longer counts, so 2.x reads the SQL mode as 1.x read one without it',
     applies: (_shape, callArguments) =>
       hasTag(callArguments, tag.inheritedSqlMode),
     restate: ({ callArguments, dialect }) => ({
