@@ -27,12 +27,12 @@ const printExample = ({
   afterEach,
 }) => {
   console.log(`    with TZ=${zone}`);
-  console.log(`    1.10.3  ${shape.v1Source(callArguments, 'v1')}`);
+  console.log(`    1.x     ${shape.v1Source(callArguments, 'v1')}`);
   console.log(`            ${outcomeLine(before)}`);
 
   if (restated !== undefined) {
     console.log(
-      `    1.10.3, restated as the documented change says: ${shape.v1Source(restated.callArguments, restated.dialect)}`
+      `    1.x, restated as the documented change says: ${shape.v1Source(restated.callArguments, restated.dialect)}`
     );
     console.log(`            ${outcomeLine(restated.outcome)}`);
   }
@@ -78,7 +78,7 @@ const printTranslations = () => {
 const printCountsByShape = (tally) => {
   console.table(Object.fromEntries(tally.byShape));
   console.log(
-    `${tally.calls} calls to 1.10.3, each compared with the 2.0 calls the guide translates it to: ${tally.checks} comparisons`
+    `${tally.calls} calls to 1.x, each compared with the 2.0 calls the guide translates it to: ${tally.checks} comparisons`
   );
 };
 

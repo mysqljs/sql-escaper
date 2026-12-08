@@ -44,7 +44,7 @@ jobs:
   parity:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    name: Parity with 1.10.3
+    name: Parity with 1.x
     permissions:
       contents: read
     steps:
@@ -64,5 +64,5 @@ jobs:
       - name: 🚀 Building SQL Escaper
         run: bun --bun run build:esm
 
-      - name: 🪞 Comparing with 1.10.3
+      - name: 🪞 Comparing with 1.x
         run: bun run parity

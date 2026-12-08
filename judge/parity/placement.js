@@ -30,14 +30,14 @@ export const placeExpanded = (object) => ({
   expanded: [object],
 });
 
-/** A value 1.10.3 writes as a column named after its index where it expands objects, and as its index elsewhere, each between characters of a private use that no query of the corpus holds. */
+/** A value 1.x writes as a column named after its index where it expands objects, and as its index elsewhere, each between characters of a private use that no query of the corpus holds. */
 const standIn = (_value, index) => ({
   [`\uE002${index}\uE003`]: 1,
   toString: () => `\uE000${index}\uE001`,
 });
 
 /**
- * Places the values of a `format` call as 1.10.3 reads its query in the call's SQL mode: 1.10.3 formats it with a stand-in for each value, expanding objects as `stringifyObjects` left false asks, and the stand-ins it writes tell where each value lands.
+ * Places the values of a `format` call as 1.x reads its query in the call's SQL mode: 1.x formats it with a stand-in for each value, expanding objects as `stringifyObjects` left false asks, and the stand-ins it writes tell where each value lands.
  *
  * `expandsObjects` tells whether the 2.0 call expands an unmarked object where a SET clause expects pairs.
  */

@@ -53,8 +53,8 @@ const judge = (shape, callArguments, expected, after) => {
       verdict: verdict.unexplained,
       reason:
         expected.error === undefined
-          ? '2.0 writes other SQL than 1.10.3'
-          : '2.0 writes SQL where 1.10.3 throws',
+          ? '2.0 writes other SQL than 1.x'
+          : '2.0 writes SQL where 1.x throws',
     };
   }
 
@@ -68,7 +68,7 @@ const judge = (shape, callArguments, expected, after) => {
   if (!isCoded(after.error))
     return {
       verdict: verdict.unexplained,
-      reason: `2.0 throws an error without a code of the package where 1.10.3 writes: ${describeError(after.error).replace(digits, 'N')}`,
+      reason: `2.0 throws an error without a code of the package where 1.x writes: ${describeError(after.error).replace(digits, 'N')}`,
     };
 
   const entry = findErrorEntry(shape, callArguments, after.error);
@@ -76,7 +76,7 @@ const judge = (shape, callArguments, expected, after) => {
   if (entry === undefined)
     return {
       verdict: verdict.unexplained,
-      reason: `2.0 throws an error that no guide entry explains for ${shape.name}, where 1.10.3 writes: ${describeError(after.error).replace(digits, 'N')}`,
+      reason: `2.0 throws an error that no guide entry explains for ${shape.name}, where 1.x writes: ${describeError(after.error).replace(digits, 'N')}`,
     };
 
   return { verdict: verdict.refusedAsGuided, headings: [entry.heading] };

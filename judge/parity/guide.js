@@ -144,7 +144,7 @@ const placing = (test) => (shape, callArguments) =>
   test(placementOf(shape, callArguments), callArguments);
 
 /**
- * The guide entry that explains each error 2.0 throws where 1.10.3 writes: its code, the start of its message, the 1.x calls the entry covers, and whether the call places a value the entry says 2.0 refuses where 2.0 writes it, as the entry names it.
+ * The guide entry that explains each error 2.0 throws where 1.x writes: its code, the start of its message, the 1.x calls the entry covers, and whether the call places a value the entry says 2.0 refuses where 2.0 writes it, as the entry names it.
  *
  * A row that reads where values land knows where each one goes, but not which one 2.0 refused. An error that matches no row is unexplained.
  */

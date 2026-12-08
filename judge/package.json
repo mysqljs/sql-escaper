@@ -4,6 +4,6 @@
   "devDependencies": {
     "@pokujs/docker": "1.0.0",
     "mysql2": "^3.26.0",
-    "sql-escaper-v1": "npm:sql-escaper@1.10.3"
+    "sql-escaper-v1": "npm:sql-escaper@1.x"
   }
 }
