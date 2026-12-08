@@ -3,11 +3,11 @@ import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 import { stopCommands } from './commands.js';
+import { readResults } from './report.js';
 import {
   compareWithExpected,
   countByEntry,
   readExpectedFailures,
-  readResults,
 } from './results.js';
 import { address, removeServer, startServer, waitForServer } from './server.js';
 import { prepareSuite, runSuite } from './suite.js';
@@ -100,8 +100,8 @@ const printExplanations = (expected) => {
     );
 };
 
-const report = ({ list, suite, serverVersion, run }) => {
-  const results = readResults(run.output);
+const report = async ({ list, suite, serverVersion, run }) => {
+  const results = await readResults(run.output, workDirectory);
   const problems = findProblems(list, results);
 
   if (verbose || problems.length > 0) console.log(run.output);
@@ -134,7 +134,7 @@ try {
   const serverVersion = await waitForServer(suite.clone);
   const run = await runSuite(suite, address);
 
-  if (!stopping) report({ list, suite, serverVersion, run });
+  if (!stopping) await report({ list, suite, serverVersion, run });
 } catch (error) {
   if (!stopping) throw error;
 } finally {
