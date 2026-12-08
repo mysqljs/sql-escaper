@@ -6,11 +6,17 @@ const escapeIdOptions = sqlEscaper.createOptions({
   unsafe: { qualifiedNames: true },
 });
 
+const toValues = (values) => {
+  if (values === undefined || values === null) return;
+
+  return Array.isArray(values) ? values : [values];
+};
+
 // biome-ignore lint/complexity/useMaxParams: 1.x takes the settings of format as positional arguments
 exports.format = (sql, values, stringifyObjects, timezone, sqlMode) =>
   sqlEscaper.format(
     sql,
-    values,
+    toValues(values),
     sqlEscaper.createOptions({
       timezone,
       sqlMode,
