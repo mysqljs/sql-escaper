@@ -3,20 +3,26 @@ import {
   mkdir,
   readdir,
   readFile,
+  realpath,
   rm,
   symlink,
+  writeFile,
 } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { environmentWith, runCommand, runOrThrow } from './commands.js';
 
 const repository = 'https://github.com/sidorares/node-mysql2.git';
+const registry = 'https://registry.npmjs.org';
 const installedPackage = fileURLToPath(
   new URL('../node_modules/mysql2', import.meta.url)
 );
 const adapter = fileURLToPath(new URL('adapter', import.meta.url));
 const commonJsBuild = new URL('../../lib/index.js', import.meta.url);
+const swappedCopy = join('node_modules', 'sql-escaper');
 const releaseVersion = /^\d+\.\d+\.\d+$/;
+const commitHash = /^[\da-f]{40}$/;
+const gitEnvironment = environmentWith({ GIT_TERMINAL_PROMPT: '0' });
 
 const checkBuild = async () => {
   try {
@@ -71,48 +77,54 @@ const findChangedFiles = async (clone) => {
   return files.filter((_file, index) => !verdicts[index]);
 };
 
-const swapSqlEscaper = async (clone) => {
-  const installed = join(clone, 'node_modules', 'sql-escaper');
+const readPublishedCommit = async (version) => {
+  const response = await fetch(`${registry}/mysql2/${version}`);
 
-  try {
-    await access(join(installed, 'package.json'));
-  } catch (error) {
+  if (!response.ok)
     throw new Error(
-      'MySQL2 installed no sql-escaper, so the adapter would replace nothing: check how this version of MySQL2 escapes values',
-      { cause: error }
+      `The npm registry answered ${response.status} when asked for MySQL2 ${version}, so the check cannot read the commit of the release`
     );
-  }
 
-  await rm(installed, { recursive: true });
-  await symlink(adapter, installed, 'dir');
+  const { gitHead } = await response.json();
+
+  if (typeof gitHead !== 'string' || !commitHash.test(gitHead))
+    throw new Error(
+      `npm records no commit for MySQL2 ${version}, so the check cannot confirm that the tag v${version} holds the release it tests`
+    );
+
+  return gitHead;
 };
 
-/** Clones MySQL2 at the release judge/node_modules holds, checks that the clone holds that package, installs its dependencies, and swaps its sql-escaper for the adapter. */
-export const prepareSuite = async (workDirectory) => {
-  await checkBuild();
-
-  const version = await readInstalledVersion();
-  const clone = join(workDirectory, 'mysql2');
-  const temporary = join(workDirectory, 'tmp');
-
-  await mkdir(temporary);
-  await runOrThrow(
-    `clone MySQL2 ${version}`,
+/** Clones the tag of the release, and stops unless it is the commit npm records for it and holds the files of the package the lockfile pins. */
+const cloneRelease = async (version, clone) => {
+  const [publishedCommit] = await Promise.all([
+    readPublishedCommit(version),
+    runOrThrow(
+      `clone MySQL2 ${version}`,
+      'git',
+      [
+        'clone',
+        '--quiet',
+        '--depth=1',
+        `--branch=v${version}`,
+        '--config=advice.detachedHead=false',
+        repository,
+        clone,
+      ],
+      { cwd: dirname(clone), env: gitEnvironment }
+    ),
+  ]);
+  const clonedCommit = await runOrThrow(
+    'read the commit of the clone',
     'git',
-    [
-      'clone',
-      '--quiet',
-      '--depth=1',
-      `--branch=v${version}`,
-      '--config=advice.detachedHead=false',
-      repository,
-      clone,
-    ],
-    {
-      cwd: workDirectory,
-      env: environmentWith({ GIT_TERMINAL_PROMPT: '0' }),
-    }
+    ['rev-parse', 'HEAD'],
+    { cwd: clone, env: gitEnvironment }
   );
+
+  if (clonedCommit.trim() !== publishedCommit)
+    throw new Error(
+      `The tag v${version} of MySQL2 points at commit ${clonedCommit.trim()}, and npm records ${publishedCommit} for the release: the suite would test other code than the release`
+    );
 
   const changedFiles = await findChangedFiles(clone);
 
@@ -120,9 +132,93 @@ export const prepareSuite = async (workDirectory) => {
     throw new Error(
       `The tag v${version} of MySQL2 differs from the package the lockfile pins, in ${changedFiles.join(', ')}: the suite would test other code than the release`
     );
+};
+
+const readName = (manifest) =>
+  readFile(manifest, 'utf8')
+    .then((text) => JSON.parse(text).name)
+    .catch(() => undefined);
+
+/** Returns, relative to the clone, each directory that holds a package named sql-escaper. */
+const findCopies = async (clone) => {
+  const entries = await readdir(join(clone, 'node_modules'), {
+    recursive: true,
+    withFileTypes: true,
+  });
+  const manifests = entries
+    .filter((entry) => entry.isFile() && entry.name === 'package.json')
+    .map((entry) => entry.parentPath);
+  const names = await Promise.all(
+    manifests.map((directory) => readName(join(directory, 'package.json')))
+  );
+
+  return manifests
+    .filter((_directory, index) => names[index] === 'sql-escaper')
+    .map((directory) => relative(clone, directory));
+};
+
+const swapSqlEscaper = async (clone) => {
+  try {
+    await access(join(clone, swappedCopy, 'package.json'));
+  } catch (error) {
+    throw new Error(
+      'MySQL2 installed no sql-escaper, so the adapter would replace nothing: check how this version of MySQL2 escapes values',
+      { cause: error }
+    );
+  }
+
+  await rm(join(clone, swappedCopy), { recursive: true });
+  await symlink(adapter, join(clone, swappedCopy), 'dir');
+};
+
+const isAdapter = async (clone, directory, adapterDirectory) =>
+  (await realpath(join(clone, directory))) === adapterDirectory;
+
+/** Stops unless Node.js loads the adapter when MySQL2 asks for sql-escaper, and no other copy of sql-escaper is installed in the clone. */
+const checkAdapterLoads = async (clone, env) => {
+  const [resolved, adapterDirectory, copies] = await Promise.all([
+    runOrThrow(
+      'tell which sql-escaper MySQL2 loads',
+      'node',
+      ['--print', "require.resolve('sql-escaper')"],
+      { cwd: clone, env }
+    ),
+    realpath(adapter),
+    findCopies(clone),
+  ]);
+
+  if (dirname(resolved.trim()) !== adapterDirectory)
+    throw new Error(
+      `MySQL2 loads sql-escaper from ${resolved.trim()}, not from the adapter: the suites would not run on 2.x`
+    );
+
+  const verdicts = await Promise.all(
+    copies.map((directory) => isAdapter(clone, directory, adapterDirectory))
+  );
+  const otherCopies = copies.filter((_directory, index) => !verdicts[index]);
+
+  if (otherCopies.length > 0)
+    throw new Error(
+      `MySQL2 installed other copies of sql-escaper, in ${otherCopies.join(', ')}: the suites could load 1.x instead of the adapter`
+    );
+};
+
+/** Clones MySQL2 at the release judge/node_modules holds, checks that the clone is that release, installs its dependencies, and swaps its sql-escaper for the adapter. */
+export const prepareSuite = async (workDirectory) => {
+  await checkBuild();
+
+  const version = await readInstalledVersion();
+  const clone = join(workDirectory, 'mysql2');
+  const temporary = join(workDirectory, 'tmp');
+  const userConfig = join(workDirectory, 'npmrc');
+
+  await mkdir(temporary);
+  await writeFile(userConfig, '');
+  await cloneRelease(version, clone);
 
   const npmEnvironment = environmentWith({
     npm_config_cache: join(workDirectory, 'npm-cache'),
+    npm_config_userconfig: userConfig,
     TMPDIR: temporary,
   });
 
@@ -133,11 +229,12 @@ export const prepareSuite = async (workDirectory) => {
     { cwd: clone, env: npmEnvironment }
   );
   await swapSqlEscaper(clone);
+  await checkAdapterLoads(clone, npmEnvironment);
 
   return { version, clone, npmEnvironment };
 };
 
-/** Runs MySQL2's unit and integration suites with its own configuration, against the server at the given address. */
+/** Runs MySQL2's unit, integration, and global suites with its own configuration, against the server at the given address. */
 export const runSuite = ({ clone, npmEnvironment }, { host, port }) =>
   runCommand('npm', ['test'], {
     cwd: clone,
