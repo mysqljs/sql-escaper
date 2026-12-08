@@ -49,13 +49,19 @@ const readInstalledVersion = async () => {
   return version;
 };
 
-const isSameFile = async (published, cloned) => {
+const filterAsync = async (items, predicate) => {
+  const verdicts = await Promise.all(items.map(predicate));
+
+  return items.filter((_item, index) => verdicts[index]);
+};
+
+const isChanged = async (published, cloned) => {
   const [publishedBytes, clonedBytes] = await Promise.all([
     readFile(published),
     readFile(cloned).catch(() => null),
   ]);
 
-  return clonedBytes !== null && publishedBytes.equals(clonedBytes);
+  return clonedBytes === null || !publishedBytes.equals(clonedBytes);
 };
 
 /** Returns each file of the package the lockfile pins whose copy in the clone is missing or holds other bytes. */
@@ -69,13 +75,10 @@ const findChangedFiles = async (clone) => {
     .map((entry) =>
       relative(installedPackage, join(entry.parentPath, entry.name))
     );
-  const verdicts = await Promise.all(
-    files.map((file) =>
-      isSameFile(join(installedPackage, file), join(clone, file))
-    )
-  );
 
-  return files.filter((_file, index) => !verdicts[index]);
+  return filterAsync(files, (file) =>
+    isChanged(join(installedPackage, file), join(clone, file))
+  );
 };
 
 const fetchPublished = async (version) => {
@@ -133,11 +136,11 @@ const cloneRelease = async (version, clone) => {
     'git',
     ['rev-parse', 'HEAD'],
     { cwd: clone, env: gitEnvironment }
-  );
+  ).then((output) => output.trim());
 
-  if (clonedCommit.trim() !== publishedCommit)
+  if (clonedCommit !== publishedCommit)
     throw new Error(
-      `The tag v${version} of MySQL2 points at commit ${clonedCommit.trim()}, and npm records ${publishedCommit} for the release: the suite would test other code than the release`
+      `The tag v${version} of MySQL2 points at commit ${clonedCommit}, and npm records ${publishedCommit} for the release: the suite would test other code than the release`
     );
 
   const changedFiles = await findChangedFiles(clone);
@@ -148,10 +151,10 @@ const cloneRelease = async (version, clone) => {
     );
 };
 
-const readName = (manifest) =>
-  readFile(manifest, 'utf8')
-    .then((text) => JSON.parse(text).name)
-    .catch(() => undefined);
+const holdsSqlEscaper = (directory) =>
+  readFile(join(directory, 'package.json'), 'utf8')
+    .then((text) => JSON.parse(text).name === 'sql-escaper')
+    .catch(() => false);
 
 /** Returns, relative to the clone, each directory that holds a package named sql-escaper. */
 const findCopies = async (clone) => {
@@ -159,16 +162,12 @@ const findCopies = async (clone) => {
     recursive: true,
     withFileTypes: true,
   });
-  const manifests = entries
+  const packages = entries
     .filter((entry) => entry.isFile() && entry.name === 'package.json')
     .map((entry) => entry.parentPath);
-  const names = await Promise.all(
-    manifests.map((directory) => readName(join(directory, 'package.json')))
-  );
+  const copies = await filterAsync(packages, holdsSqlEscaper);
 
-  return manifests
-    .filter((_directory, index) => names[index] === 'sql-escaper')
-    .map((directory) => relative(clone, directory));
+  return copies.map((directory) => relative(clone, directory));
 };
 
 const swapSqlEscaper = async (clone) => {
@@ -185,9 +184,6 @@ const swapSqlEscaper = async (clone) => {
   await symlink(adapter, join(clone, swappedCopy), 'dir');
 };
 
-const isAdapter = async (clone, directory, adapterDirectory) =>
-  (await realpath(join(clone, directory))) === adapterDirectory;
-
 /** Stops unless Node.js loads the adapter when MySQL2 asks for sql-escaper, and no other copy of sql-escaper is installed in the clone. */
 const checkAdapterLoads = async (clone, env) => {
   const [resolved, adapterDirectory, copies] = await Promise.all([
@@ -196,20 +192,21 @@ const checkAdapterLoads = async (clone, env) => {
       'node',
       ['--print', "require.resolve('sql-escaper')"],
       { cwd: clone, env }
-    ),
+    ).then((output) => output.trim()),
     realpath(adapter),
     findCopies(clone),
   ]);
 
-  if (dirname(resolved.trim()) !== adapterDirectory)
+  if (dirname(resolved) !== adapterDirectory)
     throw new Error(
-      `MySQL2 loads sql-escaper from ${resolved.trim()}, not from the adapter: the suites would not run on 2.x`
+      `MySQL2 loads sql-escaper from ${resolved}, not from the adapter: the suites would not run on 2.x`
     );
 
-  const verdicts = await Promise.all(
-    copies.map((directory) => isAdapter(clone, directory, adapterDirectory))
+  const otherCopies = await filterAsync(
+    copies,
+    async (directory) =>
+      (await realpath(join(clone, directory))) !== adapterDirectory
   );
-  const otherCopies = copies.filter((_directory, index) => !verdicts[index]);
 
   if (otherCopies.length > 0)
     throw new Error(

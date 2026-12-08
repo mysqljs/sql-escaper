@@ -3,12 +3,12 @@ import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 import { stopCommands } from './commands.js';
-import { readResults } from './report.js';
 import {
   compareWithExpected,
   countByEntry,
   readExpectedFailures,
-} from './results.js';
+} from './expected-failures.js';
+import { readResults } from './results.js';
 import { address, removeServer, startServer, waitForServer } from './server.js';
 import { prepareSuite, runSuite } from './suite.js';
 
@@ -45,14 +45,13 @@ const describeFiles = (title, files) =>
   files.length === 0
     ? []
     : [
-        `${title}\n${files
-          .map(({ path, failures }) =>
-            [
-              `  ${path}`,
-              ...failures.map((failure) => `    ${JSON.stringify(failure)}`),
-            ].join('\n')
-          )
-          .join('\n')}`,
+        [
+          title,
+          ...files.flatMap(({ path, failures }) => [
+            `  ${path}`,
+            ...failures.map((failure) => `    ${JSON.stringify(failure)}`),
+          ]),
+        ].join('\n'),
       ];
 
 const describePaths = (title, paths) =>
