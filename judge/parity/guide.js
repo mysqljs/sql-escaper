@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readGuideHeadings } from '../headings.js';
 import { formatValuesOf, mapCallbacks } from './calls.js';
 import {
   hasSqlStringMethod,
@@ -13,7 +13,6 @@ import { constant, tag, tagsOf } from './values.js';
 
 const invalidArgument = 'ERR_SQL_ESCAPER_INVALID_ARGUMENT';
 const invalidValue = 'ERR_SQL_ESCAPER_INVALID_VALUE';
-const heading = /^#{1,6} (.+)$/gm;
 const placements = new WeakMap();
 
 const takingSettings = [
@@ -342,13 +341,7 @@ export const findDocumentedChanges = (shape, callArguments) =>
 
 /** Returns the headings that the tables above name but the guide no longer has. */
 export const findMissingHeadings = async () => {
-  const guide = await readFile(
-    new URL('../../MIGRATION.md', import.meta.url),
-    'utf8'
-  );
-  const headings = new Set(
-    Array.from(guide.matchAll(heading), (match) => match[1])
-  );
+  const headings = await readGuideHeadings();
   const named = new Set([
     ...explainedErrors.map((row) => row.heading),
     ...documentedChanges.map((change) => change.heading),

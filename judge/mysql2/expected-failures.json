@@ -1,0 +1,6 @@
+{
+  "stringifyObjects: true": [
+    "test/unit/parsers/stringify-objects-as-true.test.mts"
+  ],
+  "NaN and Infinity": ["test/unit/protocol/SqlString.test.mts"]
+}

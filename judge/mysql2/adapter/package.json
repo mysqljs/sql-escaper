@@ -1,0 +1,5 @@
+{
+  "name": "sql-escaper",
+  "private": true,
+  "main": "index.cjs"
+}

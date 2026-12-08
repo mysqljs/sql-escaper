@@ -89,6 +89,19 @@ The check also pins how many calls reach each verdict and each entry, and, for e
 bun run parity --write-counts
 ```
 
+### MySQL2 on 2.x
+
+The **MySQL2** check runs, on **2.x**, the unit, integration, and global suites of the **MySQL2** release that the judge's lockfile pins, through an adapter that translates the calls of **1.x** that **MySQL2** and its tests make as the guide's **Drivers** section says. It shows that every test file of those suites passes on **2.x**, apart from the files it lists, each under the guide entry that explains why it fails, for an output **2.x** removed on purpose. It clones that release, stops unless the clone is the commit npm records for it and holds the same files as the package the lockfile pins, installs its dependencies without their install scripts or your npm user configuration, stops unless **MySQL2** loads the adapter and no other copy of `sql-escaper` is installed, and runs the suites with **MySQL2**'s own **Poku** configuration, against the server that its own Compose file defines, passing them no variable of your environment beyond the few the commands need. **CI** runs it next to the parity check. To run it locally, install **Node.js**, **Bun**, **Git**, and **Docker** with **Compose**, then run:
+
+```sh
+bun --bun run build:cjs
+bun run mysql2
+```
+
+A passing run prints the version of the server, how many test files pass and fail, and the files each guide entry explains. A failing run, or one with `--verbose`, also prints the output of the suites. When the check ends, whether it passes, fails, or is stopped, it removes the server and the clone, and a stopped check first stops the suites with every process they started.
+
+The check reads whether each test file passes from the reporters of **Poku**, not from the text they print. It fails when those results do not cover every file **Poku** counted, when a test file fails and the list does not name it, when a listed file passes or no longer runs, and when a listed heading is gone from the guide. It does not look inside a listed file: another failure in a file the list already names, such as a new error or other SQL written, passes it, and the parity check and the unit suite are what catch it. It also misses a file listed under a heading whose entry does not explain its failures, since it reads only that the guide has the heading, and a change in what **2.x** writes for a call that no test of **MySQL2** makes. To update the list, add each failing file the check names under the heading of the guide entry that explains why it fails, or, when no entry does, fix the guide or **2.x** instead, and remove each listed file it names as passing or gone. A lockfile update that brings a new release of **MySQL2** brings its suites too, so update the list in the same pull request.
+
 ---
 
 ### Lint

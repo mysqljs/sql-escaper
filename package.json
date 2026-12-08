@@ -30,6 +30,7 @@
     "benchmark": "cd benchmark && npm ci && bash index.sh",
     "judge": "cd judge && bun ci --no-summary && bun run index.js",
     "parity": "cd judge && bun ci --no-summary && bun run parity/index.js",
+    "mysql2": "cd judge && bun ci --no-summary && bun run mysql2/index.js",
     "build:cjs": "rolldown src/index.ts --file lib/index.js --format cjs --platform node --transform.target node12 --strict --esModule --no-generatedCode.symbols",
     "build:esm": "rolldown src/index.ts --file lib/index.mjs --format esm --platform node --transform.target node12",
     "build": "rm -rf ./lib && tsc && npm run build:cjs && npm run build:esm",

@@ -860,6 +860,8 @@ escape(value, escapeOptions);
 escapeId(name, escapeIdOptions);
 ```
 
+A driver that re-exports these functions to its users, as **MySQL2** does, translates each of their calls as the entries above say, such as `escape` with [`stringifyObjects` left out](#escape-with-stringifyobjects-left-out) and a [single value](#values) in `format`.
+
 ---
 
 ## Strict options
