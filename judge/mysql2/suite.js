@@ -14,6 +14,7 @@ import { environmentWith, runCommand, runOrThrow } from './commands.js';
 
 const repository = 'https://github.com/sidorares/node-mysql2.git';
 const registry = 'https://registry.npmjs.org';
+const registryTimeout = 30_000;
 const installedPackage = fileURLToPath(
   new URL('../node_modules/mysql2', import.meta.url)
 );
@@ -77,8 +78,21 @@ const findChangedFiles = async (clone) => {
   return files.filter((_file, index) => !verdicts[index]);
 };
 
+const fetchPublished = async (version) => {
+  try {
+    return await fetch(`${registry}/mysql2/${version}`, {
+      signal: AbortSignal.timeout(registryTimeout),
+    });
+  } catch (error) {
+    throw new Error(
+      `The check needs the npm registry to confirm the commit of MySQL2 ${version}, and could not reach ${registry} within ${registryTimeout / 1000} seconds: ${error.message}`,
+      { cause: error }
+    );
+  }
+};
+
 const readPublishedCommit = async (version) => {
-  const response = await fetch(`${registry}/mysql2/${version}`);
+  const response = await fetchPublished(version);
 
   if (!response.ok)
     throw new Error(
@@ -97,23 +111,23 @@ const readPublishedCommit = async (version) => {
 
 /** Clones the tag of the release, and stops unless it is the commit npm records for it and holds the files of the package the lockfile pins. */
 const cloneRelease = async (version, clone) => {
-  const [publishedCommit] = await Promise.all([
-    readPublishedCommit(version),
-    runOrThrow(
-      `clone MySQL2 ${version}`,
-      'git',
-      [
-        'clone',
-        '--quiet',
-        '--depth=1',
-        `--branch=v${version}`,
-        '--config=advice.detachedHead=false',
-        repository,
-        clone,
-      ],
-      { cwd: dirname(clone), env: gitEnvironment }
-    ),
-  ]);
+  const publishedCommit = await readPublishedCommit(version);
+
+  await runOrThrow(
+    `clone MySQL2 ${version}`,
+    'git',
+    [
+      'clone',
+      '--quiet',
+      '--depth=1',
+      `--branch=v${version}`,
+      '--config=advice.detachedHead=false',
+      repository,
+      clone,
+    ],
+    { cwd: dirname(clone), env: gitEnvironment }
+  );
+
   const clonedCommit = await runOrThrow(
     'read the commit of the clone',
     'git',

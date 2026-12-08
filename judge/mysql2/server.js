@@ -67,7 +67,7 @@ export const removeServer = (clone) =>
     "remove MySQL2's server",
     'docker',
     [...composeArguments(clone), 'down', '--volumes'],
-    { cwd: clone, env: dockerEnvironment }
+    { cwd: clone, env: dockerEnvironment, cleanup: true }
   );
 
 /** Starts the server MySQL2's Compose file defines, after removing one an interrupted run left. */

@@ -22,19 +22,21 @@ let stopping = false;
 
 const secondsSince = (from) => Math.round((Date.now() - from) / 1000);
 
+/** Stops what still runs, then removes the server and the work folder, once however many times the check ends. */
 const removeAll = () => {
-  removal ??= removeStartedServer().finally(() =>
-    rm(workDirectory, { recursive: true, force: true })
-  );
+  removal ??= stopCommands()
+    .then(removeStartedServer)
+    .finally(() => rm(workDirectory, { recursive: true, force: true }));
 
   return removal;
 };
 
 const stopOnSignal = (signal) => {
+  if (stopping) return;
+
   stopping = true;
   process.exitCode = 128 + constants.signals[signal];
-  stopCommands()
-    .then(removeAll)
+  removeAll()
     .catch((error) => console.error(error))
     .finally(() => process.exit());
 };
@@ -118,8 +120,8 @@ const report = async ({ list, suite, serverVersion, run }) => {
   if (problems.length > 0) process.exitCode = 1;
 };
 
-process.once('SIGINT', stopOnSignal);
-process.once('SIGTERM', stopOnSignal);
+process.on('SIGINT', stopOnSignal);
+process.on('SIGTERM', stopOnSignal);
 
 try {
   const list = await readExpectedFailures();
