@@ -86,11 +86,11 @@ describe('escape: a string escapes each character that needs it in every SQL mod
       place: (text: string) => [text, text, text].join('a'.repeat(15_000)),
     },
     {
-      name: 'as every character of a string past two blocks of 4,096 characters',
+      name: 'as every character of a string of ten thousand characters',
       place: (text: string) => text.repeat(10_000),
     },
     {
-      name: 'as every fourth character of a string past two blocks of 4,096 characters',
+      name: 'as every fourth character of a string of ten thousand characters',
       place: (text: string) => `${text}abc`.repeat(2500),
     },
   ];
@@ -137,7 +137,7 @@ describe('escape: a string escapes each character that needs it in every SQL mod
           assert.strictEqual(actual, expected, where);
         });
 
-    it(`should escape every character that needs it, in turn, in a string past two blocks of 4,096 characters, ${mode}`, () => {
+    it(`should escape every character that needs it, in turn, in a string of ten thousand characters, ${mode}`, () => {
       const { actual, expected, where } = aroundFirstDifference(
         escape(everyCharacterInTurn, { sqlMode }),
         everyCharacter

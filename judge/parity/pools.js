@@ -524,21 +524,18 @@ const escapedCharacters = [
   '\\',
 ];
 
-/** More than two blocks of 4,096 characters. */
-const pastTwoBlocks = 10_000;
-
 const longString = (value, source) => ({
   ...constant(value, source),
   size: value.length,
 });
 
-const repeatedPastTwoBlocks = (unit) => {
-  const times = Math.ceil(pastTwoBlocks / unit.length);
+const repeatedToTenThousandCharacters = (unit) => {
+  const times = Math.ceil(10_000 / unit.length);
 
   return longString(unit.repeat(times), `${sourceOf(unit)}.repeat(${times})`);
 };
 
-/** Each character a string escapes, at the start, in the middle, and at the end of a string of a few hundred and of tens of thousands of characters, then as every character and as every fourth character of a string past two blocks of 4,096 characters, and every one of them in turn. */
+/** Each character a string escapes, at the start, in the middle, and at the end of a string of a few hundred and of tens of thousands of characters, then as every character and as every fourth character of a string of ten thousand characters, and every one of them in turn. */
 export const longStrings = [
   ...escapedCharacters.flatMap((character) => {
     const ends = [character, character, character];
@@ -550,11 +547,11 @@ export const longStrings = [
           `${sourceOf(ends)}.join('a'.repeat(${run}))`
         )
       ),
-      repeatedPastTwoBlocks(character),
-      repeatedPastTwoBlocks(`${character}abc`),
+      repeatedToTenThousandCharacters(character),
+      repeatedToTenThousandCharacters(`${character}abc`),
     ];
   }),
-  repeatedPastTwoBlocks(escapedCharacters.join('')),
+  repeatedToTenThousandCharacters(escapedCharacters.join('')),
 ];
 
 export const identifiers = [
