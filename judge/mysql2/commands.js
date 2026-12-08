@@ -4,6 +4,9 @@ import process from 'node:process';
 /** The variables a command keeps from the caller's environment: Docker reads which daemon to reach from the last two, when the machine sets them. */
 const keptVariables = ['PATH', 'HOME', 'DOCKER_HOST', 'DOCKER_CONTEXT'];
 
+/** Each running command, with a promise that settles once it ends. */
+const running = new Map();
+
 /** Returns only the variables a command needs, so no credential in the caller's environment reaches MySQL2's code or its Compose file. */
 export const environmentWith = (variables) => ({
   ...Object.fromEntries(
@@ -14,9 +17,6 @@ export const environmentWith = (variables) => ({
   ),
   ...variables,
 });
-
-/** Each running command, with a promise that settles once it ends. */
-const running = new Map();
 
 /** Runs a command without a shell, in a process group of its own, and resolves with its exit code and its output, standard error included. */
 export const runCommand = (command, commandArguments, { cwd, env }) => {

@@ -175,7 +175,7 @@ const swapSqlEscaper = async (clone) => {
 };
 
 /** Stops unless Node.js loads the adapter, with the CommonJS build of 2.x it requires, when MySQL2 asks for sql-escaper, and no other copy of sql-escaper is installed in the clone. */
-const checkAdapterLoads = async (clone, env) => {
+const checkAdapterLoads = async (clone, environment) => {
   const [resolved, adapterDirectory, copies] = await Promise.all([
     runOrThrow(
       'load the sql-escaper MySQL2 loads, which for the adapter needs the CommonJS build of 2.x from `bun --bun run build:cjs`',
@@ -184,7 +184,7 @@ const checkAdapterLoads = async (clone, env) => {
         '--eval',
         "require('sql-escaper'); console.log(require.resolve('sql-escaper'))",
       ],
-      { cwd: clone, env }
+      { cwd: clone, env: environment }
     ).then((output) => output.trim()),
     realpath(adapter),
     findCopies(clone),

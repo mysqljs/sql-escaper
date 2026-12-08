@@ -12,35 +12,29 @@ const toValues = (values) => {
   return Array.isArray(values) ? values : [values];
 };
 
+const toOptions = (expandObjects, timezone, sqlMode) =>
+  sqlEscaper.createOptions({
+    timezone,
+    sqlMode,
+    unsafe: { expandObjects, toSqlString: true, qualifiedNames: true },
+  });
+
 // biome-ignore lint/complexity/useMaxParams: 1.x takes the settings of format as positional arguments
 exports.format = (sql, values, stringifyObjects, timezone, sqlMode) =>
   sqlEscaper.format(
     sql,
     toValues(values),
-    sqlEscaper.createOptions({
-      timezone,
-      sqlMode,
-      unsafe: {
-        expandObjects: !stringifyObjects,
-        toSqlString: true,
-        qualifiedNames: true,
-      },
-    })
+    toOptions(!stringifyObjects, timezone, sqlMode)
   );
 
 exports.escape = (value, stringifyObjects, timezone, sqlMode) =>
   sqlEscaper.escape(
     value,
-    sqlEscaper.createOptions({
+    toOptions(
+      stringifyObjects === undefined || stringifyObjects === null,
       timezone,
-      sqlMode,
-      unsafe: {
-        expandObjects:
-          stringifyObjects === undefined || stringifyObjects === null,
-        toSqlString: true,
-        qualifiedNames: true,
-      },
-    })
+      sqlMode
+    )
   );
 
 exports.escapeId = (name, forbidQualified) =>

@@ -9,7 +9,6 @@ import { address, removeServer, startServer, waitForServer } from './server.js';
 import { prepareSuite, runSuite } from './suite.js';
 
 const verbose = process.argv.includes('--verbose');
-const listFile = 'judge/mysql2/expected-failures.json';
 const workDirectory = await mkdtemp(join(tmpdir(), 'sql-escaper-mysql2-'));
 let removeStartedServer = () => Promise.resolve();
 let removal;
@@ -34,30 +33,6 @@ const stopOnSignal = (signal) => {
     .finally(() => process.exit());
 };
 
-const describePaths = (title, paths) =>
-  paths.length === 0
-    ? []
-    : [[title, ...paths.map((path) => `  ${path}`)].join('\n')];
-
-const findProblems = (expected, results) => {
-  const { unlisted, passing, missing } = compareWithList(expected, results);
-
-  return [
-    ...describePaths(
-      `These test files fail on 2.x, and ${listFile} does not list them: list each under the heading of the MIGRATION.md entry that explains its failures, or, when no entry does, fix the guide or 2.x`,
-      unlisted
-    ),
-    ...describePaths(
-      `These test files pass on 2.x, and ${listFile} lists them: remove them from the list`,
-      passing
-    ),
-    ...describePaths(
-      `These test files did not run, and ${listFile} lists them: remove each one MySQL2 renamed or removed, and list its new name if it fails`,
-      missing
-    ),
-  ];
-};
-
 const describeExplanations = (expected) =>
   [
     '\nThe guide entries that explain the failures of each test file:',
@@ -72,7 +47,7 @@ const report = async ({ list, suite, serverVersion, run }) => {
   const problems = [
     ...list.problems,
     ...(results.problem === undefined
-      ? findProblems(list.expected, results)
+      ? compareWithList(list.expected, results)
       : [results.problem]),
   ];
 
