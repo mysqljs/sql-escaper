@@ -89,6 +89,19 @@ The check also pins how many calls reach each verdict and each entry, and, for e
 bun run parity --write-counts
 ```
 
+### MySQL2 on 2.x
+
+The **MySQL2** check runs, on **2.x**, the unit and integration suites of the **MySQL2** release that the judge's lockfile pins, through an adapter that turns each positional call of **1.x** into the options the guide's **Drivers** section gives, with the unsafe uses that keep what **1.x** wrote. It proves that **MySQL2** keeps working on **2.x** with that adapter alone, apart from the test files it lists as expected failures, each with the guide entries that explain why it fails, such as the one for a single value passed where **2.x** takes an array. It clones that release, stops unless the clone holds the same code as the package the lockfile pins, installs its dependencies without their install scripts, and runs the suites against the server that **MySQL2**'s own Compose file defines, passing them no variable of your environment beyond the few the commands need. **CI** runs it next to the parity check. To run it locally, install **Node.js**, **Bun**, **Git**, and **Docker** with **Compose**, then run:
+
+```sh
+bun --bun run build:cjs
+bun run mysql2
+```
+
+A passing run prints how many test files pass and fail, and how many of them each guide entry explains. A failing run, or one with `--verbose`, also prints the output of the suites. The check removes the server and the clone when it ends, whether it passes, fails, or is stopped.
+
+It fails when a test file fails without being listed, when a listed one passes or no longer runs, and when a listed heading is gone from the guide. It compares whole files, so a listed file that also fails for a new reason still passes the check: when a change touches what such a file tests, run the check with `--verbose` and read that file's output. To update the list, read each failure the check names in the output, then list the file with the headings of the entries that explain it, or, when no entry does, fix the guide or **2.x** instead. Remove a listed file that passes. A lockfile update that brings a new release of **MySQL2** brings its suites too, so update the list in the same pull request.
+
 ---
 
 ### Lint
