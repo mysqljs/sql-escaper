@@ -10,8 +10,10 @@ const failedFileHeading = /^\d+\) (\S+)$/;
 /** Poku colors the end of a failed test or group, and a failed assertion, in this red. */
 const failedTestOrAssertion =
   /\u001b\[91m\u001b\[1m([●✘] [^\u001b]*)\u001b\[0m/g;
-/** Poku prints the error a test throws as it is, without colors, so an anonymous test that throws shows up only as its error. */
-const thrownError = /^ *([A-Z]\w*Error(?: \[\w+\])?: [^\n]*)$/gm;
+const colorCode = /\u001b\[([\d;]*)m/g;
+const stackFrame = /^\s*at /;
+const propertiesEnd = /^\s*\}$/;
+const codeProperty = /^\s*code: '([^']*)',?$/;
 
 const isListOfFailures = (failures) =>
   Array.isArray(failures) &&
@@ -42,13 +44,74 @@ export const readExpectedFailures = async () => {
   return { expected, problems };
 };
 
-const failuresIn = (section) =>
+/** Returns the lines of a failed file's output that Poku prints as the file wrote them, without colors of its own. */
+const uncoloredLines = (lines) => {
+  const kept = [];
+  let open = false;
+
+  for (const line of lines) {
+    const codes = Array.from(line.matchAll(colorCode), (match) => match[1]);
+
+    if (codes.length === 0 && !open && line.trim() !== '') kept.push(line);
+    if (codes.length > 0) open = codes.at(-1) !== '0';
+  }
+
+  return kept;
+};
+
+const withCode = ({ text, code }) => {
+  if (code === undefined || text.includes(`[${code}]`)) return text;
+
+  const separator = text.indexOf(': ');
+
+  return separator === -1
+    ? `${text} [${code}]`
+    : `${text.slice(0, separator)} [${code}]${text.slice(separator)}`;
+};
+
+/** Splits what a failed file wrote into one text per error its tests threw: the lines before its stack, with the code it holds, as Node.js writes an error with a `code` of its own. */
+const readErrors = (lines) => {
+  const errors = [];
+  let inStack = false;
+  let inProperties = false;
+
+  for (const line of lines) {
+    const error = errors.at(-1);
+
+    if (inProperties) {
+      inProperties = !propertiesEnd.test(line);
+      error.code = line.match(codeProperty)?.[1] ?? error.code;
+      continue;
+    }
+
+    if (stackFrame.test(line)) {
+      inStack = true;
+      inProperties = line.endsWith('{');
+      continue;
+    }
+
+    if (inStack || error === undefined) {
+      errors.push({ text: line.trim(), code: undefined });
+      inStack = false;
+      continue;
+    }
+
+    error.text += `\n${line.trim()}`;
+  }
+
+  return errors.map(withCode);
+};
+
+const failuresIn = (lines) =>
   [
-    ...Array.from(section.matchAll(failedTestOrAssertion), (match) => match[1]),
-    ...Array.from(section.matchAll(thrownError), (match) => match[1]),
+    ...Array.from(
+      lines.join('\n').matchAll(failedTestOrAssertion),
+      (match) => match[1]
+    ),
+    ...readErrors(uncoloredLines(lines)),
   ].sort();
 
-/** Reads, for each failed test file, the tests, groups, and assertions Poku reports as failed, and the errors its anonymous tests throw. */
+/** Reads, for each failed test file, the tests, groups, and assertions Poku reports as failed, and every error its tests threw. */
 const readFailures = (output) => {
   const start = output.indexOf(failedFilesHeading);
   const lines = start === -1 ? [] : output.slice(start).split('\n');
@@ -62,9 +125,7 @@ const readFailures = (output) => {
     headings.map(({ path, index }, position) => [
       path,
       failuresIn(
-        lines
-          .slice(index + 1, headings[position + 1]?.index ?? lines.length)
-          .join('\n')
+        lines.slice(index + 1, headings[position + 1]?.index ?? lines.length)
       ),
     ])
   );
