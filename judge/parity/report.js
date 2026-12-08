@@ -18,20 +18,27 @@ const outcomeLine = (outcome) =>
     ? `=> ${resultSource(outcome.result)}`
     : `throws ${describeError(outcome.error)}`;
 
-const printExample = ({ zone, shape, args, before, restated, afterEach }) => {
+const printExample = ({
+  zone,
+  shape,
+  callArguments,
+  before,
+  restated,
+  afterEach,
+}) => {
   console.log(`    with TZ=${zone}`);
-  console.log(`    1.10.3  ${shape.v1Source(args, 'v1')}`);
+  console.log(`    1.10.3  ${shape.v1Source(callArguments, 'v1')}`);
   console.log(`            ${outcomeLine(before)}`);
 
   if (restated !== undefined) {
     console.log(
-      `    1.10.3, restated as the documented change says: ${shape.v1Source(restated.args, restated.dialect)}`
+      `    1.10.3, restated as the documented change says: ${shape.v1Source(restated.callArguments, restated.dialect)}`
     );
     console.log(`            ${outcomeLine(restated.outcome)}`);
   }
 
   for (const { form, after } of afterEach) {
-    console.log(`    2.0     ${form.source(args)}`);
+    console.log(`    2.0     ${form.source(callArguments)}`);
     console.log(`            ${outcomeLine(after)}`);
   }
 };
@@ -41,7 +48,7 @@ const printExamples = (examples, limit) => {
   const printed = new Set();
 
   for (const example of examples.slice(0, limit)) {
-    const call = example.shape.v1Source(example.args, 'v1');
+    const call = example.shape.v1Source(example.callArguments, 'v1');
 
     if (printed.has(call)) continue;
 

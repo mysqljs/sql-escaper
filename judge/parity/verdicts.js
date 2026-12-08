@@ -41,7 +41,7 @@ export const describeError = (error) =>
     : `a thrown ${typeof error}`;
 
 /** Judges one 2.0 call against the 1.x call it must match, by the table of verdicts. */
-const judge = (shape, args, expected, after) => {
+const judge = (shape, callArguments, expected, after) => {
   if (after.error === undefined) {
     if (
       expected.error === undefined &&
@@ -71,7 +71,7 @@ const judge = (shape, args, expected, after) => {
       reason: `2.0 throws an error without a code of the package where 1.10.3 writes: ${describeError(after.error).replace(digits, 'N')}`,
     };
 
-  const entry = findErrorEntry(shape, args, after.error);
+  const entry = findErrorEntry(shape, callArguments, after.error);
 
   if (entry === undefined)
     return {
@@ -83,12 +83,22 @@ const judge = (shape, args, expected, after) => {
 };
 
 /** Judges a 2.0 call that a documented change applies to: a verdict the call reaches on its own stands, and otherwise the restated 1.x call, which writes what the change's entry says 2.0 writes, must explain it. Only a call that writes what the restated call writes is a documented output change. */
-const judgeChanged = (shape, args, { before, changes, restated }, after) => {
-  const decision = judge(shape, args, before, after);
+const judgeChanged = (
+  shape,
+  callArguments,
+  { before, changes, restated },
+  after
+) => {
+  const decision = judge(shape, callArguments, before, after);
 
   if (decision.verdict !== verdict.unexplained) return decision;
 
-  const restatedDecision = judge(shape, restated.args, restated.outcome, after);
+  const restatedDecision = judge(
+    shape,
+    restated.callArguments,
+    restated.outcome,
+    after
+  );
 
   if (restatedDecision.verdict === verdict.unexplained) return decision;
 
@@ -143,7 +153,8 @@ const addToDigest = (digest, { verdict: verdictName, headings }, error) => {
 const keepSmallest = (examples, limit, example) => {
   if (examples.length === limit && examples[limit - 1].size <= example.size)
     return;
-  if (examples.some((kept) => kept.args === example.args)) return;
+  if (examples.some((kept) => kept.callArguments === example.callArguments))
+    return;
 
   const position = examples.findIndex((kept) => kept.size > example.size);
 
@@ -153,69 +164,66 @@ const keepSmallest = (examples, limit, example) => {
   if (examples.length > limit) examples.pop();
 };
 
-const countIn = (map, key, limit, example) => {
+const entryOf = (map, key, create) => {
   let entry = map.get(key);
 
   if (entry === undefined) {
-    entry = { count: 0, examples: [] };
+    entry = create();
     map.set(key, entry);
   }
+
+  return entry;
+};
+
+const createCounted = () => ({ count: 0, examples: [] });
+
+const createVerdictsOfEntry = () => new Map();
+
+const createCountsByVerdict = () =>
+  Object.fromEntries(Object.values(verdict).map((name) => [name, 0]));
+
+const countIn = (map, key, limit, example) => {
+  const entry = entryOf(map, key, createCounted);
 
   entry.count++;
   keepSmallest(entry.examples, limit, example);
 };
 
-const verdictsOfEntry = (tally, heading) => {
-  let verdicts = tally.byHeading.get(heading);
-
-  if (verdicts === undefined) {
-    verdicts = new Map();
-    tally.byHeading.set(heading, verdicts);
-  }
-
-  return verdicts;
-};
-
 const countForShape = (tally, shapeName, verdictName) => {
-  let counts = tally.byShape.get(shapeName);
-
-  if (counts === undefined) {
-    counts = Object.fromEntries(
-      Object.values(verdict).map((name) => [name, 0])
-    );
-    tally.byShape.set(shapeName, counts);
-  }
-
-  counts[verdictName]++;
+  entryOf(tally.byShape, shapeName, createCountsByVerdict)[verdictName]++;
 };
 
-const sizeOf = (args) =>
-  Object.values(args).reduce((total, item) => total + item.size, 0);
+const sizeOf = (callArguments) =>
+  Object.values(callArguments).reduce((total, item) => total + item.size, 0);
 
-const restate = (shape, args, changes) => {
-  const call = changes.reduce((state, change) => change.restate(state), {
-    args,
+const restate = (shape, callArguments, changes) => {
+  const restatement = changes.reduce((state, change) => change.restate(state), {
+    callArguments,
     dialect: 'v1',
   });
 
   return {
-    ...call,
-    outcome: outcomeOf(() => shape.v1(call.args, call.dialect)),
+    ...restatement,
+    outcome: outcomeOf(() =>
+      shape.v1(restatement.callArguments, restatement.dialect)
+    ),
   };
 };
 
 /** Makes the 1.x call and each 2.0 call the guide translates it to, then counts the verdict of each 2.0 call. The reproductions of the call name `zone`, the time zone the process runs it in. */
-export const checkCall = (tally, shape, args, zone) => {
-  const before = outcomeOf(() => shape.v1(args, 'v1'));
-  const outcomes = shape.forms.map((form) => outcomeOf(() => form.call(args)));
-  const changes = findDocumentedChanges(shape, args);
+export const checkCall = (tally, shape, callArguments, zone) => {
+  const before = outcomeOf(() => shape.v1(callArguments, 'v1'));
+  const outcomes = shape.forms.map((form) =>
+    outcomeOf(() => form.call(callArguments))
+  );
+  const changes = findDocumentedChanges(shape, callArguments);
   const restated =
-    changes.length === 0 ? undefined : restate(shape, args, changes);
+    changes.length === 0 ? undefined : restate(shape, callArguments, changes);
   const example = {
-    size: sizeOf(args),
+    size: sizeOf(callArguments),
     zone,
     shape,
-    args,
+    callArguments,
     before,
     restated,
     afterEach: shape.forms.map((form, index) => ({
@@ -229,10 +237,10 @@ export const checkCall = (tally, shape, args, zone) => {
   for (let index = 0; index < outcomes.length; index++) {
     const decision =
       restated === undefined
-        ? judge(shape, args, before, outcomes[index])
+        ? judge(shape, callArguments, before, outcomes[index])
         : judgeChanged(
             shape,
-            args,
+            callArguments,
             { before, changes, restated },
             outcomes[index]
           );
@@ -244,7 +252,7 @@ export const checkCall = (tally, shape, args, zone) => {
 
     for (const heading of decision.headings ?? [])
       countIn(
-        verdictsOfEntry(tally, heading),
+        entryOf(tally.byHeading, heading, createVerdictsOfEntry),
         decision.verdict,
         examplesKept,
         example

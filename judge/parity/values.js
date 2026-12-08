@@ -4,9 +4,10 @@ import {
   raw as rawV1,
 } from 'sql-escaper-v1';
 import { expand, format, raw } from '../../lib/index.mjs';
+import { hasSqlStringMethod } from './kinds.js';
 import { sourceOf } from './source.js';
 
-/** Marks the values that a documented change or a refusal concerns, so a guide entry explains only the values it names. */
+/** Marks each value that a documented change or a refusal concerns: the only values its guide entry explains. */
 export const tag = {
   none: 0,
   sqlStringMarked: 1,
@@ -25,25 +26,13 @@ const withoutMethods = (object) =>
     Object.entries(object).filter(([, value]) => typeof value !== 'function')
   );
 
-const hasSqlStringMethod = (object) => typeof object.toSqlString === 'function';
-
 const ownQueryOptions = '{ sqlMode }';
 
 const withoutMethodsSource = (object, objectSource) =>
   hasSqlStringMethod(object) ? sourceOf(withoutMethods(object)) : objectSource;
 
-const v2Marks = {
-  expand: (object, columns) =>
-    columns === undefined ? expand(object) : expand(object, { columns }),
-  expandSource: (objectSource, columns) =>
-    columns === undefined
-      ? `expand(${objectSource})`
-      : `expand(${objectSource}, { columns: ${sourceOf(columns)} })`,
-  raw,
-};
-
 const v1Values = {
-  expand: (object, columns) => expandV1(object, columns),
+  expand: expandV1,
   expandSource: (objectSource, columns) =>
     columns === undefined
       ? `expand(${objectSource})`
@@ -61,6 +50,19 @@ const v1Values = {
     `{ [Symbol.for('sql-escaper.expand')]: true, value: ${sourceOf(object)} }`,
 };
 
+/** The marks 2.0 builds, and a mark built by hand as code written for 1.x builds it. */
+const v2Marks = {
+  expand: (object, columns) =>
+    columns === undefined ? expand(object) : expand(object, { columns }),
+  expandSource: (objectSource, columns) =>
+    columns === undefined
+      ? `expand(${objectSource})`
+      : `expand(${objectSource}, { columns: ${sourceOf(columns)} })`,
+  raw,
+  handBuiltMark: v1Values.handBuiltMark,
+  handBuiltMarkSource: v1Values.handBuiltMarkSource,
+};
+
 /**
  * How each side writes a value that the guide translates.
  *
@@ -69,7 +71,7 @@ const v1Values = {
  * - `drivers`: the value 2.0 receives with the unsafe uses of "Drivers", which still write the SQL of a `toSqlString` method.
  * - `wrapped`: the value 2.0 receives without that unsafe use, with that SQL wrapped by `raw` as "An object with a toSqlString method" says.
  */
-export const dialects = {
+const dialects = {
   v1: v1Values,
   restated: {
     ...v1Values,
@@ -96,10 +98,8 @@ export const dialects = {
   },
   drivers: {
     ...v2Marks,
-    handBuiltMark: v1Values.handBuiltMark,
-    handBuiltMarkSource: v1Values.handBuiltMarkSource,
-    sqlString: (object) => object,
-    sqlStringSource: (source) => source,
+    sqlString: v1Values.sqlString,
+    sqlStringSource: v1Values.sqlStringSource,
     ownQuery: (sql, values) => ({
       toSqlString: (sqlMode) => format(sql, values, { sqlMode }),
     }),
@@ -108,8 +108,6 @@ export const dialects = {
   },
   wrapped: {
     ...v2Marks,
-    handBuiltMark: v1Values.handBuiltMark,
-    handBuiltMarkSource: v1Values.handBuiltMarkSource,
     sqlString: (object) => raw(String(object.toSqlString())),
     sqlStringSource: (source) => `raw(String(${source}.toSqlString()))`,
     ownQuery: (sql, values, sqlMode) => raw(format(sql, values, { sqlMode })),
@@ -121,7 +119,8 @@ export const dialects = {
 const sumOfSizes = (items) =>
   items.reduce((total, item) => total + item.size + 2, 0);
 
-const tagsOf = (items) => items.reduce((tags, item) => tags | item.tags, 0);
+export const tagsOf = (items) =>
+  items.reduce((tags, item) => tags | item.tags, tag.none);
 
 /** A value written the same way by every side. */
 export const constant = (value, source = sourceOf(value)) => ({

@@ -17,8 +17,8 @@ import { sourceOf } from './source.js';
 import { namedQueries, queries } from './texts.js';
 import { constant, listOf, objectOf, tag, withTags } from './values.js';
 
-const { stringifyObjects, forbidQualified, timezones, sqlModes } = settings;
-const [stringifyObjectsLeftOut] = stringifyObjects;
+const { timezones, sqlModes } = settings;
+const [stringifyObjectsLeftOut] = settings.stringifyObjects;
 const [timezoneLeftOut] = timezones.accepted;
 const [sqlModeLeftOut] = sqlModes.accepted;
 
@@ -69,7 +69,7 @@ const createPicker = (seed) => {
     pickValues: (count) => listOf(Array.from({ length: count }, pickValue)),
     pickTimezoneAndSqlMode,
     pickSettings: () => ({
-      stringifyObjects: pick(stringifyObjects),
+      stringifyObjects: pick(settings.stringifyObjects),
       ...pickTimezoneAndSqlMode(),
     }),
   };
@@ -156,16 +156,18 @@ const formatOtherShapes = (seed, rounds) => ({
 /** Visits each combination of the settings 2.0 reads, then each setting it refuses, alone, with every stringifyObjects. */
 const forEachSetting = (visit, withStringifyObjects) => {
   const stringifyChoices = withStringifyObjects
-    ? stringifyObjects
+    ? settings.stringifyObjects
     : [undefined];
 
   forEachCombination(
     [stringifyChoices, timezones.accepted, sqlModes.accepted],
-    ([stringify, timezone, sqlMode]) => visit(stringify, timezone, sqlMode)
+    ([stringifyObjects, timezone, sqlMode]) =>
+      visit(stringifyObjects, timezone, sqlMode)
   );
   forEachCombination(
     [stringifyChoices, refusedSettings],
-    ([stringify, { timezone, sqlMode }]) => visit(stringify, timezone, sqlMode)
+    ([stringifyObjects, { timezone, sqlMode }]) =>
+      visit(stringifyObjects, timezone, sqlMode)
   );
 };
 
@@ -181,11 +183,11 @@ const formatBenchmarkQueries = {
       );
 
       forEachSetting(
-        (stringify, timezone, sqlMode) =>
+        (stringifyObjects, timezone, sqlMode) =>
           visit({
             sql: query,
             values: queryValues,
-            stringifyObjects: stringify,
+            stringifyObjects,
             timezone,
             sqlMode,
           }),
@@ -202,7 +204,7 @@ const lookalikeQueries = [
   'SELECT ?? FROM t WHERE id = ?',
 ].map((sql) => constant(sql));
 
-/** Each object that looks like a mark, before a value written as it is and before a number 2.0 refuses, so the entries that read where values land read it too. */
+/** Each object that looks like a mark, before a value written as it is and before a number 2.0 refuses, whose guide entry reads where the object lands too. */
 const formatMarkLookalikes = {
   title:
     'format on objects that carry the symbol of a mark without being one, with every setting',
@@ -214,11 +216,11 @@ const formatMarkLookalikes = {
         const values = listOf([lookalike, next]);
 
         forEachSetting(
-          (stringify, timezone, sqlMode) =>
+          (stringifyObjects, timezone, sqlMode) =>
             visit({
               sql,
               values,
-              stringifyObjects: stringify,
+              stringifyObjects,
               timezone,
               sqlMode,
             }),
@@ -234,8 +236,8 @@ const escapeEveryValue = {
   run: (visit) => {
     for (const value of [...everyValue, ...markLookalikes])
       forEachSetting(
-        (stringify, timezone, sqlMode) =>
-          visit({ value, stringifyObjects: stringify, timezone, sqlMode }),
+        (stringifyObjects, timezone, sqlMode) =>
+          visit({ value, stringifyObjects, timezone, sqlMode }),
         true
       );
   },
@@ -246,8 +248,8 @@ const escapeIdEveryValue = {
   shape: shapes.escapeId,
   run: (visit) =>
     forEachCombination(
-      [[...identifiers, ...everyValue], forbidQualified],
-      ([value, forbid]) => visit({ value, forbidQualified: forbid })
+      [[...identifiers, ...everyValue], settings.forbidQualified],
+      ([value, forbidQualified]) => visit({ value, forbidQualified })
     ),
 };
 
@@ -367,7 +369,7 @@ const bufferToStringEveryBuffer = {
   },
 };
 
-/** Every section of the corpus, each one built from fixed seeds, so every run makes the same calls. */
+/** Every section of the corpus, built from fixed seeds into the same calls on every run. */
 export const sections = [
   formatGeneratedQueries(11, 60_000, false, []),
   formatGeneratedQueries(13, 20_000, true, []),

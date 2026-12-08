@@ -40,7 +40,9 @@ for (const zone of zones) {
     const sectionStart = performance.now();
     const callsBefore = tally.calls;
 
-    section.run((args) => checkCall(tally, section.shape, args, zone));
+    section.run((callArguments) =>
+      checkCall(tally, section.shape, callArguments, zone)
+    );
     digests[section.title][zone] = takeDigest(tally);
 
     console.log(

@@ -36,21 +36,28 @@ const preparedQualifiedNames = createOptions(qualifiedNames);
 const isLeftOut = (setting) => setting === undefined || setting === null;
 
 /** The names of the settings a 1.x call passes: the guide's examples leave out an option whose setting the call left out. */
-const givenSettings = (args) =>
+const givenSettings = (callArguments) =>
   settingNames.filter(
-    (name) => Object.hasOwn(args, name) && args[name].build() !== undefined
+    (name) =>
+      Object.hasOwn(callArguments, name) &&
+      callArguments[name].build() !== undefined
   );
 
 /** The options the guide's examples build: each setting the 1.x call passed, then the unsafe uses. */
-const optionsOf = (args, unsafe) =>
+const optionsOf = (callArguments, unsafe) =>
   Object.fromEntries([
-    ...givenSettings(args).map((name) => [name, args[name].build()]),
+    ...givenSettings(callArguments).map((name) => [
+      name,
+      callArguments[name].build(),
+    ]),
     ...(unsafe === undefined ? [] : [['unsafe', unsafe]]),
   ]);
 
-const optionsSource = (args, unsafe) => {
+const optionsSource = (callArguments, unsafe) => {
   const entries = [
-    ...givenSettings(args).map((name) => `${name}: ${args[name].source()}`),
+    ...givenSettings(callArguments).map(
+      (name) => `${name}: ${callArguments[name].source()}`
+    ),
     ...(unsafe === undefined ? [] : [`unsafe: ${sourceOf(unsafe)}`]),
   ];
 
@@ -97,14 +104,14 @@ const createPreparedOptions = () => {
   };
 };
 
-// "Drivers": format expands an unmarked object as false in stringifyObjects asked, and keeps writing the SQL of toSqlString and splitting names on dots.
+/** "Drivers": format expands an unmarked object as `false` in `stringifyObjects` asked, and keeps writing the SQL of `toSqlString` and splitting names on dots. */
 const formatUnsafeUses = (stringifyObjects) => ({
   expandObjects: !stringifyObjects,
   toSqlString: true,
   qualifiedNames: true,
 });
 
-// "escape with stringifyObjects left out" adds expandObjects to the options "Drivers" builds for escape.
+/** "escape with stringifyObjects left out" adds `expandObjects` to the options "Drivers" builds for escape. */
 const escapeUnsafeUses = (stringifyObjects) =>
   isLeftOut(stringifyObjects)
     ? { expandObjects: true, toSqlString: true, qualifiedNames: true }
@@ -113,11 +120,11 @@ const escapeUnsafeUses = (stringifyObjects) =>
 const settingsKey = (...settings) =>
   settings.map((setting) => setting.id).join(':');
 
-const givenSettingsKey = (args) =>
+const givenSettingsKey = (callArguments) =>
   settingsKey(
     ...settingNames
-      .filter((name) => Object.hasOwn(args, name))
-      .map((name) => args[name])
+      .filter((name) => Object.hasOwn(callArguments, name))
+      .map((name) => callArguments[name])
   );
 
 const preparedForFormat = createPreparedOptions();
@@ -126,11 +133,11 @@ const preparedForEscapeId = createPreparedOptions();
 const preparedForToPositional = createPreparedOptions();
 
 /** The values argument 2.0 receives in place of the one 1.x received. */
-export const formatValuesOf = (args) =>
-  args.values.build('drivers', args.sqlMode.build());
+export const formatValuesOf = (callArguments) =>
+  callArguments.values.build('drivers', callArguments.sqlMode.build());
 
-const escapedValueOf = (args) =>
-  args.value.build('drivers', args.sqlMode.build());
+const escapedValueOf = (callArguments) =>
+  callArguments.value.build('drivers', callArguments.sqlMode.build());
 
 const escapeIdOptionsOf = (forbidQualified) =>
   forbidQualified ? {} : qualifiedNames;
@@ -146,16 +153,16 @@ const samePositional = (left, right) =>
   left.values.length === right.values.length &&
   left.values.every((value, index) => Object.is(value, right.values[index]));
 
-const settingSources = (args, names) =>
-  names.map((name) => args[name].source());
+const settingSources = (callArguments, names) =>
+  names.map((name) => callArguments[name].source());
 
 const helperV1 = (name, helper) => ({
   v1: ({ value, timezone, sqlMode }, dialect) =>
     helper(value.build(dialect), timezone.build(), sqlMode.build()),
-  v1Source: (args, dialect) =>
+  v1Source: (callArguments, dialect) =>
     callSource(name, [
-      args.value.source(dialect),
-      ...settingSources(args, ['timezone', 'sqlMode']),
+      callArguments.value.source(dialect),
+      ...settingSources(callArguments, ['timezone', 'sqlMode']),
     ]),
 });
 
@@ -175,25 +182,30 @@ const escapeReplacing = (translate, translateSource, unsafe) => {
   return [
     {
       name: 'plain object',
-      call: (args) =>
-        escape(translate(args), ...optionsArgument(optionsOf(args, unsafe))),
-      source: (args) =>
+      call: (callArguments) =>
+        escape(
+          translate(callArguments),
+          ...optionsArgument(optionsOf(callArguments, unsafe))
+        ),
+      source: (callArguments) =>
         callSource('escape', [
-          translateSource(args),
-          optionsArgumentSource(optionsSource(args, unsafe)),
+          translateSource(callArguments),
+          optionsArgumentSource(optionsSource(callArguments, unsafe)),
         ]),
     },
     {
       name: 'createOptions',
-      call: (args) =>
+      call: (callArguments) =>
         escape(
-          translate(args),
-          prepared(givenSettingsKey(args), () => optionsOf(args, unsafe))
+          translate(callArguments),
+          prepared(givenSettingsKey(callArguments), () =>
+            optionsOf(callArguments, unsafe)
+          )
         ),
-      source: (args) =>
+      source: (callArguments) =>
         callSource('escape', [
-          translateSource(args),
-          `createOptions(${optionsSource(args, unsafe)})`,
+          translateSource(callArguments),
+          `createOptions(${optionsSource(callArguments, unsafe)})`,
         ]),
     },
   ];
@@ -209,7 +221,8 @@ const driversValue = ({ value }) => value.build('drivers');
 
 const driversValueSource = ({ value }) => value.source('drivers');
 
-const placedAlone = (args) => placeValues([driversValue(args)]);
+const placedAlone = (callArguments) =>
+  placeValues([driversValue(callArguments)]);
 
 /**
  * Each 1.x call shape, with the 2.0 calls the guide translates it to.
@@ -222,15 +235,15 @@ export const shapes = {
     translation:
       '"format" and "Drivers": the options Drivers builds, through createOptions with every setting of the connection, and as a plain object without the settings the call left out',
     same: sameText,
-    placed: (args) => {
-      const values = formatValuesOf(args);
+    placed: (callArguments) => {
+      const values = formatValuesOf(callArguments);
 
       return Array.isArray(values)
         ? placeInFormat(
-            args.sql.build(),
+            callArguments.sql.build(),
             values,
-            args.sqlMode.build(),
-            !args.stringifyObjects.build()
+            callArguments.sqlMode.build(),
+            !callArguments.stringifyObjects.build()
           )
         : nothingPlaced;
     },
@@ -242,50 +255,61 @@ export const shapes = {
         timezone.build(),
         sqlMode.build()
       ),
-    v1Source: (args, dialect) =>
+    v1Source: (callArguments, dialect) =>
       callSource('format', [
-        args.sql.source(),
-        args.values.source(dialect),
-        ...settingSources(args, ['stringifyObjects', 'timezone', 'sqlMode']),
+        callArguments.sql.source(),
+        callArguments.values.source(dialect),
+        ...settingSources(callArguments, [
+          'stringifyObjects',
+          'timezone',
+          'sqlMode',
+        ]),
       ]),
     forms: [
       {
         name: 'createOptions',
-        call: (args) =>
+        call: (callArguments) =>
           format(
-            args.sql.build(),
-            formatValuesOf(args),
+            callArguments.sql.build(),
+            formatValuesOf(callArguments),
             preparedForFormat(
-              settingsKey(args.stringifyObjects, args.timezone, args.sqlMode),
+              settingsKey(
+                callArguments.stringifyObjects,
+                callArguments.timezone,
+                callArguments.sqlMode
+              ),
               () =>
                 driverOptionsOf(
-                  args,
-                  formatUnsafeUses(args.stringifyObjects.build())
+                  callArguments,
+                  formatUnsafeUses(callArguments.stringifyObjects.build())
                 )
             )
           ),
-        source: (args) =>
+        source: (callArguments) =>
           callSource('format', [
-            args.sql.source(),
-            args.values.source('drivers'),
-            `createOptions(${driverOptionsSource(args, formatUnsafeUses(args.stringifyObjects.build()))})`,
+            callArguments.sql.source(),
+            callArguments.values.source('drivers'),
+            `createOptions(${driverOptionsSource(callArguments, formatUnsafeUses(callArguments.stringifyObjects.build()))})`,
           ]),
       },
       {
         name: 'plain object',
-        call: (args) =>
+        call: (callArguments) =>
           format(
-            args.sql.build(),
-            formatValuesOf(args),
-            optionsOf(args, formatUnsafeUses(args.stringifyObjects.build()))
+            callArguments.sql.build(),
+            formatValuesOf(callArguments),
+            optionsOf(
+              callArguments,
+              formatUnsafeUses(callArguments.stringifyObjects.build())
+            )
           ),
-        source: (args) =>
+        source: (callArguments) =>
           callSource('format', [
-            args.sql.source(),
-            args.values.source('drivers'),
+            callArguments.sql.source(),
+            callArguments.values.source('drivers'),
             optionsSource(
-              args,
-              formatUnsafeUses(args.stringifyObjects.build())
+              callArguments,
+              formatUnsafeUses(callArguments.stringifyObjects.build())
             ),
           ]),
       },
@@ -296,10 +320,10 @@ export const shapes = {
     translation:
       '"escape" and "Drivers", with expandObjects when "escape with stringifyObjects left out" asks for it: the options Drivers builds, through createOptions with every setting of the connection, and as a plain object without the settings the call left out',
     same: sameText,
-    placed: (args) =>
+    placed: (callArguments) =>
       placeValues(
-        [escapedValueOf(args)],
-        isLeftOut(args.stringifyObjects.build())
+        [escapedValueOf(callArguments)],
+        isLeftOut(callArguments.stringifyObjects.build())
       ),
     v1: ({ value, stringifyObjects, timezone, sqlMode }, dialect) =>
       escapeV1(
@@ -308,45 +332,56 @@ export const shapes = {
         timezone.build(),
         sqlMode.build()
       ),
-    v1Source: (args, dialect) =>
+    v1Source: (callArguments, dialect) =>
       callSource('escape', [
-        args.value.source(dialect),
-        ...settingSources(args, ['stringifyObjects', 'timezone', 'sqlMode']),
+        callArguments.value.source(dialect),
+        ...settingSources(callArguments, [
+          'stringifyObjects',
+          'timezone',
+          'sqlMode',
+        ]),
       ]),
     forms: [
       {
         name: 'createOptions',
-        call: (args) =>
+        call: (callArguments) =>
           escape(
-            escapedValueOf(args),
+            escapedValueOf(callArguments),
             preparedForEscape(
-              settingsKey(args.stringifyObjects, args.timezone, args.sqlMode),
+              settingsKey(
+                callArguments.stringifyObjects,
+                callArguments.timezone,
+                callArguments.sqlMode
+              ),
               () =>
                 driverOptionsOf(
-                  args,
-                  escapeUnsafeUses(args.stringifyObjects.build())
+                  callArguments,
+                  escapeUnsafeUses(callArguments.stringifyObjects.build())
                 )
             )
           ),
-        source: (args) =>
+        source: (callArguments) =>
           callSource('escape', [
-            args.value.source('drivers'),
-            `createOptions(${driverOptionsSource(args, escapeUnsafeUses(args.stringifyObjects.build()))})`,
+            callArguments.value.source('drivers'),
+            `createOptions(${driverOptionsSource(callArguments, escapeUnsafeUses(callArguments.stringifyObjects.build()))})`,
           ]),
       },
       {
         name: 'plain object',
-        call: (args) =>
+        call: (callArguments) =>
           escape(
-            escapedValueOf(args),
-            optionsOf(args, escapeUnsafeUses(args.stringifyObjects.build()))
+            escapedValueOf(callArguments),
+            optionsOf(
+              callArguments,
+              escapeUnsafeUses(callArguments.stringifyObjects.build())
+            )
           ),
-        source: (args) =>
+        source: (callArguments) =>
           callSource('escape', [
-            args.value.source('drivers'),
+            callArguments.value.source('drivers'),
             optionsSource(
-              args,
-              escapeUnsafeUses(args.stringifyObjects.build())
+              callArguments,
+              escapeUnsafeUses(callArguments.stringifyObjects.build())
             ),
           ]),
       },
@@ -357,40 +392,41 @@ export const shapes = {
     translation:
       '"Names": qualifiedNames for forbidQualified left out or falsy, no options for it truthy',
     same: sameText,
-    placed: (args) => placeNames([driversValue(args)]),
+    placed: (callArguments) => placeNames([driversValue(callArguments)]),
     v1: ({ value, forbidQualified }, dialect) =>
       escapeIdV1(value.build(dialect), forbidQualified.build()),
-    v1Source: (args, dialect) =>
+    v1Source: (callArguments, dialect) =>
       callSource('escapeId', [
-        args.value.source(dialect),
-        args.forbidQualified.source(),
+        callArguments.value.source(dialect),
+        callArguments.forbidQualified.source(),
       ]),
     forms: [
       {
         name: 'createOptions',
-        call: (args) =>
+        call: (callArguments) =>
           escapeId(
-            driversValue(args),
-            preparedForEscapeId(settingsKey(args.forbidQualified), () =>
-              escapeIdOptionsOf(args.forbidQualified.build())
+            driversValue(callArguments),
+            preparedForEscapeId(
+              settingsKey(callArguments.forbidQualified),
+              () => escapeIdOptionsOf(callArguments.forbidQualified.build())
             )
           ),
-        source: (args) =>
+        source: (callArguments) =>
           callSource('escapeId', [
-            driversValueSource(args),
-            `createOptions(${sourceOf(escapeIdOptionsOf(args.forbidQualified.build()))})`,
+            driversValueSource(callArguments),
+            `createOptions(${sourceOf(escapeIdOptionsOf(callArguments.forbidQualified.build()))})`,
           ]),
       },
       {
         name: 'plain object',
-        call: (args) =>
-          args.forbidQualified.build()
-            ? escapeId(driversValue(args))
-            : escapeId(driversValue(args), qualifiedNames),
-        source: (args) =>
+        call: (callArguments) =>
+          callArguments.forbidQualified.build()
+            ? escapeId(driversValue(callArguments))
+            : escapeId(driversValue(callArguments), qualifiedNames),
+        source: (callArguments) =>
           callSource('escapeId', [
-            driversValueSource(args),
-            args.forbidQualified.build()
+            driversValueSource(callArguments),
+            callArguments.forbidQualified.build()
               ? 'undefined'
               : sourceOf(qualifiedNames),
           ]),
@@ -405,43 +441,43 @@ export const shapes = {
     placed: () => nothingPlaced,
     v1: ({ sql, values, sqlMode }) =>
       toPositionalV1(sql.build(), values.build(), sqlMode.build()),
-    v1Source: (args) =>
+    v1Source: (callArguments) =>
       callSource('toPositional', [
-        args.sql.source(),
-        args.values.source(),
-        args.sqlMode.source(),
+        callArguments.sql.source(),
+        callArguments.values.source(),
+        callArguments.sqlMode.source(),
       ]),
     forms: [
       {
         name: 'plain object',
-        call: (args) =>
+        call: (callArguments) =>
           toPositional(
-            args.sql.build(),
-            args.values.build(),
-            ...optionsArgument(optionsOf(args))
+            callArguments.sql.build(),
+            callArguments.values.build(),
+            ...optionsArgument(optionsOf(callArguments))
           ),
-        source: (args) =>
+        source: (callArguments) =>
           callSource('toPositional', [
-            args.sql.source(),
-            args.values.source(),
-            optionsArgumentSource(optionsSource(args)),
+            callArguments.sql.source(),
+            callArguments.values.source(),
+            optionsArgumentSource(optionsSource(callArguments)),
           ]),
       },
       {
         name: 'createOptions',
-        call: (args) =>
+        call: (callArguments) =>
           toPositional(
-            args.sql.build(),
-            args.values.build(),
-            preparedForToPositional(givenSettingsKey(args), () =>
-              optionsOf(args)
+            callArguments.sql.build(),
+            callArguments.values.build(),
+            preparedForToPositional(givenSettingsKey(callArguments), () =>
+              optionsOf(callArguments)
             )
           ),
-        source: (args) =>
+        source: (callArguments) =>
           callSource('toPositional', [
-            args.sql.source(),
-            args.values.source(),
-            `createOptions(${optionsSource(args)})`,
+            callArguments.sql.source(),
+            callArguments.values.source(),
+            `createOptions(${optionsSource(callArguments)})`,
           ]),
       },
     ],
@@ -479,7 +515,7 @@ export const shapes = {
     name: 'arrayToList',
     translation: `"arrayToList": ${helperForms}, with the SQL of each toSqlString method wrapped as "An object with a toSqlString method" says`,
     same: sameText,
-    placed: (args) => placeValues([helperValue(args)]),
+    placed: (callArguments) => placeValues([helperValue(callArguments)]),
     ...helperV1('arrayToList', arrayToList),
     forms: escapeReplacing(helperValue, helperValueSource),
   },
@@ -513,12 +549,13 @@ export const shapes = {
     name: 'objectToValues',
     translation: `"objectToValues": ${helperForms}, keeping every own key, with qualifiedNames as "objectToValues with a dotted key" says, and the SQL of each toSqlString method wrapped as "An object with a toSqlString method" says`,
     same: sameText,
-    placed: (args) => placeExpanded(helperValue(args)),
+    placed: (callArguments) => placeExpanded(helperValue(callArguments)),
     ...helperV1('objectToValues', objectToValues),
     forms: escapeReplacing(
-      (args) => expand(helperValue(args), { unsafe: { allColumns: true } }),
-      (args) =>
-        `expand(${helperValueSource(args)}, { unsafe: { allColumns: true } })`,
+      (callArguments) =>
+        expand(helperValue(callArguments), { unsafe: { allColumns: true } }),
+      (callArguments) =>
+        `expand(${helperValueSource(callArguments)}, { unsafe: { allColumns: true } })`,
       { qualifiedNames: true }
     ),
   },

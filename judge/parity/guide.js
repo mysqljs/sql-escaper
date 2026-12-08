@@ -8,8 +8,8 @@ import {
   isObject,
   isUnmarkedObject,
   typeOf,
-} from './placement.js';
-import { constant, tag } from './values.js';
+} from './kinds.js';
+import { constant, tag, tagsOf } from './values.js';
 
 const invalidArgument = 'ERR_SQL_ESCAPER_INVALID_ARGUMENT';
 const invalidValue = 'ERR_SQL_ESCAPER_INVALID_VALUE';
@@ -25,10 +25,8 @@ const takingSettings = [
   'objectToValues',
 ];
 
-const tagsOf = (args) =>
-  Object.values(args).reduce((tags, item) => tags | item.tags, tag.none);
-
-const hasTag = (args, wanted) => (tagsOf(args) & wanted) !== 0;
+const hasTag = (callArguments, wanted) =>
+  (tagsOf(Object.values(callArguments)) & wanted) !== 0;
 
 const isNotFinite = (value) =>
   typeof value === 'number' && !Number.isFinite(value);
@@ -127,28 +125,30 @@ const holdsSql = (list) =>
     isList(item) ? holdsSql(item) : hasSqlStringMethod(item)
   );
 
-const holdsTag = (wanted) => (_shape, args) => hasTag(args, wanted);
+const holdsTag = (wanted) => (_shape, callArguments) =>
+  hasTag(callArguments, wanted);
 
 /** Where the call places each value, read once for all the 2.0 calls that translate it. */
-const placementOf = (shape, args) => {
-  let placement = placements.get(args);
+const placementOf = (shape, callArguments) => {
+  let placement = placements.get(callArguments);
 
   if (placement === undefined) {
-    placement = shape.placed(args);
-    placements.set(args, placement);
+    placement = shape.placed(callArguments);
+    placements.set(callArguments, placement);
   }
 
   return placement;
 };
 
-const placing = (test) => (shape, args) => test(placementOf(shape, args), args);
+const placing = (test) => (shape, callArguments) =>
+  test(placementOf(shape, callArguments), callArguments);
 
 /**
  * The guide entry that explains each error 2.0 throws where 1.10.3 writes: its code, the start of its message, the 1.x calls the entry covers, and whether the call places a value the entry says 2.0 refuses where 2.0 writes it, as the entry names it.
  *
  * A row that reads where values land knows where each one goes, but not which one 2.0 refused. An error that matches no row is unexplained.
  */
-export const explainedErrors = [
+const explainedErrors = [
   {
     code: invalidArgument,
     message: /^argument sql must be a string$/,
@@ -162,8 +162,8 @@ export const explainedErrors = [
       /^argument values must be an array, or undefined for no values, received (?:null|object|string|number|bigint|boolean|symbol|function)$/,
     calls: ['format'],
     heading: 'Values',
-    holds: (_shape, args) => {
-      const values = formatValuesOf(args);
+    holds: (_shape, callArguments) => {
+      const values = formatValuesOf(callArguments);
 
       return values !== undefined && !Array.isArray(values);
     },
@@ -222,8 +222,9 @@ export const explainedErrors = [
     calls: ['format'],
     heading: 'stringifyObjects: true',
     holds: placing(
-      ({ pairs }, args) =>
-        Boolean(args.stringifyObjects.build()) && pairs.some(isUnmarkedObject)
+      ({ pairs }, callArguments) =>
+        Boolean(callArguments.stringifyObjects.build()) &&
+        pairs.some(isUnmarkedObject)
     ),
   },
   {
@@ -271,19 +272,16 @@ export const explainedErrors = [
 const ownSqlMode = constant({});
 const localTimezone = constant('local');
 
-/**
- * Each output 2.0 changed on purpose, with the guide entry that documents it: the calls it applies to, and how it restates the 1.x call into one that writes what the entry says 2.0 writes.
- *
- * A call it applies to is judged against the restated call, so a change explains only what its entry says, and only for the calls it names.
- */
+/** Each output 2.0 changed on purpose, with the guide entry that documents it: the calls it applies to, and how it restates the 1.x call into one that writes what the entry says 2.0 writes. */
 export const documentedChanges = [
   {
     heading: 'sqlMode',
     reason:
       'an inherited ansiQuotes no longer counts, so 2.0 reads the SQL mode as 1.x read one without it',
-    applies: (_shape, args) => hasTag(args, tag.inheritedSqlMode),
-    restate: ({ args, dialect }) => ({
-      args: { ...args, sqlMode: ownSqlMode },
+    applies: (_shape, callArguments) =>
+      hasTag(callArguments, tag.inheritedSqlMode),
+    restate: ({ callArguments, dialect }) => ({
+      callArguments: { ...callArguments, sqlMode: ownSqlMode },
       dialect,
     }),
   },
@@ -292,8 +290,11 @@ export const documentedChanges = [
     reason:
       'escape passed straight to map read the list as the timezone and threw for a date, where the wrapped call writes it in local time',
     applies: (shape) => shape.name === 'map(escape)',
-    restate: ({ args, dialect }) => ({
-      args: { ...args, callback: mapCallbacks.withoutTimezone },
+    restate: ({ callArguments, dialect }) => ({
+      callArguments: {
+        ...callArguments,
+        callback: mapCallbacks.withoutTimezone,
+      },
       dialect,
     }),
   },
@@ -301,10 +302,11 @@ export const documentedChanges = [
     heading: 'dateToString',
     reason:
       'with the timezone left out, escape writes local time, where dateToString threw a TypeError',
-    applies: (shape, args) =>
-      shape.name === 'dateToString' && args.timezone.build() === undefined,
-    restate: ({ args, dialect }) => ({
-      args: { ...args, timezone: localTimezone },
+    applies: (shape, callArguments) =>
+      shape.name === 'dateToString' &&
+      callArguments.timezone.build() === undefined,
+    restate: ({ callArguments, dialect }) => ({
+      callArguments: { ...callArguments, timezone: localTimezone },
       dialect,
     }),
   },
@@ -312,29 +314,31 @@ export const documentedChanges = [
     heading: 'An object with a toSqlString method',
     reason:
       'expand marks an object with a toSqlString method like any other object, where 1.x threw a TypeError',
-    applies: (_shape, args) => hasTag(args, tag.sqlStringMarked),
-    restate: ({ args }) => ({ args, dialect: 'restated' }),
+    applies: (_shape, callArguments) =>
+      hasTag(callArguments, tag.sqlStringMarked),
+    restate: ({ callArguments }) => ({ callArguments, dialect: 'restated' }),
   },
   {
     heading: 'An object with a toSqlString method',
     reason:
       'a mark built by hand around an object with a toSqlString method is a mark wherever format and escape expand a mark, and they expand its object without the method',
-    applies: (_shape, args) => hasTag(args, tag.handBuiltMark),
-    restate: ({ args }) => ({ args, dialect: 'restated' }),
+    applies: (_shape, callArguments) =>
+      hasTag(callArguments, tag.handBuiltMark),
+    restate: ({ callArguments }) => ({ callArguments, dialect: 'restated' }),
   },
 ];
 
-export const findErrorEntry = (shape, args, error) =>
+export const findErrorEntry = (shape, callArguments, error) =>
   explainedErrors.find(
     (row) =>
       row.code === error.code &&
       row.calls.includes(shape.name) &&
       row.message.test(error.message) &&
-      row.holds(shape, args)
+      row.holds(shape, callArguments)
   );
 
-export const findDocumentedChanges = (shape, args) =>
-  documentedChanges.filter((change) => change.applies(shape, args));
+export const findDocumentedChanges = (shape, callArguments) =>
+  documentedChanges.filter((change) => change.applies(shape, callArguments));
 
 /** Returns the headings that the tables above name but the guide no longer has. */
 export const findMissingHeadings = async () => {

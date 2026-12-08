@@ -616,7 +616,7 @@ export const positionalValues = [
     constant(new Map([['id', 1]])),
   ]);
 
-/** Settings carry an id, so the options read from one combination are kept for every call that passes it. */
+/** Gives each setting an id, the key under which the options read from each combination of settings are kept. */
 const settingsOf = (name, items, tags = tag.none) =>
   items.map((item, index) => ({
     ...withTags(item, tags),

@@ -1,6 +1,6 @@
 const shownAround = 16;
 
-/** Cuts two strings around the first index where they differ, so a failed assertion shows where they part instead of both strings whole. Equal strings give equal cuts. */
+/** The parts of two strings around the first index where they differ, with a message that locates them. Equal strings give equal parts. */
 export const aroundFirstDifference = (actual: string, expected: string) => {
   const shorter = Math.min(actual.length, expected.length);
   let firstDifference = 0;
