@@ -5,35 +5,73 @@ const expectedFile = new URL('expected-failures.json', import.meta.url);
 const colors = /\u001b\[[\d;]*m/g;
 const fileVerdict = /^ (PASS|FAIL) {2}(\S+)$/gm;
 const totals = /PASS › (\d+) +FAIL › (\d+)/;
+const failedFilesHeading = 'test file(s) failed:';
+const failedFileHeading = /^\d+\) (\S+)$/;
+/** Poku colors the end of a failed test or group, and a failed assertion, in this red. */
+const failedTestOrAssertion =
+  /\u001b\[91m\u001b\[1m([●✘] [^\u001b]*)\u001b\[0m/g;
+/** Poku prints the error a test throws as it is, without colors, so an anonymous test that throws shows up only as its error. */
+const thrownError = /^ *([A-Z]\w*Error(?: \[\w+\])?: [^\n]*)$/gm;
 
-const isListOfHeadings = (entries) =>
-  Array.isArray(entries) &&
-  entries.length > 0 &&
-  entries.every((entry) => typeof entry === 'string');
+const isListOfFailures = (failures) =>
+  Array.isArray(failures) &&
+  failures.length > 0 &&
+  failures.every((failure) => typeof failure === 'string');
 
-/** Reads which test files fail on 2.x and the guide entries that explain each, and returns the problems with the list. */
+const listedFailuresOf = (entries) => Object.values(entries ?? {}).flat();
+
+/** Reads the failures each test file shows on 2.x, under the guide entries that explain them, and returns the problems with the list. */
 export const readExpectedFailures = async () => {
   const expected = JSON.parse(await readFile(expectedFile, 'utf8'));
   const headings = await readGuideHeadings();
-  const problems = Object.entries(expected).flatMap(([path, entries]) => {
-    if (!isListOfHeadings(entries))
-      return [
-        `${path} names no guide entry: list the headings of MIGRATION.md that explain why it fails`,
-      ];
-
-    return entries
-      .filter((entry) => !headings.has(entry))
-      .map(
-        (entry) =>
-          `MIGRATION.md has no heading "${entry}", which explains why ${path} fails: restore the heading, or name the entry that explains it now`
-      );
-  });
+  const problems = Object.entries(expected).flatMap(([path, entries]) =>
+    Object.entries(entries).flatMap(([heading, failures]) => [
+      ...(headings.has(heading)
+        ? []
+        : [
+            `MIGRATION.md has no heading "${heading}", which explains failures of ${path}: restore the heading, or list them under the entry that explains them now`,
+          ]),
+      ...(isListOfFailures(failures)
+        ? []
+        : [
+            `${path} lists no failure under "${heading}": list each failure the entry explains as the check prints it`,
+          ]),
+    ])
+  );
 
   return { expected, problems };
 };
 
-/** Reads the verdict of each test file from Poku's compact report, or returns `undefined` when the verdicts it finds disagree with the totals it prints. */
-export const readVerdicts = (output) => {
+const failuresIn = (section) =>
+  [
+    ...Array.from(section.matchAll(failedTestOrAssertion), (match) => match[1]),
+    ...Array.from(section.matchAll(thrownError), (match) => match[1]),
+  ].sort();
+
+/** Reads, for each failed test file, the tests, groups, and assertions Poku reports as failed, and the errors its anonymous tests throw. */
+const readFailures = (output) => {
+  const start = output.indexOf(failedFilesHeading);
+  const lines = start === -1 ? [] : output.slice(start).split('\n');
+  const headings = lines.flatMap((line, index) => {
+    const match = line.replace(colors, '').match(failedFileHeading);
+
+    return match === null ? [] : [{ path: match[1], index }];
+  });
+
+  return new Map(
+    headings.map(({ path, index }, position) => [
+      path,
+      failuresIn(
+        lines
+          .slice(index + 1, headings[position + 1]?.index ?? lines.length)
+          .join('\n')
+      ),
+    ])
+  );
+};
+
+/** Reads the verdict of each test file and the failures of each failed one from Poku's compact report, or returns `undefined` when the verdicts it finds disagree with the totals it prints. */
+export const readResults = (output) => {
   const text = output.replace(colors, '');
   const verdicts = Array.from(text.matchAll(fileVerdict), (match) => ({
     passed: match[1] === 'PASS',
@@ -54,28 +92,65 @@ export const readVerdicts = (output) => {
   )
     return;
 
-  return { passed, failed };
+  return { passed, failed, failures: readFailures(output) };
 };
 
-/** Compares the verdicts with the list: a failure not listed, a listed file that passes, and a listed file that did not run each break it. */
-export const compareWithExpected = (expected, { passed, failed }) => {
+const countOf = (items, wanted) =>
+  items.filter((item) => item === wanted).length;
+
+/** Returns each item of `items` that `other` does not hold as many times. */
+const beyond = (items, other) =>
+  Array.from(new Set(items)).flatMap((item) =>
+    Array.from(
+      { length: Math.max(0, countOf(items, item) - countOf(other, item)) },
+      () => item
+    )
+  );
+
+/** Compares the failures of each test file with the list: a failure it does not list, a listed one that no longer happens, a listed file that did not run, and a failed file with no failure to read each break it. */
+export const compareWithExpected = (expected, { passed, failed, failures }) => {
   const listed = Object.keys(expected);
+  const paths = Array.from(new Set([...failed, ...listed])).sort();
+  const ran = paths.filter((path) => passed.has(path) || failed.has(path));
+  const changes = ran.map((path) => {
+    const reported = failures.get(path) ?? [];
+    const pinned = listedFailuresOf(expected[path]);
+
+    return {
+      path,
+      added: beyond(reported, pinned),
+      gone: beyond(pinned, reported),
+    };
+  });
 
   return {
-    unexpected: Array.from(failed)
-      .filter((path) => !Object.hasOwn(expected, path))
-      .sort(),
-    passing: listed.filter((path) => passed.has(path)),
-    missing: listed.filter((path) => !(passed.has(path) || failed.has(path))),
+    added: changes
+      .filter(({ added }) => added.length > 0)
+      .map(({ path, added }) => ({ path, failures: added })),
+    gone: changes
+      .filter(({ gone }) => gone.length > 0)
+      .map(({ path, gone }) => ({ path, failures: gone })),
+    missing: listed.filter((path) => !ran.includes(path)),
+    unnamed: Array.from(failed).filter(
+      (path) => (failures.get(path) ?? []).length === 0
+    ),
   };
 };
 
-/** Counts the listed test files each guide entry explains. */
+/** Counts the listed failures and test files each guide entry explains. */
 export const countByEntry = (expected) => {
-  const named = Object.values(expected).flat();
+  const pairs = Object.values(expected).flatMap((entries) =>
+    Object.entries(entries)
+  );
+  const headings = Array.from(new Set(pairs.map(([heading]) => heading)));
 
-  return Array.from(new Set(named), (entry) => [
-    entry,
-    named.filter((name) => name === entry).length,
-  ]);
+  return headings.map((heading) => {
+    const own = pairs.filter(([named]) => named === heading);
+
+    return {
+      heading,
+      files: own.length,
+      failures: own.reduce((total, [, failures]) => total + failures.length, 0),
+    };
+  });
 };

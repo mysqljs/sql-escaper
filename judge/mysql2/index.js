@@ -6,7 +6,7 @@ import {
   compareWithExpected,
   countByEntry,
   readExpectedFailures,
-  readVerdicts,
+  readResults,
 } from './results.js';
 import { address, removeServer, startServer, waitForServer } from './server.js';
 import { prepareSuite, runSuite } from './suite.js';
@@ -37,54 +37,75 @@ const stopOnSignal = (signal) => {
     .finally(() => process.exit());
 };
 
-const describePaths = (title, paths) =>
-  paths.length === 0
+const describeFiles = (title, files) =>
+  files.length === 0
     ? []
-    : [`${title}\n${paths.map((path) => `  ${path}`).join('\n')}`];
+    : [
+        `${title}\n${files
+          .map(({ path, failures }) =>
+            [
+              `  ${path}`,
+              ...failures.map((failure) => `    ${JSON.stringify(failure)}`),
+            ].join('\n')
+          )
+          .join('\n')}`,
+      ];
 
-const findProblems = ({ expected, problems }, verdicts) => {
-  if (verdicts === undefined)
+const describePaths = (title, paths) =>
+  describeFiles(
+    title,
+    paths.map((path) => ({ path, failures: [] }))
+  );
+
+const findProblems = ({ expected, problems }, results) => {
+  if (results === undefined)
     return [
       "The verdicts of MySQL2's test files above disagree with the totals Poku printed, so the check cannot tell which files failed: read the output above",
     ];
 
-  const { unexpected, passing, missing } = compareWithExpected(
+  const { added, gone, missing, unnamed } = compareWithExpected(
     expected,
-    verdicts
+    results
   );
 
   return [
     ...problems,
-    ...describePaths(
-      `These test files fail on 2.x, and ${listFile} does not list them: list each with the headings of MIGRATION.md that explain why it fails, or, when no entry does, fix the guide or 2.x`,
-      unexpected
+    ...describeFiles(
+      `These failures on 2.x are not in ${listFile}: list each under the heading of the MIGRATION.md entry that explains it, as the check prints it here, or, when no entry does, fix the guide or 2.x`,
+      added
+    ),
+    ...describeFiles(
+      `These failures in ${listFile} no longer happen on 2.x: remove them from the list`,
+      gone
     ),
     ...describePaths(
-      `These test files pass on 2.x, and ${listFile} lists them as failing: remove them from the list`,
-      passing
-    ),
-    ...describePaths(
-      `These test files did not run, and ${listFile} lists them: remove each one MySQL2 renamed or removed, and list its new name if it fails`,
+      `These test files did not run, and ${listFile} lists them: remove each one MySQL2 renamed or removed, and list the failures of its new name`,
       missing
+    ),
+    ...describePaths(
+      'These test files fail, and Poku names no failed test, assertion, or error in them: read their output above',
+      unnamed
     ),
   ];
 };
 
 const printExplanations = (expected) => {
-  console.log('\nThe guide entries that explain them, with their test files:');
+  console.log('\nThe guide entries that explain each failure:');
 
-  for (const [entry, count] of countByEntry(expected))
-    console.log(`  ${entry}: ${count}`);
+  for (const { heading, failures, files } of countByEntry(expected))
+    console.log(
+      `  ${heading}: ${failures} failures in ${files} test ${files === 1 ? 'file' : 'files'}`
+    );
 };
 
 const report = ({ list, suite, serverVersion, run }) => {
-  const verdicts = readVerdicts(run.output);
-  const problems = findProblems(list, verdicts);
+  const results = readResults(run.output);
+  const problems = findProblems(list, results);
 
   if (verbose || problems.length > 0) console.log(run.output);
-  if (verdicts !== undefined)
+  if (results !== undefined)
     console.log(
-      `MySQL2 ${suite.version} on 2.x, against the server ${serverVersion}: ${verdicts.passed.size} test files pass, and ${verdicts.failed.size} fail`
+      `MySQL2 ${suite.version} on 2.x, against server version ${serverVersion}: ${results.passed.size} test files pass, and ${results.failed.size} fail`
     );
   if (problems.length === 0) printExplanations(list.expected);
 
