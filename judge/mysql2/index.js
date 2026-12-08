@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
+import { stopCommands } from './commands.js';
 import {
   compareWithExpected,
   countByEntry,
@@ -32,7 +33,8 @@ const removeAll = () => {
 const stopOnSignal = (signal) => {
   stopping = true;
   process.exitCode = 128 + constants.signals[signal];
-  removeAll()
+  stopCommands()
+    .then(removeAll)
     .catch((error) => console.error(error))
     .finally(() => process.exit());
 };
