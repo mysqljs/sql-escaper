@@ -3,11 +3,7 @@ import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 import { stopCommands } from './commands.js';
-import {
-  compareWithExpected,
-  countByEntry,
-  readExpectedFailures,
-} from './expected-failures.js';
+import { compareWithList, readExpectedFailures } from './expected-failures.js';
 import { readResults } from './results.js';
 import { address, removeServer, startServer, waitForServer } from './server.js';
 import { prepareSuite, runSuite } from './suite.js';
@@ -41,82 +37,61 @@ const stopOnSignal = (signal) => {
     .finally(() => process.exit());
 };
 
-const describeFiles = (title, files) =>
-  files.length === 0
-    ? []
-    : [
-        [
-          title,
-          ...files.flatMap(({ path, failures }) => [
-            `  ${path}`,
-            ...failures.map((failure) => `    ${JSON.stringify(failure)}`),
-          ]),
-        ].join('\n'),
-      ];
-
 const describePaths = (title, paths) =>
-  describeFiles(
-    title,
-    paths.map((path) => ({ path, failures: [] }))
-  );
+  paths.length === 0
+    ? []
+    : [[title, ...paths.map((path) => `  ${path}`)].join('\n')];
 
-const findProblems = ({ expected, problems }, results) => {
-  if (results === undefined)
-    return [
-      "The verdicts of MySQL2's test files above disagree with the totals Poku printed, so the check cannot tell which files failed: read the output above",
-    ];
-
-  const { added, gone, missing, unnamed } = compareWithExpected(
-    expected,
-    results
-  );
+const findProblems = (expected, results) => {
+  const { unlisted, passing, missing } = compareWithList(expected, results);
 
   return [
-    ...problems,
-    ...describeFiles(
-      `These failures on 2.x are not in ${listFile}: list each under the heading of the MIGRATION.md entry that explains it, as the check prints it here, or, when no entry does, fix the guide or 2.x`,
-      added
-    ),
-    ...describeFiles(
-      `These failures in ${listFile} no longer happen on 2.x: remove them from the list`,
-      gone
+    ...describePaths(
+      `These test files fail on 2.x, and ${listFile} does not list them: list each under the heading of the MIGRATION.md entry that explains its failures, or, when no entry does, fix the guide or 2.x`,
+      unlisted
     ),
     ...describePaths(
-      `These test files did not run, and ${listFile} lists them: remove each one MySQL2 renamed or removed, and list the failures of its new name`,
+      `These test files pass on 2.x, and ${listFile} lists them: remove them from the list`,
+      passing
+    ),
+    ...describePaths(
+      `These test files did not run, and ${listFile} lists them: remove each one MySQL2 renamed or removed, and list its new name if it fails`,
       missing
-    ),
-    ...describePaths(
-      'These test files fail, and Poku names no failed test, assertion, or error in them: read their output above',
-      unnamed
     ),
   ];
 };
 
-const printExplanations = (expected) => {
-  console.log('\nThe guide entries that explain each failure:');
-
-  for (const { heading, failures, files } of countByEntry(expected))
-    console.log(
-      `  ${heading}: ${failures} failures in ${files} test ${files === 1 ? 'file' : 'files'}`
-    );
-};
+const describeExplanations = (expected) =>
+  [
+    '\nThe guide entries that explain the failures of each test file:',
+    ...Object.entries(expected).flatMap(([heading, paths]) => [
+      `  ${heading}:`,
+      ...paths.map((path) => `    ${path}`),
+    ]),
+  ].join('\n');
 
 const report = async ({ list, suite, serverVersion, run }) => {
-  const results = await readResults(run.output, workDirectory);
-  const problems = findProblems(list, results);
+  const results = await readResults(suite.resultsFile);
+  const problems = [
+    ...list.problems,
+    ...(results.problem === undefined
+      ? findProblems(list.expected, results)
+      : [results.problem]),
+  ];
 
   if (verbose || problems.length > 0) console.log(run.output);
-  if (results !== undefined)
+  if (results.problem === undefined)
     console.log(
       `MySQL2 ${suite.version} on 2.x, against server version ${serverVersion}: ${results.passed.size} test files pass, and ${results.failed.size} fail`
     );
-  if (problems.length === 0) printExplanations(list.expected);
+  if (problems.length === 0) console.log(describeExplanations(list.expected));
 
   console.log(`\nChecked in ${secondsSince(start)} seconds`);
 
-  for (const problem of problems) console.error(`\n${problem}`);
+  if (problems.length === 0) return;
 
-  if (problems.length > 0) process.exitCode = 1;
+  console.error(problems.map((problem) => `\n${problem}`).join('\n'));
+  process.exitCode = 1;
 };
 
 process.on('SIGINT', stopOnSignal);

@@ -1,5 +1,6 @@
 import {
   access,
+  copyFile,
   mkdir,
   readdir,
   readFile,
@@ -8,7 +9,7 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { environmentWith, runCommand, runOrThrow } from './commands.js';
 
@@ -19,6 +20,7 @@ const installedPackage = fileURLToPath(
   new URL('../node_modules/mysql2', import.meta.url)
 );
 const adapter = fileURLToPath(new URL('adapter', import.meta.url));
+const pokuConfig = fileURLToPath(new URL('poku.config.cjs', import.meta.url));
 const commonJsBuild = new URL('../../lib/index.js', import.meta.url);
 const swappedCopy = join('node_modules', 'sql-escaper');
 const releaseVersion = /^\d+\.\d+\.\d+$/;
@@ -214,7 +216,7 @@ const checkAdapterLoads = async (clone, env) => {
     );
 };
 
-/** Clones MySQL2 at the release judge/node_modules holds, checks that the clone is that release, installs its dependencies, and swaps its sql-escaper for the adapter. */
+/** Clones MySQL2 at the release judge/node_modules holds, checks that the clone is that release, installs its dependencies, swaps its sql-escaper for the adapter, and adds the check's Poku configuration. */
 export const prepareSuite = async (workDirectory) => {
   await checkBuild();
 
@@ -241,13 +243,22 @@ export const prepareSuite = async (workDirectory) => {
   );
   await swapSqlEscaper(clone);
   await checkAdapterLoads(clone, npmEnvironment);
+  await copyFile(pokuConfig, join(clone, basename(pokuConfig)));
 
-  return { version, clone, npmEnvironment };
+  return {
+    version,
+    clone,
+    npmEnvironment,
+    resultsFile: join(workDirectory, 'results.json'),
+  };
 };
 
-/** Runs MySQL2's unit, integration, and global suites with its own configuration, against the server at the given address. */
-export const runSuite = ({ clone, npmEnvironment }, { host, port }) =>
-  runCommand('npm', ['test'], {
+/** Runs MySQL2's unit, integration, and global suites with its own configuration, whose reporters the check's configuration wraps to record the result of each test file, against the server at the given address. */
+export const runSuite = (
+  { clone, npmEnvironment, resultsFile },
+  { host, port }
+) =>
+  runCommand('npm', ['test', '--', `--config=${basename(pokuConfig)}`], {
     cwd: clone,
     env: {
       ...npmEnvironment,
@@ -256,5 +267,6 @@ export const runSuite = ({ clone, npmEnvironment }, { host, port }) =>
       MYSQL_PORT: String(port),
       MYSQL_USER: 'root',
       MYSQL_DATABASE: 'test',
+      SQL_ESCAPER_RESULTS_FILE: resultsFile,
     },
   });

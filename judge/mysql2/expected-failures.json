@@ -1,21 +1,6 @@
 {
-  "test/unit/parsers/stringify-objects-as-true.test.mts": {
-    "stringifyObjects: true": [
-      "● stringifyObjects: true",
-      "● SET with object parameter",
-      "● should stringify object instead of expanding for UPDATE SET clause",
-      "● should stringify object instead of expanding for INSERT SET clause",
-      "● should stringify object instead of expanding for ON DUPLICATE KEY UPDATE clause",
-      "TypeError [ERR_SQL_ESCAPER_INVALID_VALUE]: an object where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs is not marked to expand, so it would be written as a string that sets no column: mark it with expand() and the columns it may set",
-      "TypeError [ERR_SQL_ESCAPER_INVALID_VALUE]: an object where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs is not marked to expand, so it would be written as a string that sets no column: mark it with expand() and the columns it may set",
-      "TypeError [ERR_SQL_ESCAPER_INVALID_VALUE]: an object where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs is not marked to expand, so it would be written as a string that sets no column: mark it with expand() and the columns it may set"
-    ]
-  },
-  "test/unit/protocol/SqlString.test.mts": {
-    "NaN and Infinity": [
-      "● SqlString.escape tests",
-      "TypeError [ERR_SQL_ESCAPER_INVALID_VALUE]: a value is the number NaN, which has no SQL literal: pass a finite number, or null for no value",
-      "TypeError [ERR_SQL_ESCAPER_INVALID_VALUE]: a value is the number Infinity, which has no SQL literal: pass a finite number, or null for no value"
-    ]
-  }
+  "stringifyObjects: true": [
+    "test/unit/parsers/stringify-objects-as-true.test.mts"
+  ],
+  "NaN and Infinity": ["test/unit/protocol/SqlString.test.mts"]
 }
