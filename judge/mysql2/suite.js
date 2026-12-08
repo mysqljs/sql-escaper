@@ -21,22 +21,10 @@ const installedPackage = fileURLToPath(
 );
 const adapter = fileURLToPath(new URL('adapter', import.meta.url));
 const pokuConfig = fileURLToPath(new URL('poku.config.cjs', import.meta.url));
-const commonJsBuild = new URL('../../lib/index.js', import.meta.url);
 const swappedCopy = join('node_modules', 'sql-escaper');
 const releaseVersion = /^\d+\.\d+\.\d+$/;
 const commitHash = /^[\da-f]{40}$/;
 const gitEnvironment = environmentWith({ GIT_TERMINAL_PROMPT: '0' });
-
-const checkBuild = async () => {
-  try {
-    await access(commonJsBuild);
-  } catch (error) {
-    throw new Error(
-      'The adapter loads the CommonJS build of 2.x, which is missing: build it with `bun --bun run build:cjs`',
-      { cause: error }
-    );
-  }
-};
 
 const readInstalledVersion = async () => {
   const { version } = JSON.parse(
@@ -186,13 +174,16 @@ const swapSqlEscaper = async (clone) => {
   await symlink(adapter, join(clone, swappedCopy), 'dir');
 };
 
-/** Stops unless Node.js loads the adapter when MySQL2 asks for sql-escaper, and no other copy of sql-escaper is installed in the clone. */
+/** Stops unless Node.js loads the adapter, with the CommonJS build of 2.x it requires, when MySQL2 asks for sql-escaper, and no other copy of sql-escaper is installed in the clone. */
 const checkAdapterLoads = async (clone, env) => {
   const [resolved, adapterDirectory, copies] = await Promise.all([
     runOrThrow(
-      'tell which sql-escaper MySQL2 loads',
+      'load the sql-escaper MySQL2 loads, which for the adapter needs the CommonJS build of 2.x from `bun --bun run build:cjs`',
       'node',
-      ['--print', "require.resolve('sql-escaper')"],
+      [
+        '--eval',
+        "require('sql-escaper'); console.log(require.resolve('sql-escaper'))",
+      ],
       { cwd: clone, env }
     ).then((output) => output.trim()),
     realpath(adapter),
@@ -218,8 +209,6 @@ const checkAdapterLoads = async (clone, env) => {
 
 /** Clones MySQL2 at the release judge/node_modules holds, checks that the clone is that release, installs its dependencies, swaps its sql-escaper for the adapter, and adds the check's Poku configuration. */
 export const prepareSuite = async (workDirectory) => {
-  await checkBuild();
-
   const version = await readInstalledVersion();
   const clone = join(workDirectory, 'mysql2');
   const temporary = join(workDirectory, 'tmp');

@@ -10,13 +10,10 @@ import { prepareSuite, runSuite } from './suite.js';
 
 const verbose = process.argv.includes('--verbose');
 const listFile = 'judge/mysql2/expected-failures.json';
-const start = Date.now();
 const workDirectory = await mkdtemp(join(tmpdir(), 'sql-escaper-mysql2-'));
 let removeStartedServer = () => Promise.resolve();
 let removal;
 let stopping = false;
-
-const secondsSince = (from) => Math.round((Date.now() - from) / 1000);
 
 /** Stops what still runs, then removes the server and the work folder, once however many times the check ends. */
 const removeAll = () => {
@@ -84,11 +81,10 @@ const report = async ({ list, suite, serverVersion, run }) => {
     console.log(
       `MySQL2 ${suite.version} on 2.x, against server version ${serverVersion}: ${results.passed.size} test files pass, and ${results.failed.size} fail`
     );
-  if (problems.length === 0) console.log(describeExplanations(list.expected));
-
-  console.log(`\nChecked in ${secondsSince(start)} seconds`);
-
-  if (problems.length === 0) return;
+  if (problems.length === 0) {
+    console.log(describeExplanations(list.expected));
+    return;
+  }
 
   console.error(problems.map((problem) => `\n${problem}`).join('\n'));
   process.exitCode = 1;
@@ -107,7 +103,7 @@ try {
 
   await serverStart;
 
-  const serverVersion = await waitForServer(suite.clone);
+  const serverVersion = await waitForServer();
   const run = await runSuite(suite, address);
 
   if (!stopping) await report({ list, suite, serverVersion, run });

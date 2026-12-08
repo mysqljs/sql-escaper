@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createConnection } from 'mysql2/promise';
-import { environmentWith, runCommand, runOrThrow } from './commands.js';
+import { environmentWith, runOrThrow } from './commands.js';
 
 /** The address compose.yaml publishes the server on. */
 export const address = { host: '127.0.0.1', port: 3316 };
@@ -36,7 +36,7 @@ const readVersion = async () => {
 };
 
 /** Resolves with the version of the server once it answers on its address. */
-export const waitForServer = async (clone) => {
+export const waitForServer = async () => {
   const deadline = Date.now() + readinessTimeout;
   let lastError;
 
@@ -50,14 +50,8 @@ export const waitForServer = async (clone) => {
     await delay(retryInterval);
   }
 
-  const { output } = await runCommand(
-    'docker',
-    [...composeArguments(clone), 'logs', service],
-    { cwd: clone, env: dockerEnvironment }
-  );
-
   throw new Error(
-    `MySQL2's server accepted no connection on ${address.host}:${address.port} within ${readinessTimeout / 1000} seconds. Its logs:\n${output}`,
+    `MySQL2's server accepted no connection on ${address.host}:${address.port} within ${readinessTimeout / 1000} seconds`,
     { cause: lastError }
   );
 };
@@ -67,7 +61,7 @@ export const removeServer = (clone) =>
     "remove MySQL2's server",
     'docker',
     [...composeArguments(clone), 'down', '--volumes'],
-    { cwd: clone, env: dockerEnvironment, cleanup: true }
+    { cwd: clone, env: dockerEnvironment }
   );
 
 /** Starts the server MySQL2's Compose file defines, after removing one an interrupted run left. */
