@@ -64,7 +64,7 @@ bun --bun run build:esm
 bun run judge
 ```
 
-The judge starts the servers in containers and removes them when it ends, whether it passes, fails, or is stopped.
+The judge starts the servers in containers and removes them when it ends, whether it passes, fails, or is stopped, and prints their state and logs first when a server does not start, accept connections, or answer. Docker Compose prints its progress only when the judge runs with `--verbose`, and its errors on every run.
 
 To try queries other than those **CI** runs, set `JUDGE_SEED` to replace the seed of every batch, `JUDGE_TEXTS` to replace how many texts each batch generates, or both:
 

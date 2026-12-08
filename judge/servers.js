@@ -16,6 +16,9 @@ export const servers = [
   { name: 'MariaDB 13.0', port: 3430 },
 ];
 
+/** A server that did not start, accept a connection, or answer, which the state and logs of its container explain. */
+export class ServerFailure extends Error {}
+
 const connect = async ({ name, port }, deadline) => {
   let lastError;
 
@@ -29,7 +32,7 @@ const connect = async ({ name, port }, deadline) => {
     await delay(retryInterval);
   }
 
-  throw new Error(
+  throw new ServerFailure(
     `${name} accepted no connection on ${host}:${port} within ${readinessTimeout / 1000} seconds`,
     { cause: lastError }
   );
@@ -78,7 +81,7 @@ export const firstRowOf = async ({ name, connection }, sql) => {
   } catch (error) {
     if (isRejectedQuery(error)) return null;
 
-    throw new Error(`${name} stopped answering: ${error.message}`, {
+    throw new ServerFailure(`${name} stopped answering: ${error.message}`, {
       cause: error,
     });
   }

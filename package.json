@@ -28,7 +28,7 @@
   },
   "scripts": {
     "benchmark": "cd benchmark && npm ci && bash index.sh",
-    "judge": "cd judge && bun ci && bun run index.js",
+    "judge": "cd judge && bun ci --no-summary && bun run index.js",
     "parity": "cd judge && bun ci --no-summary && bun run parity/index.js",
     "build:cjs": "rolldown src/index.ts --file lib/index.js --format cjs --platform node --transform.target node12 --strict --esModule --no-generatedCode.symbols",
     "build:esm": "rolldown src/index.ts --file lib/index.mjs --format esm --platform node --transform.target node12",
