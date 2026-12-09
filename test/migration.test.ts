@@ -20,6 +20,7 @@ import { listNotOneValue } from './__utils__/listNotOneValue.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { noOwnName } from './__utils__/noOwnName.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
+import { placeholderInDollarQuotedTextAt } from './__utils__/placeholderInDollarQuotedTextAt.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
 import { sqlStringResultNotSql } from './__utils__/sqlStringResultNotSql.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
@@ -152,6 +153,38 @@ describe('Migrating from 1.x: format takes its query only as a string', () => {
       () => format(42),
       sqlNotString
     );
+  });
+});
+
+describe('Migrating from 1.x: a value inside dollar-quoted text throws, and a routine body goes whole as a value', () => {
+  it('should write the body as a value where format wrote a value inside the body, which now throws', () => {
+    const actual = format('CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT AS ?', [
+      "return 'hello'",
+    ]);
+
+    assert.strictEqual(
+      actual,
+      "CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT AS 'return \\'hello\\''"
+    );
+    assert.throws(
+      () =>
+        format('CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT AS $$return ?$$', [
+          'hello',
+        ]),
+      placeholderInDollarQuotedTextAt(57, 48)
+    );
+  });
+
+  it('should leave as written a placeholder inside the body, which toPositional converted', () => {
+    const actual = toPositional(
+      'CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT COMMENT :note AS $$return a ? 1 : 2$$',
+      { note: 'hello' }
+    );
+
+    assert.deepStrictEqual(actual, {
+      sql: 'CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT COMMENT ? AS $$return a ? 1 : 2$$',
+      values: ['hello'],
+    });
   });
 });
 

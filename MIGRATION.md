@@ -151,6 +151,26 @@ format(String(query), [42]);
 
 ---
 
+## Dollar-quoted text
+
+`format` throws a `TypeError` for a placeholder that would take a value inside `$tag$ ... $tag$` text, after such text or a `$` that servers read differently, or next to a `$`, as [Dollar-quoted text](https://github.com/mysqljs/sql-escaper#dollar-quoted-text) details. It is removed on purpose: **1.x** read such text as SQL, as **MySQL** 8.0 and **MariaDB** do. `toPositional` leaves the placeholders inside the text as written, where **1.x** converted them. Pass the whole body as a value instead:
+
+```js
+// 1.x
+format('CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT AS $$return ?$$', [
+  'hello',
+]);
+// => "CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT AS $$return 'hello'$$"
+
+// 2.0
+format('CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT AS ?', ["return 'hello'"]);
+// => "CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT AS 'return \\'hello\\''"
+```
+
+Both store the body `return 'hello'`.
+
+---
+
 ## Values
 
 `format` takes its values in an array, or `undefined` for none. A single value, which **1.x** wrapped in an array, throws a `TypeError`:
