@@ -3,11 +3,14 @@ import { createOptions, prepare } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { callWith } from './__utils__/callWith.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
+import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { notObject } from './__utils__/notObject.ts';
 import { placeholderInVersionAt } from './__utils__/placeholderInVersionAt.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
+import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
 import { valuesNotArray } from './__utils__/valuesNotArray.ts';
+import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 
 const argumentAfterOptions = {
   name: 'TypeError',
@@ -108,6 +111,30 @@ describe('prepare: a plan writes its query with each array of values it is given
     const plan = prepare('SELECT ?');
 
     assert.strictEqual(Object.isFrozen(plan), true);
+  });
+});
+
+describe('prepare: a plan runs the checks that depend on the value at each placeholder, as format does', () => {
+  it('should read no comment where values that write nothing leave a dash between a letter and a space', () => {
+    const plan = prepare('SELECT a?-? x');
+    const written = plan.format([[], []]);
+
+    assert.strictEqual(written, 'SELECT a- x');
+  });
+
+  it('should expect key = value pairs right after ON DUPLICATE KEY UPDATE', () => {
+    const plan = prepare('INSERT INTO t SET a = 1 ON DUPLICATE KEY UPDATE?');
+
+    assert.throws(callWith(plan.format, [{ a: 2 }]), unmarkedObjectToSet);
+  });
+
+  it('should report a value with no text before an ambiguous quote after it, where no SET clause expects the value', () => {
+    const plan = prepare("SELECT * FROM t WHERE a IN (?) AND b = 'C:\\'", {
+      sqlMode: { noBackslashEscapes: true },
+      unsafe: { expandObjects: true },
+    });
+
+    assert.throws(callWith(plan.format, [withoutPrototype({})]), noTextToWrite);
   });
 });
 
