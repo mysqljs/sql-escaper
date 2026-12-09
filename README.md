@@ -103,7 +103,7 @@ const { escape, escapeId, expand, format, raw } = require('sql-escaper');
 
 ### Options
 
-`escape` and `format` take their settings in one options object:
+`escape`, `format`, and `prepare` take their settings in one options object:
 
 ```ts
 type EscapeOptions = {
@@ -504,6 +504,32 @@ format('SELECT * FROM posts WHERE author_id IN (?)', [author], { sqlMode });
 
 ---
 
+### prepare
+
+Reads a query once and returns a plan that writes it with each array of values as [`format`](#format) writes it. Prepare a query the application formats again and again, so each call skips reading its text:
+
+```ts
+prepare(sql: string, options?: EscapeOptions): QueryPlan
+```
+
+```js
+const findUser = prepare('SELECT * FROM ?? WHERE id = ?');
+
+findUser.format(['users', 42]);
+// => 'SELECT * FROM `users` WHERE id = 42'
+
+findUser.format(['admins', 7]);
+// => 'SELECT * FROM `admins` WHERE id = 7'
+```
+
+For any values, the plan's `format` returns what `format` returns for the same query, values, and options, or throws the same error, with the same type, `code`, and message. That includes each check that depends on the values or on which placeholders take one, such as a value that writes `*/` inside an [executable comment](#executable-comments): it throws from the plan's `format`, never from `prepare`.
+
+`prepare` itself throws only the errors `format` throws whatever values it is given: for an argument after the options, for options `format` rejects when it has values to write, and for a query that is not a string, in that order. Unlike `format` with no values, it reads the options even for a query without a placeholder.
+
+The plan keeps the options as `prepare` read them, as [`createOptions`](#createoptions) does, so prepare the query again to change a setting. The plan is frozen, and its `format` takes only the values: an argument after them, such as options meant for `prepare`, throws a `TypeError`.
+
+---
+
 ### raw
 
 Creates a raw SQL value that will not be escaped.
@@ -825,6 +851,7 @@ import type {
   ExpandUnsafeUses,
   PositionalQuery,
   PreparedOptions,
+  QueryPlan,
   Raw,
   SqlMode,
   SqlValue,

@@ -90,7 +90,7 @@ export type UnsafeUses = {
 };
 
 /**
- * How `escape` and `format` write values.
+ * How `escape`, `format`, and `prepare` write values.
  *
  * Each call reads only the object's own properties, as they are at that call, unless the object is one `createOptions` returned, which holds the settings it read when it was created. A value of the wrong type or an unknown name throws a `TypeError`. The exceptions are `format` with no values or an empty array, and `toPositional` on a query without a placeholder, which only check that the options are an object, without reading them.
  *
