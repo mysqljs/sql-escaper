@@ -434,27 +434,32 @@ escape(
 // => "`name` = 'Ana', `role` = 'admin'"
 ```
 
-### A key holding a list
+### A list as the value of a column
 
-A key of an expanded object or `Map` whose value is an empty list, or a list of several values, throws a `TypeError`, and so does a list of one value that is itself such a list, at any depth, such as `[[1, 2]]` or `[new Set([1, 2])]`. It is removed on purpose: **1.x** wrote the whole list after the column, which every server rejects, as a syntax error, or for a nested list, such as `` `a` = (1, 2) `` for `[[1, 2]]`, as an operand with the wrong number of columns. Any other list of one value still sets the column to that value, so `['a']` writes `'a'` and `[[1]]` writes `(1)`. Join the values into one string, or write one row per value:
+A list bound to `column = ?` in a `SET` or `ON DUPLICATE KEY UPDATE` clause, or held by a key of an expanded object or `Map`, throws a `TypeError` when it is empty or holds several values, and so does a list of one value that is itself such a list, at any depth, such as `[[1, 2]]` or `[new Set([1, 2])]`. It is removed on purpose: **1.x** wrote the whole list after the column, which every server rejects, as a syntax error, or for a nested list, such as `` `a` = (1, 2) `` for `[[1, 2]]`, as an operand with the wrong number of columns. Any other list of one value still sets the column to that value, so `['a']` writes `'a'` and `[[1]]` writes `(1)`. Join the values into one string, or write one row per value:
 
 ```js
 // 1.x
+format('UPDATE posts SET `tags` = ? WHERE id = 1', [['a', 'b']]);
 format('UPDATE posts SET ? WHERE id = 1', [
   expand({ tags: ['a', 'b'] }, ['tags']),
 ]);
 // => "UPDATE posts SET `tags` = 'a', 'b' WHERE id = 1"
 
 // 2.0
+format('UPDATE posts SET `tags` = ? WHERE id = 1', [['a', 'b']]); // throws TypeError
 format('UPDATE posts SET ? WHERE id = 1', [
   expand({ tags: ['a', 'b'] }, { columns: ['tags'] }),
 ]); // throws TypeError
+format('UPDATE posts SET `tags` = ? WHERE id = 1', [['a', 'b'].join(',')]);
 format('UPDATE posts SET ? WHERE id = 1', [
   expand({ tags: ['a', 'b'].join(',') }, { columns: ['tags'] }),
 ]);
 
 // => "UPDATE posts SET `tags` = 'a,b' WHERE id = 1"
 ```
+
+[Objects and lists in SET clauses](https://github.com/mysqljs/sql-escaper#objects-and-lists-in-set-clauses) tells which placeholders are `column = ?`. Anywhere else, such as inside `COALESCE(?, 0)` or in `WHERE id IN (?)`, a list is still written as a list, and so is a list bound to `column = ?` that holds [`raw`](https://github.com/mysqljs/sql-escaper#raw) SQL, since its SQL may set other columns.
 
 ### A list, a buffer, or a date in a SET clause
 

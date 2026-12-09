@@ -1,4 +1,10 @@
-import type { EscapeOptions, Expand, SqlValue } from '../types.js';
+import type {
+  AssignmentReader,
+  EscapeOptions,
+  Expand,
+  SetListSearch,
+  SqlValue,
+} from '../types.js';
 import { invalidArgument, typeOf } from '../errors.js';
 import { writeDate } from '../escaping/date.js';
 import { quoteIdentifier } from '../escaping/identifier.js';
@@ -41,7 +47,14 @@ import {
 import { charCode, toLower } from '../scanning/characters.js';
 import { indexOfExecutableCommentOpener } from '../scanning/comment-syntax.js';
 import { NOT_SEARCHED } from '../sentinels.js';
-import { isDate, isExpandable, isMark, isTemporal } from '../value-kinds.js';
+import {
+  isDate,
+  isExpandable,
+  isList,
+  isListNotOneValue,
+  isMark,
+  isTemporal,
+} from '../value-kinds.js';
 import {
   createCommentCloseTest,
   joinedComment,
@@ -51,13 +64,14 @@ import {
 } from './joined-comment.js';
 import {
   createSetAssignmentTest,
+  createSetListSearch,
   followsLetterOrComma,
+  isColumnValue,
+  mayBeColumnValue,
+  regex,
+  rejectListAsColumnValue,
   rejectUnmarkedObjectToSet,
 } from './set-assignment.js';
-
-export const regex = {
-  setOrKeyUpdate: /\b(?:set|key\s+update)\b/i,
-} as const;
 
 export const rejectSqlNotString = (): never => {
   throw invalidArgument(new TypeError('argument sql must be a string'));
@@ -101,6 +115,7 @@ const writeQuery = (
   let isObjectInAssignmentList:
     ReturnType<typeof createSetAssignmentTest> | undefined;
   let firstKeywordBeforeObject = NOT_SEARCHED;
+  let columnValueSearch: SetListSearch<AssignmentReader> | undefined;
   let result = '';
   let previousText = '';
   let previousPosition = 0;
@@ -134,7 +149,8 @@ const writeQuery = (
       escapedValue = escapeValue(currentValue, true, modeFlags);
     else if ((modeFlags & optionFlag.expandObjects) === 0) {
       const assignmentsBefore = assignmentsWritten;
-      const written = isDate(currentValue)
+      const date = isDate(currentValue);
+      const written = date
         ? writeDate(currentValue, modeFlags)
         : writeObjectUnlessText(currentValue, true, modeFlags);
 
@@ -178,6 +194,26 @@ const writeQuery = (
               rejectListBufferOrDateToSet();
             }
           }
+        }
+
+        // Calling mayBeColumnValue without the character read above cost a list in IN (?) up to 0.4% more on Node
+        if (
+          !date &&
+          (previousCode === charCode.equals ||
+            previousCode <= charCode.space) &&
+          mayBeColumnValue(
+            sql,
+            placeholderPosition,
+            placeholderEnd,
+            firstExecutableCommentOpener
+          ) &&
+          isList(currentValue) &&
+          isListNotOneValue(currentValue)
+        ) {
+          columnValueSearch ??= createSetListSearch(sql, modeFlags);
+
+          if (isColumnValue(columnValueSearch, placeholderPosition))
+            rejectListAsColumnValue();
         }
       }
 
@@ -233,6 +269,24 @@ const writeQuery = (
               if (isSetAssignment(chunkIndex, placeholderPosition, false))
                 rejectListBufferOrDateToSet();
             }
+          }
+
+          if (
+            (previousCode === charCode.equals ||
+              previousCode <= charCode.space) &&
+            mayBeColumnValue(
+              sql,
+              placeholderPosition,
+              placeholderEnd,
+              firstExecutableCommentOpener
+            ) &&
+            isList(currentValue) &&
+            isListNotOneValue(currentValue)
+          ) {
+            columnValueSearch ??= createSetListSearch(sql, modeFlags);
+
+            if (isColumnValue(columnValueSearch, placeholderPosition))
+              rejectListAsColumnValue();
           }
         }
       }

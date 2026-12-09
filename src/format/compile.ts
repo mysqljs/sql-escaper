@@ -1,4 +1,5 @@
 import type {
+  AssignmentReader,
   CommentReader,
   EscapeOptions,
   Expand,
@@ -42,8 +43,15 @@ import {
 } from '../options.js';
 import { rejectAmbiguousQuote } from '../scanning/sql-context.js';
 import { NOT_SEARCHED } from '../sentinels.js';
-import { isDate, isExpandable, isMark, isTemporal } from '../value-kinds.js';
-import { regex, rejectSqlNotString, rejectValuesNotArray } from './format.js';
+import {
+  isDate,
+  isExpandable,
+  isList,
+  isListNotOneValue,
+  isMark,
+  isTemporal,
+} from '../value-kinds.js';
+import { rejectSqlNotString, rejectValuesNotArray } from './format.js';
 import {
   createCommentCloseTest,
   joinedComment,
@@ -59,8 +67,11 @@ import {
 } from './segment-map.js';
 import {
   createSetListSearch,
+  isColumnValue,
   isPlacedInSetList,
   placeInSetList,
+  regex,
+  rejectListAsColumnValue,
   rejectUnmarkedObjectToSet,
 } from './set-assignment.js';
 
@@ -121,6 +132,23 @@ const isInSetListAt = (
   );
 };
 
+const isColumnValueAt = (map: SegmentMap, index: number): boolean => {
+  if (map.columnValueAt === undefined) {
+    const search = createSetListSearch<AssignmentReader>(
+      map.sql,
+      map.modeFlags
+    );
+
+    map.columnValueAt = createOrderedAnswers(
+      map.starts,
+      (placeholderPosition) =>
+        isColumnValue(search, placeholderPosition) ? 1 : 0
+    );
+  }
+
+  return map.columnValueAt(index) === 1;
+};
+
 const writeObjectWithoutExpansion = (
   map: SegmentMap,
   index: number,
@@ -129,7 +157,8 @@ const writeObjectWithoutExpansion = (
 ): string => {
   const modeFlags = map.modeFlags;
   const assignmentsBefore = assignmentsWritten;
-  const written = isDate(value)
+  const date = isDate(value);
+  const written = date
     ? writeDate(value, modeFlags)
     : writeObjectUnlessText(value, true, modeFlags);
 
@@ -146,6 +175,19 @@ const writeObjectWithoutExpansion = (
 
     rejectListBufferOrDateToSet();
   }
+
+  // Reading the flag before the date test cost a query of dates up to 0.4% more on Node
+  if (
+    !date &&
+    (map.kinds[index]! & placeholderKind.mayBeColumnValue) !== 0 &&
+    written !== undefined &&
+    sqlStringsWritten === sqlStringsBefore &&
+    assignmentsWritten === assignmentsBefore &&
+    isList(value) &&
+    isListNotOneValue(value) &&
+    isColumnValueAt(map, index)
+  )
+    rejectListAsColumnValue();
 
   return written === undefined ? writeObjectAsText(value, modeFlags) : written;
 };
@@ -179,6 +221,15 @@ const writeObjectNotExpandable = (
     isInSetListAt(map, index, false)
   )
     rejectListBufferOrDateToSet();
+
+  if (
+    (kind & placeholderKind.mayBeColumnValue) !== 0 &&
+    sqlStringsWritten === sqlStringsBefore &&
+    isList(value) &&
+    isListNotOneValue(value) &&
+    isColumnValueAt(map, index)
+  )
+    rejectListAsColumnValue();
 
   return escapedValue;
 };

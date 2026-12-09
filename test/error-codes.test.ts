@@ -142,6 +142,10 @@ const invalidValues: CodedCall[] = [
     call: () => escape(expand({ tags: ['a', 'b'] }, { columns: ['tags'] })),
   },
   {
+    name: 'a list of two values bound to column = ? in a SET clause',
+    call: () => format('UPDATE t SET a = ?', [['a', 'b']]),
+  },
+  {
     name: 'an expanded object with no column to set',
     call: () => escape(expand({}, { columns: [] })),
   },

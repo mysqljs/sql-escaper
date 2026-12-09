@@ -14,6 +14,7 @@ import {
 import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
 import { format } from './__utils__/format.ts';
 import { invalidTimezone } from './__utils__/invalidTimezone.ts';
+import { listAsColumnValue } from './__utils__/listAsColumnValue.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { listNotOneValue } from './__utils__/listNotOneValue.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
@@ -337,6 +338,16 @@ describe('Migrating from 1.x: a key of an expanded object sets its column to one
 
     assert.strictEqual(one, "UPDATE posts SET `tags` = 'a' WHERE id = 1");
     assert.strictEqual(nested, 'UPDATE posts SET `tags` = (1) WHERE id = 1');
+    assert.strictEqual(joined, "UPDATE posts SET `tags` = 'a,b' WHERE id = 1");
+  });
+});
+
+describe('Migrating from 1.x: a list bound to column = ? sets its column to one value', () => {
+  it('should throw for a list of several values, which 1.x wrote after the column, and write them joined into one string', () => {
+    const sql = 'UPDATE posts SET `tags` = ? WHERE id = 1';
+    const joined = format(sql, [['a', 'b'].join(',')]);
+
+    assert.throws(() => format(sql, [['a', 'b']]), listAsColumnValue);
     assert.strictEqual(joined, "UPDATE posts SET `tags` = 'a,b' WHERE id = 1");
   });
 });

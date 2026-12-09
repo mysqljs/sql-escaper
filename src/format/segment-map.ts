@@ -9,12 +9,17 @@ import { findNextNamedOrPositional } from '../placeholders/named.js';
 import { charCode } from '../scanning/characters.js';
 import { indexOfExecutableCommentOpener } from '../scanning/comment-syntax.js';
 import { NOT_SEARCHED } from '../sentinels.js';
-import { followsLetterOrComma, mayStartAssignment } from './set-assignment.js';
+import {
+  followsLetterOrComma,
+  mayBeColumnValue,
+  mayStartAssignment,
+} from './set-assignment.js';
 
 export const placeholderKind = {
   identifier: 1,
   mayStartAssignment: 2,
   followsLetterOrComma: 4,
+  mayBeColumnValue: 8,
 } as const;
 
 export const SURROUNDINGS_PER_PLACEHOLDER = 4;
@@ -101,6 +106,7 @@ export const readQuery = (sql: string, modeFlags: number): SegmentMap => {
     placeholderCount * SURROUNDINGS_PER_PLACEHOLDER
   );
   const chunks: string[] = [];
+  const firstExecutableCommentOpener = indexOfExecutableCommentOpener(sql, 0);
   let chunkStart = 0;
 
   for (let index = 0; index < placeholderCount; index++) {
@@ -116,6 +122,9 @@ export const readQuery = (sql: string, modeFlags: number): SegmentMap => {
         : 0) |
       (followsLetterOrComma(sql, chunkStart, start)
         ? placeholderKind.followsLetterOrComma
+        : 0) |
+      (mayBeColumnValue(sql, start, end, firstExecutableCommentOpener)
+        ? placeholderKind.mayBeColumnValue
         : 0);
     surroundings[offset] =
       index === 0 || start - 1 > chunkStart
@@ -130,7 +139,6 @@ export const readQuery = (sql: string, modeFlags: number): SegmentMap => {
 
   chunks.push(sql.slice(chunkStart));
 
-  const firstExecutableCommentOpener = indexOfExecutableCommentOpener(sql, 0);
   const commentPlaces = new Uint8Array(placeholderCount);
   const commentReader =
     firstExecutableCommentOpener === -1
@@ -158,6 +166,7 @@ export const readQuery = (sql: string, modeFlags: number): SegmentMap => {
       placesEvery && ambiguousQuote === -1 ? commentReader : undefined,
     setKeyword: NOT_SEARCHED,
     setListPlacementAt: undefined,
+    columnValueAt: undefined,
     commentClosesBeforeAt: undefined,
   };
 };

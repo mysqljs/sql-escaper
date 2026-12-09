@@ -402,7 +402,7 @@ A query that is not a string, a `String` object included, throws a `TypeError`, 
 format(42); // throws TypeError
 ```
 
-#### Objects in SET clauses
+#### Objects and lists in SET clauses
 
 In `SET` or `ON DUPLICATE KEY UPDATE` contexts, an object marked with [`expand`](#expand) is expanded into `key = value` pairs [as `escape` expands it](#objects):
 
@@ -435,6 +435,18 @@ An unmarked object or `Map` throws a `TypeError` there instead of producing a qu
 format('UPDATE users SET ?', [{ name: 'foo' }]); // throws TypeError
 format('UPDATE users SET ?', [['foo', 'bar@test.com']]); // throws TypeError
 format('UPDATE users SET ?', [new Date()]); // throws TypeError
+```
+
+A list bound to `column = ?` there sets the column to its only value, as a key of a marked object does, and an empty list, one with several values, or one whose only value is such a list throws a `TypeError` unless it holds raw SQL. A placeholder is `column = ?` when the `=` that follows its column comes right before it and the end of its assignment right after it, with only whitespace between: a comma, a semicolon, a word that ends the clause, such as `WHERE`, or the end of the query. A placeholder after the opener of an executable comment or optimizer hint is never `column = ?`, since some servers skip that text. A list anywhere else, such as inside `COALESCE(?, 0)`, is written as a list:
+
+```js
+format('UPDATE posts SET tags = ? WHERE id = 1', [['a']]);
+// => "UPDATE posts SET tags = 'a' WHERE id = 1"
+
+format('UPDATE posts SET tags = ? WHERE id = 1', [['a', 'b']]); // throws TypeError
+
+format('UPDATE t SET a = COALESCE(?, 0) WHERE id = 1', [[1, 2]]);
+// => 'UPDATE t SET a = COALESCE(1, 2, 0) WHERE id = 1'
 ```
 
 #### Maps in SET clauses

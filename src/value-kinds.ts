@@ -19,6 +19,20 @@ export const isRecord = (value: unknown): value is Record<string, SqlValue> =>
   !(value instanceof Set) &&
   !(value instanceof Map);
 
+export const isList = (value: unknown): value is SqlValue[] | Set<SqlValue> =>
+  Array.isArray(value) || value instanceof Set;
+
+/** Tells whether a list cannot be the value of one column: it holds zero or several values, or only one that is itself such a list, at any depth. */
+export const isListNotOneValue = (
+  list: SqlValue[] | Set<SqlValue>
+): boolean => {
+  if ((Array.isArray(list) ? list.length : list.size) !== 1) return true;
+
+  const only = Array.isArray(list) ? list[0] : list.values().next().value;
+
+  return isList(only) && isListNotOneValue(only);
+};
+
 export const isDate = (value: unknown): value is Date =>
   Object.prototype.toString.call(value) === '[object Date]';
 

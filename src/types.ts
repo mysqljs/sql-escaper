@@ -229,7 +229,7 @@ export type PlaceholderSurroundings = {
 /**
  * How `compile` read one query, so a plan writes it without reading the text again.
  *
- * The query alternates fixed text and placeholders: `starts` holds where each placeholder starts, `kinds` its kind and what the SET checks read before it, `commentPlaces` where it sits among the executable comments, `surroundings` the four characters around it, and `chunks` the fixed text before each placeholder and after the last. `ambiguousQuote` is where a scan under `noBackslashEscapes` stops, or -1. The fields from `commentReader` on are kept or computed for the first value that needs them.
+ * The query alternates fixed text and placeholders: `starts` holds where each placeholder starts, `kinds` its kind and what the SET checks read around it, `commentPlaces` where it sits among the executable comments, `surroundings` the four characters around it, and `chunks` the fixed text before each placeholder and after the last. `ambiguousQuote` is where a scan under `noBackslashEscapes` stops, or -1. The fields from `commentReader` on are kept or computed for the first value that needs them.
  */
 export type SegmentMap = {
   readonly sql: string;
@@ -247,6 +247,7 @@ export type SegmentMap = {
   commentReader: CommentReader | undefined;
   setKeyword: number;
   setListPlacementAt: ((index: number) => number) | undefined;
+  columnValueAt: ((index: number) => number) | undefined;
   commentClosesBeforeAt: ((index: number) => number) | undefined;
 };
 
@@ -259,13 +260,21 @@ export type SetListReader = {
   lastWasComma: boolean;
 };
 
+/** How far one SET or ON DUPLICATE KEY UPDATE clause has been read for the values of its assignments, from the end of its keyword up to `position`, and the part of its assignment that `position` is in. */
+export type AssignmentReader = {
+  readonly setEnd: number;
+  position: number;
+  depth: number;
+  part: number;
+};
+
 /** How far the SET and ON DUPLICATE KEY UPDATE keywords of one query have been searched: `setIndex` ends the last one up to the placeholder placed last, and `nextSetIndex` the one after it. */
-export type SetListSearch = {
+export type SetListSearch<Reader = SetListReader> = {
   readonly sql: string;
   readonly modeFlags: number;
   setIndex: number;
   nextSetIndex: number;
-  list: SetListReader | undefined;
+  list: Reader | undefined;
 };
 
 /** How MySQL and MariaDB may read the executable comments and optimizer hints of one query, up to `position`. */

@@ -1,4 +1,8 @@
-import type { SetListReader, SetListSearch } from '../types.js';
+import type {
+  AssignmentReader,
+  SetListReader,
+  SetListSearch,
+} from '../types.js';
 import { invalidValue } from '../errors.js';
 import { scanFlag } from '../mode-flags.js';
 import {
@@ -10,15 +14,31 @@ import {
 import { rejectAmbiguousQuote } from '../scanning/sql-context.js';
 import { NOT_SEARCHED } from '../sentinels.js';
 import {
+  createAssignmentReader,
   createSetListReader,
+  endsAssignmentAt,
   findSetKeyword,
+  followsAssignmentOperator,
   isInSetAssignmentList,
+  readsAsKeyword,
 } from './set-assignment-list.js';
+
+export const regex = {
+  setOrKeyUpdate: /\b(?:set|key\s+update)\b/i,
+} as const;
 
 export const rejectUnmarkedObjectToSet = (): never => {
   throw invalidValue(
     new TypeError(
       'an object where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs is not marked to expand, so it would be written as a string that sets no column: mark it with expand() and the columns it may set'
+    )
+  );
+};
+
+export const rejectListAsColumnValue = (): never => {
+  throw invalidValue(
+    new TypeError(
+      'a value bound to column = ? in a SET or ON DUPLICATE KEY UPDATE clause is a list of zero or several values, which cannot be the value of one column: join them into one string, such as with JSON.stringify, or write one row per value'
     )
   );
 };
@@ -59,10 +79,10 @@ export const mayStartAssignment = (
   );
 };
 
-export const createSetListSearch = (
+export const createSetListSearch = <Reader = SetListReader>(
   sql: string,
   modeFlags: number
-): SetListSearch => ({
+): SetListSearch<Reader> => ({
   sql,
   modeFlags,
   setIndex: NOT_SEARCHED,
@@ -171,4 +191,79 @@ export const createSetAssignmentTest = (sql: string, modeFlags: number) => {
 
     return true;
   };
+};
+
+/** Whether a placeholder may be the whole value of an assignment, before `isColumnValue` reads the clauses: no executable comment or optimizer hint opener comes before it, and only whitespace separates it from an `=` before it and from the end of an assignment after it. */
+export const mayBeColumnValue = (
+  sql: string,
+  placeholderPosition: number,
+  placeholderEnd: number,
+  firstExecutableCommentOpener: number
+): boolean => {
+  let previous = placeholderPosition - 1;
+
+  while (isWhitespace(sql.charCodeAt(previous))) previous--;
+
+  return (
+    sql.charCodeAt(previous) === charCode.equals &&
+    (firstExecutableCommentOpener === -1 ||
+      firstExecutableCommentOpener > placeholderPosition) &&
+    endsAssignmentAt(sql, placeholderEnd)
+  );
+};
+
+const findAssignmentKeyword = (
+  sql: string,
+  startFrom: number,
+  searchFlags: number
+): number => {
+  let keywordEnd = findSetKeyword(sql, startFrom, searchFlags);
+
+  while (keywordEnd >= 0 && !readsAsKeyword(sql, keywordEnd))
+    keywordEnd = findSetKeyword(sql, keywordEnd, searchFlags);
+
+  return keywordEnd;
+};
+
+/**
+ * Whether a placeholder that `mayBeColumnValue` lets through is the whole value of an assignment in a SET or ON DUPLICATE KEY UPDATE clause: at the top level of the clause, right after the first `=` of its assignment.
+ *
+ * Each call on the same search must pass a later placeholder.
+ */
+export const isColumnValue = (
+  search: SetListSearch<AssignmentReader>,
+  placeholderPosition: number
+): boolean => {
+  const sql = search.sql;
+  const searchFlags = search.modeFlags | scanFlag.reportAmbiguousQuote;
+  let setIndex = search.setIndex;
+  let nextSetIndex = search.nextSetIndex;
+
+  if (setIndex === NOT_SEARCHED) {
+    setIndex =
+      sql.search(regex.setOrKeyUpdate) === -1
+        ? -1
+        : findAssignmentKeyword(sql, 0, searchFlags);
+    nextSetIndex =
+      setIndex < 0 ? -1 : findAssignmentKeyword(sql, setIndex, searchFlags);
+  }
+
+  while (nextSetIndex >= 0 && nextSetIndex <= placeholderPosition) {
+    setIndex = nextSetIndex;
+    nextSetIndex = findAssignmentKeyword(sql, nextSetIndex, searchFlags);
+  }
+
+  search.setIndex = setIndex;
+  search.nextSetIndex = nextSetIndex;
+
+  if (setIndex < 0 || setIndex > placeholderPosition) return false;
+  if (search.list === undefined || search.list.setEnd !== setIndex)
+    search.list = createAssignmentReader(setIndex);
+
+  return followsAssignmentOperator(
+    sql,
+    search.list,
+    placeholderPosition,
+    search.modeFlags
+  );
 };
