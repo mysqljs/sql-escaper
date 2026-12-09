@@ -43,7 +43,7 @@
     "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
     "@js-temporal/polyfill": "^0.5.1",
     "@types/node": "^26.6.6",
-    "knip": "^6.49.0",
+    "knip": "^6.52.0",
     "monocart-coverage-reports": "^3.2.1",
     "packages-update": "^2.0.0",
     "poku": "^4.5.0",
