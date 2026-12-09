@@ -5,9 +5,11 @@ import {
   placeInComments,
 } from '../executable-comments/reader.js';
 import { scanFlag } from '../mode-flags.js';
+import { findValueAtDollarQuotedText } from '../placeholders/dollar-quoted-text.js';
 import { findNextNamedOrPositional } from '../placeholders/named.js';
 import { charCode } from '../scanning/characters.js';
 import { indexOfExecutableCommentOpener } from '../scanning/comment-syntax.js';
+import { dollarSignsScanned } from '../scanning/sql-context.js';
 import { NOT_SEARCHED } from '../sentinels.js';
 import {
   followsLetterOrComma,
@@ -90,15 +92,36 @@ const placeAmongComments = (
   return true;
 };
 
+/** The index of the first placeholder whose value servers would read differently around dollar-quoted text, or the number of placeholders when there is none. */
+const indexOfValueAtDollarQuotedText = (
+  sql: string,
+  modeFlags: number,
+  starts: Int32Array
+): number => {
+  const placeholderCount = starts.length;
+  const placeholderPosition = findValueAtDollarQuotedText(
+    sql,
+    modeFlags,
+    placeholderCount
+  );
+
+  return placeholderPosition === -1
+    ? placeholderCount
+    : starts.indexOf(placeholderPosition);
+};
+
 export const readQuery = (sql: string, modeFlags: number): SegmentMap => {
   const placeholderStarts: number[] = [];
   const placeholderEnds: number[] = [];
+  const dollarSignsBefore = dollarSignsScanned.count;
   const ambiguousQuote = findPlaceholders(
     sql,
     modeFlags,
     placeholderStarts,
     placeholderEnds
   );
+  const readsDollarQuotedText =
+    ambiguousQuote === -1 && dollarSignsScanned.count !== dollarSignsBefore;
   const placeholderCount = placeholderStarts.length;
   const starts = new Int32Array(placeholderCount);
   const kinds = new Uint8Array(placeholderCount);
@@ -159,6 +182,9 @@ export const readQuery = (sql: string, modeFlags: number): SegmentMap => {
     surroundings,
     chunks,
     ambiguousQuote,
+    firstValueAtDollarQuotedText: readsDollarQuotedText
+      ? indexOfValueAtDollarQuotedText(sql, modeFlags, starts)
+      : placeholderCount,
     conflict: commentReader === undefined ? 0 : commentReader.conflict,
     conflictPosition:
       commentReader === undefined ? -1 : commentReader.conflictPosition,

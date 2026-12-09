@@ -1,0 +1,415 @@
+import type { EscapeOptions, SqlValue } from '../src/index.ts';
+import { assert, describe, it } from 'poku';
+import { toPositional } from '../src/index.ts';
+import { format } from './__utils__/format.ts';
+import { placeholderAfterDollarQuotedTextAt } from './__utils__/placeholderAfterDollarQuotedTextAt.ts';
+import { placeholderAfterDollarSignAt } from './__utils__/placeholderAfterDollarSignAt.ts';
+import { placeholderInDollarQuotedTextAt } from './__utils__/placeholderInDollarQuotedTextAt.ts';
+import { placeholderNextToDollarSignAt } from './__utils__/placeholderNextToDollarSignAt.ts';
+
+type Rejection = {
+  name: string;
+  sql: string;
+  values: SqlValue[];
+  options?: EscapeOptions;
+  position: number;
+  start: number;
+};
+
+const routineBody =
+  'CREATE FUNCTION area(side INT) RETURNS INT DETERMINISTIC LANGUAGE JAVASCRIPT AS $$ return side * ? $$';
+const answerBody =
+  'CREATE FUNCTION answer() RETURNS INT DETERMINISTIC LANGUAGE JAVASCRIPT AS $$ return ? $$';
+
+describe('Dollar-quoted text: a placeholder inside it takes no value', () => {
+  const cases: Rejection[] = [
+    {
+      name: 'a routine body',
+      sql: answerBody,
+      values: [41],
+      position: 84,
+      start: 74,
+    },
+    {
+      name: 'a routine body, with a string that holds its tag',
+      sql: answerBody,
+      values: ['a $$ b'],
+      position: 84,
+      start: 74,
+    },
+    {
+      name: 'a routine body with a tag',
+      sql: 'CREATE FUNCTION area(side INT) RETURNS INT DETERMINISTIC LANGUAGE JAVASCRIPT AS $js$ return side * ? $js$',
+      values: [2],
+      position: 99,
+      start: 80,
+    },
+    {
+      name: 'an identifier placeholder',
+      sql: 'SELECT $$ ?? $$',
+      values: ['a'],
+      position: 10,
+      start: 7,
+    },
+    {
+      name: 'text that never closes, which runs to the end of the query',
+      sql: 'SELECT $t$ FROM t WHERE id = ?',
+      values: [1],
+      position: 29,
+      start: 7,
+    },
+    {
+      name: 'text whose closing tag differs in letter case',
+      sql: 'SELECT $T$ x $t$, ?',
+      values: [1],
+      position: 18,
+      start: 7,
+    },
+    {
+      name: 'text whose closing tag starts at the $ that breaks a partial match',
+      sql: 'SELECT $t$ x$$t$, ?',
+      values: [1],
+      position: 18,
+      start: 7,
+    },
+    {
+      name: 'text that opens right where other text closes',
+      sql: 'SELECT $a$ x $a$$b$ ? $b$',
+      values: [1],
+      position: 20,
+      start: 16,
+    },
+    {
+      name: 'text after other text that holds nothing other servers read differently',
+      sql: 'SELECT $$ x $$, ?, $$ ? $$',
+      values: [1, 2],
+      position: 22,
+      start: 19,
+    },
+    {
+      name: 'text after a string that holds a tag',
+      sql: "SELECT '$t$', $$ ? $$",
+      values: [1],
+      position: 17,
+      start: 14,
+    },
+    {
+      name: 'text after a name that holds a tag',
+      sql: 'SELECT x$t$, $$ ? $$',
+      values: [1],
+      position: 16,
+      start: 13,
+    },
+    {
+      name: 'text after three question marks, which take no value',
+      sql: 'SELECT ???, $$ ? $$',
+      values: [1],
+      position: 15,
+      start: 12,
+    },
+    {
+      name: 'text inside an executable comment',
+      sql: 'SELECT /*! $$ ? $$ */ 1',
+      values: [1],
+      position: 14,
+      start: 11,
+    },
+    {
+      name: 'a routine body under noBackslashEscapes',
+      sql: routineBody,
+      values: [2],
+      options: { sqlMode: { noBackslashEscapes: true } },
+      position: 97,
+      start: 80,
+    },
+  ];
+
+  for (const { name, sql, values, options, position, start } of cases)
+    it(`should reject a value for ${name}`, () => {
+      assert.throws(
+        () => format(sql, values, options),
+        placeholderInDollarQuotedTextAt(position, start)
+      );
+    });
+});
+
+describe('Dollar-quoted text: a placeholder after text that other servers read as a string, an identifier, or a comment takes no value', () => {
+  const cases: Rejection[] = [
+    {
+      name: 'a single quote',
+      sql: "SELECT $$ 'a' $$, ?",
+      values: [1],
+      position: 18,
+      start: 7,
+    },
+    {
+      name: 'a double quote',
+      sql: 'SELECT $$ "a" $$, ?',
+      values: [1],
+      position: 18,
+      start: 7,
+    },
+    {
+      name: 'a double quote under ansiQuotes',
+      sql: 'SELECT $$ "a" $$, ?',
+      values: [1],
+      options: { sqlMode: { ansiQuotes: true } },
+      position: 18,
+      start: 7,
+    },
+    {
+      name: 'a backtick',
+      sql: 'SELECT $$ `a` $$, ?',
+      values: [1],
+      position: 18,
+      start: 7,
+    },
+    {
+      name: 'a hash comment',
+      sql: 'SELECT $$ # a $$\n, ?',
+      values: [1],
+      position: 19,
+      start: 7,
+    },
+    {
+      name: 'a double-dash comment',
+      sql: 'SELECT $$ -- a $$\n, ?',
+      values: [1],
+      position: 20,
+      start: 7,
+    },
+    {
+      name: 'a block comment',
+      sql: 'SELECT $$ /* a */ $$, ?',
+      values: [1],
+      position: 22,
+      start: 7,
+    },
+    {
+      name: 'the end of the executable comment around it',
+      sql: 'SELECT /*! 1, $$ */ $$ */, ?',
+      values: [1],
+      position: 27,
+      start: 14,
+    },
+  ];
+
+  for (const { name, sql, values, options, position, start } of cases)
+    it(`should reject a value after text that holds ${name}`, () => {
+      assert.throws(
+        () => format(sql, values, options),
+        placeholderAfterDollarQuotedTextAt(position, start)
+      );
+    });
+});
+
+describe('Dollar-quoted text: a placeholder after a $ that servers may read as a name or as text takes no value', () => {
+  const cases: Omit<Rejection, 'values'>[] = [
+    {
+      name: 'a $ after a decimal number',
+      sql: 'SELECT 1.5$t$ x $t$, ?',
+      position: 21,
+      start: 10,
+    },
+    {
+      name: 'a $ after a dot',
+      sql: 'SELECT t.$t$ FROM t WHERE id = ?',
+      position: 31,
+      start: 9,
+    },
+    {
+      name: 'a $ after a digit',
+      sql: 'SELECT c1$t$ FROM t WHERE id = ?',
+      position: 31,
+      start: 9,
+    },
+    {
+      name: 'a $ after a character outside ASCII',
+      sql: 'SELECT é$t$ FROM t WHERE id = ?',
+      position: 30,
+      start: 8,
+    },
+    {
+      name: 'a tag that holds a character outside ASCII',
+      sql: 'SELECT $é$ x $é$, ?',
+      position: 18,
+      start: 7,
+    },
+  ];
+
+  for (const { name, sql, position, start } of cases)
+    it(`should reject a value after ${name}`, () => {
+      assert.throws(
+        () => format(sql, [1]),
+        placeholderAfterDollarSignAt(position, start)
+      );
+    });
+});
+
+describe('Dollar-quoted text: a value next to a $ could decide where text starts, so it is rejected', () => {
+  const cases: { name: string; sql: string; position: number }[] = [
+    { name: 'right before a tag', sql: 'SELECT ?$t$ x $t$', position: 7 },
+    { name: 'right after a $', sql: 'SELECT $? FROM t', position: 8 },
+    {
+      name: 'after a name that starts with $',
+      sql: 'SELECT $t? FROM t',
+      position: 9,
+    },
+    {
+      name: 'before a name that holds $',
+      sql: 'SELECT ?t$ FROM t',
+      position: 7,
+    },
+    {
+      name: 'right after a $ inside a name',
+      sql: 'SELECT price$? FROM t',
+      position: 13,
+    },
+    {
+      name: 'right before a $ that starts a name',
+      sql: 'SELECT ?$t FROM t',
+      position: 7,
+    },
+    {
+      name: 'after a name that starts right where dollar-quoted text closes',
+      sql: 'SELECT $a$ x $a$$b? FROM t',
+      position: 18,
+    },
+  ];
+
+  for (const { name, sql, position } of cases)
+    it(`should reject a value ${name}`, () => {
+      assert.throws(
+        () => format(sql, [1]),
+        placeholderNextToDollarSignAt(position)
+      );
+    });
+});
+
+describe('Dollar-quoted text: a value goes where every server reads SQL', () => {
+  it('should write a value before a routine body, but not one inside it', () => {
+    const sql =
+      'CREATE FUNCTION area(side INT) RETURNS INT DETERMINISTIC LANGUAGE JAVASCRIPT COMMENT ? AS $$ return side * ? $$';
+    const actual = format(sql, ['doubles the side']);
+
+    assert.strictEqual(
+      actual,
+      "CREATE FUNCTION area(side INT) RETURNS INT DETERMINISTIC LANGUAGE JAVASCRIPT COMMENT 'doubles the side' AS $$ return side * ? $$"
+    );
+    assert.throws(
+      () => format(sql, ['doubles the side', 2]),
+      placeholderInDollarQuotedTextAt(107, 90)
+    );
+  });
+
+  it('should write a value after text that holds no quote, backtick, or comment marker, but not after one that holds a quote', () => {
+    const actual = format('SELECT $$ x $$, ?', [1]);
+
+    assert.strictEqual(actual, 'SELECT $$ x $$, 1');
+    assert.throws(
+      () => format("SELECT $$ 'x' $$, ?", [1]),
+      placeholderAfterDollarQuotedTextAt(18, 7)
+    );
+  });
+
+  it('should read $$ inside a string as the string, and outside it as the start of text', () => {
+    const actual = format("SELECT '$$', ?", [1]);
+
+    assert.strictEqual(actual, "SELECT '$$', 1");
+    assert.throws(
+      () => format('SELECT $$, ?', [1]),
+      placeholderInDollarQuotedTextAt(11, 7)
+    );
+  });
+
+  it('should read a $ after a letter as part of a name, and after an operator as the start of text', () => {
+    const actual = format('SELECT x$t$ FROM t WHERE id = ?', [1]);
+
+    assert.strictEqual(actual, 'SELECT x$t$ FROM t WHERE id = 1');
+    assert.throws(
+      () => format('SELECT -$t$ FROM t WHERE id = ?', [1]),
+      placeholderInDollarQuotedTextAt(30, 8)
+    );
+  });
+
+  it('should write a value apart from a name that holds a $, but not one next to it', () => {
+    const actual = format('SELECT price$usd FROM t WHERE id = ?', [1]);
+
+    assert.strictEqual(actual, 'SELECT price$usd FROM t WHERE id = 1');
+    assert.throws(
+      () => format('SELECT price$? FROM t', [1]),
+      placeholderNextToDollarSignAt(13)
+    );
+  });
+
+  it('should reject a value inside text only when the values reach it', () => {
+    const actual = format('SELECT ?, $$ ? $$', [1]);
+
+    assert.strictEqual(actual, 'SELECT 1, $$ ? $$');
+    assert.throws(
+      () => format('SELECT ?, $$ ? $$', [1, 2]),
+      placeholderInDollarQuotedTextAt(13, 10)
+    );
+  });
+});
+
+describe('Dollar-quoted text: toPositional leaves the placeholders inside it as written', () => {
+  const cases: {
+    name: string;
+    sql: string;
+    values?: object;
+    expected: { sql: string; values: SqlValue[] };
+  }[] = [
+    {
+      name: 'a routine body, with no values to read',
+      sql: 'CREATE FUNCTION pick(a INT) RETURNS INT LANGUAGE JAVASCRIPT AS $js$ return a ? 1 : 2 $js$',
+      expected: {
+        sql: 'CREATE FUNCTION pick(a INT) RETURNS INT LANGUAGE JAVASCRIPT AS $js$ return a ? 1 : 2 $js$',
+        values: [],
+      },
+    },
+    {
+      name: 'names and question marks inside text, between names outside it',
+      sql: 'SELECT :a, $$ :b ? ::c $$, :d',
+      values: { a: 1, b: 2, c: 3, d: 4 },
+      expected: { sql: 'SELECT ?, $$ :b ? ::c $$, ?', values: [1, 4] },
+    },
+    {
+      name: 'text that never closes',
+      sql: 'SELECT $t$ FROM t WHERE id = :id',
+      values: { id: 1 },
+      expected: { sql: 'SELECT $t$ FROM t WHERE id = :id', values: [] },
+    },
+    {
+      name: 'text that opens right where other text closes',
+      sql: 'SELECT $a$ :b $a$$c$ :d $c$, :e',
+      values: { b: 1, d: 2, e: 3 },
+      expected: { sql: 'SELECT $a$ :b $a$$c$ :d $c$, ?', values: [3] },
+    },
+    {
+      name: 'text right before a name that starts with $',
+      sql: 'SELECT $a$ :b $a$$c, :d',
+      values: { b: 1, d: 2 },
+      expected: { sql: 'SELECT $a$ :b $a$$c, ?', values: [2] },
+    },
+    {
+      name: 'text that holds two dashes before a question mark',
+      sql: 'SELECT $$ --? $$, :a',
+      values: { a: 1 },
+      expected: { sql: 'SELECT $$ --? $$, ?', values: [1] },
+    },
+    {
+      name: 'a routine body with a conditional expression',
+      sql: 'SELECT $$ return a--?1:2 $$, :a',
+      values: { a: 1 },
+      expected: { sql: 'SELECT $$ return a--?1:2 $$, ?', values: [1] },
+    },
+  ];
+
+  for (const { name, sql, values, expected } of cases)
+    it(`should convert only the placeholders outside ${name}`, () => {
+      const actual = toPositional(sql, values);
+
+      assert.deepStrictEqual(actual, expected);
+    });
+});

@@ -2,8 +2,11 @@ import { ambiguousSql } from '../errors.js';
 import { scanFlag, sqlModeFlag } from '../mode-flags.js';
 import {
   charCode,
+  joinsFollowingDollar,
   MAY_OPEN_QUOTE_OR_COMMENT,
   skipDigits,
+  skipNameCharacters,
+  skipNameCharactersBefore,
 } from './characters.js';
 import {
   closesBlockComment,
@@ -14,9 +17,50 @@ import {
   opensDashComment,
   versionStartOf,
 } from './comment-syntax.js';
+import { findOpenedTagEnd, findTextEnd } from './dollar-tags.js';
 
 // Counts the executable comment and optimizer hint openers that a scan reads as SQL: a */* or /*/ can only hide a placeholder after one
 export let executableOpenersScanned = 0;
+
+/** Counts the `$` that a scan reads as SQL where it may start dollar-quoted text, or with only name characters between it and a `?`: MySQL 8.1 and later may read a value differently only after or next to one. */
+// A property and not a module variable: reading a module variable before and after a call cost format about 17 more CPU instructions per call on Node, and this property none measurable
+export const dollarSignsScanned = { count: 0 };
+
+// Returns the end of the name that holds the $, which a placeholder search reads past
+const skipDollarSign = (sql: string, dollar: number): number => {
+  const startsToken = !joinsFollowingDollar(sql.charCodeAt(dollar - 1));
+  const before = skipNameCharactersBefore(sql, dollar);
+  const after = skipNameCharacters(sql, dollar + 1);
+  const nextCode = sql.charCodeAt(after);
+
+  if (
+    sql.charCodeAt(before) === charCode.questionMark ||
+    nextCode === charCode.questionMark ||
+    (startsToken && nextCode === charCode.dollar)
+  )
+    dollarSignsScanned.count = (dollarSignsScanned.count + 1) | 0;
+
+  return after;
+};
+
+// Returns the end of the dollar-quoted text that starts at the $, and of any that starts right after it, or of the name that holds the $
+const skipDollarQuotedText = (sql: string, dollar: number): number => {
+  let end = dollar;
+  let tagEnd = findOpenedTagEnd(sql, end, false);
+
+  while (tagEnd >= 0) {
+    end = findTextEnd(sql, end, tagEnd);
+
+    if (end === -1) return sql.length;
+
+    tagEnd =
+      sql.charCodeAt(end) === charCode.dollar
+        ? findOpenedTagEnd(sql, end, true)
+        : -1;
+  }
+
+  return end === dollar ? skipDollarSign(sql, dollar) : end;
+};
 
 const skipLineComment = (sql: string, start: number): number => {
   const lineBreak = sql.indexOf('\n', start);
@@ -144,6 +188,11 @@ export const skipSqlContext = (
 
     return commentEnd === -1 ? sql.length : commentEnd + 2;
   }
+
+  if (currentCode === charCode.dollar)
+    return (modeFlags & scanFlag.skipDollarQuotedText) === 0
+      ? skipDollarSign(sql, position)
+      : skipDollarQuotedText(sql, position);
 
   return -1;
 };

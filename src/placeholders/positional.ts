@@ -1,4 +1,4 @@
-import { charCode, MAY_OPEN_QUOTE_OR_COMMENT } from '../scanning/characters.js';
+import { charCode, MAY_OPEN_TEXT_OR_COMMENT } from '../scanning/characters.js';
 import { skipSqlContext } from '../scanning/sql-context.js';
 
 export const findNextPlaceholder = (
@@ -13,7 +13,7 @@ export const findNextPlaceholder = (
 
     if (code === charCode.questionMark) return position;
 
-    if (code < 128 && MAY_OPEN_QUOTE_OR_COMMENT[code]) {
+    if (code < 128 && MAY_OPEN_TEXT_OR_COMMENT[code]) {
       const contextEnd = skipSqlContext(sql, position, modeFlags);
 
       if (contextEnd !== -1) position = contextEnd - 1;

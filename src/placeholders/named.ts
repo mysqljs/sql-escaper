@@ -6,6 +6,7 @@ import {
   isDigit,
   isWordCharacter,
   MAY_OPEN_QUOTE_OR_COMMENT,
+  MAY_OPEN_TEXT_OR_COMMENT,
 } from '../scanning/characters.js';
 import {
   rejectAmbiguousQuote,
@@ -26,7 +27,7 @@ const findNextQuestionMarkOrColon = (
     if (code === charCode.questionMark || code === charCode.colon)
       return position;
 
-    if (code < 128 && MAY_OPEN_QUOTE_OR_COMMENT[code]) {
+    if (code < 128 && MAY_OPEN_TEXT_OR_COMMENT[code]) {
       const contextEnd = skipSqlContext(sql, position, modeFlags);
 
       if (contextEnd < -1) return contextEnd;

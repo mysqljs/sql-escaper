@@ -212,6 +212,22 @@ const ambiguousSql: CodedCall[] = [
     name: 'a */ that servers read as the end of different comments',
     call: () => format('SELECT /*! /*!!50000 1 */ 2 */, ?', ['x']),
   },
+  {
+    name: 'a placeholder inside dollar-quoted text',
+    call: () => format('SELECT $$ ? $$', [1]),
+  },
+  {
+    name: 'a placeholder after dollar-quoted text that holds a quote',
+    call: () => format("SELECT $$ 'a' $$, ?", [1]),
+  },
+  {
+    name: 'a placeholder after a $ that follows a digit',
+    call: () => format('SELECT c1$t$ FROM t WHERE id = ?', [1]),
+  },
+  {
+    name: 'a placeholder next to a $',
+    call: () => format('SELECT price$? FROM t', [1]),
+  },
 ];
 
 const codes: { code: ErrorCode; calls: CodedCall[] }[] = [

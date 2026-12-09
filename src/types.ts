@@ -229,7 +229,7 @@ export type PlaceholderSurroundings = {
 /**
  * How `compile` read one query, so a plan writes it without reading the text again.
  *
- * The query alternates fixed text and placeholders: `starts` holds where each placeholder starts, `kinds` its kind and what the SET checks read around it, `commentPlaces` where it sits among the executable comments, `surroundings` the four characters around it, and `chunks` the fixed text before each placeholder and after the last. `ambiguousQuote` is where a scan under `noBackslashEscapes` stops, or -1. The fields from `commentReader` on are kept or computed for the first value that needs them.
+ * The query alternates fixed text and placeholders: `starts` holds where each placeholder starts, `kinds` its kind and what the SET checks read around it, `commentPlaces` where it sits among the executable comments, `surroundings` the four characters around it, and `chunks` the fixed text before each placeholder and after the last. `ambiguousQuote` is where a scan under `noBackslashEscapes` stops, or -1, and `firstValueAtDollarQuotedText` the index of the first placeholder whose value servers would read differently around dollar-quoted text, or `placeholderCount`. The fields from `commentReader` on are kept or computed for the first value that needs them.
  */
 export type SegmentMap = {
   readonly sql: string;
@@ -242,6 +242,7 @@ export type SegmentMap = {
   readonly surroundings: Float64Array;
   readonly chunks: readonly string[];
   readonly ambiguousQuote: number;
+  readonly firstValueAtDollarQuotedText: number;
   readonly conflict: number;
   readonly conflictPosition: number;
   commentReader: CommentReader | undefined;
@@ -300,6 +301,18 @@ export type CommentReader = {
   stackedVersionEnd: number;
   stackedEnd: number;
   exposedPlaceholder: number;
+};
+
+/** How MySQL 8.1 and later read the dollar-quoted text of one query, up to `position`: `textStart` and `textEnd` bound the last text read, and `divergence` is the first point from which servers read the rest of the query differently, or -1, with the location it gives the placeholders from there. */
+export type DollarQuoteReader = {
+  readonly sql: string;
+  readonly scanFlags: number;
+  position: number;
+  nextTag: number;
+  textStart: number;
+  textEnd: number;
+  divergence: number;
+  divergenceLocation: number;
 };
 
 /** What the checks for the ambiguous quotes of one query read as SQL, one array per reading they follow: from each position marked 1, that reading reaches the end of the query without a placeholder. */
