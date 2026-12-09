@@ -43,7 +43,9 @@ import { indexOfExecutableCommentOpener } from '../scanning/comment-syntax.js';
 import { NOT_SEARCHED } from '../sentinels.js';
 import { isDate, isExpandable, isMark, isTemporal } from '../value-kinds.js';
 import {
-  createJoinedCommentTest,
+  createCommentCloseTest,
+  joinedComment,
+  joinedCommentAt,
   lastCodeOf,
   rejectJoinedComment,
 } from './joined-comment.js';
@@ -92,7 +94,8 @@ const writeQuery = (
       ? undefined
       : createCommentReader(sql, modeFlags, firstExecutableCommentOpener);
   let isSetAssignment: ReturnType<typeof createSetAssignmentTest> | undefined;
-  let isJoinedComment: ReturnType<typeof createJoinedCommentTest> | undefined;
+  let closesCommentBefore:
+    ReturnType<typeof createCommentCloseTest> | undefined;
   let firstPossibleKeyword = NOT_SEARCHED;
   // Sharing the Date check's keyword search and assignment test here measured 2% slower on Node.
   let isObjectInAssignmentList:
@@ -257,32 +260,41 @@ const writeQuery = (
 
       if (location === executableCommentLocation.inside)
         rejectCommentDelimiter(
-          sql,
-          placeholderPosition,
-          placeholderEnd,
-          escapedValue
+          escapedValue,
+          sql.charCodeAt(placeholderPosition - 1),
+          sql.charCodeAt(placeholderEnd),
+          placeholderPosition
         );
       else if (location === executableCommentLocation.noneAhead)
         commentReader = undefined;
     }
 
     if (escapedValue.length === 0 || sqlStringsWritten !== sqlStringsBefore) {
-      if (isJoinedComment === undefined)
-        isJoinedComment = createJoinedCommentTest(
+      const joined = joinedCommentAt(
+        escapedValue,
+        {
+          secondBefore:
+            placeholderPosition - 1 > chunkIndex
+              ? sql.charCodeAt(placeholderPosition - 2)
+              : lastCodeOf(previousText, sql.charCodeAt(previousPosition - 1)),
+          before: sql.charCodeAt(placeholderPosition - 1),
+          next: sql.charCodeAt(placeholderEnd),
+          afterNext: sql.charCodeAt(placeholderEnd + 1),
+        },
+        modeFlags
+      );
+
+      if (joined === joinedComment.formedUnlessCommentClosesBefore)
+        closesCommentBefore ??= createCommentCloseTest(
           sql,
           modeFlags,
           firstExecutableCommentOpener
         );
 
       if (
-        isJoinedComment(
-          placeholderPosition,
-          placeholderEnd,
-          escapedValue,
-          placeholderPosition - 1 > chunkIndex
-            ? sql.charCodeAt(placeholderPosition - 2)
-            : lastCodeOf(previousText, sql.charCodeAt(previousPosition - 1))
-        )
+        joined === joinedComment.formed ||
+        (joined === joinedComment.formedUnlessCommentClosesBefore &&
+          !closesCommentBefore!(placeholderPosition))
       )
         rejectJoinedComment(placeholderPosition);
     }

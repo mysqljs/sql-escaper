@@ -24,7 +24,7 @@ import {
 } from '../escaping/value.js';
 import {
   rejectCommentConflict,
-  rejectCommentDelimiterBetween,
+  rejectCommentDelimiter,
   rejectPlaceholderInVersion,
 } from '../executable-comments/conflicts.js';
 import {
@@ -242,7 +242,7 @@ const rejectByCommentPlace = (
   if (place === executableCommentLocation.inside) {
     const offset = index * SURROUNDINGS_PER_PLACEHOLDER;
 
-    rejectCommentDelimiterBetween(
+    rejectCommentDelimiter(
       text,
       map.surroundings[offset + 1]!,
       map.surroundings[offset + 2]!,

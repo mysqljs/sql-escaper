@@ -27,28 +27,8 @@ const writesCommentDelimiter = (
   return formsCommentDelimiter(previous, after);
 };
 
+/** `before` and `after` are the codes of the characters around the placeholder, `NaN` past either end of the query. */
 export const rejectCommentDelimiter = (
-  sql: string,
-  placeholderPosition: number,
-  placeholderEnd: number,
-  text: string
-): void => {
-  if (
-    writesCommentDelimiter(
-      text,
-      sql.charCodeAt(placeholderPosition - 1),
-      sql.charCodeAt(placeholderEnd)
-    )
-  )
-    throw ambiguousSql(
-      new TypeError(
-        `argument sql has a placeholder at position ${placeholderPosition} inside an executable comment or optimizer hint, and its value forms */ or /*, which a server that skips the comment reads as comment syntax: move the placeholder out of the comment`
-      )
-    );
-};
-
-/** Rejects as `rejectCommentDelimiter` does, given the codes of the characters around the placeholder, `NaN` past either end of the query. */
-export const rejectCommentDelimiterBetween = (
   text: string,
   before: number,
   after: number,
