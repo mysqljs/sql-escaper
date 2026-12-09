@@ -305,7 +305,7 @@ escape(expand({}, { columns: [] })); // throws TypeError
 
 ## Objects
 
-**2.0** expands only an object or a `Map` marked with [`expand`](https://github.com/mysqljs/sql-escaper#expand) into `key = value` pairs. An unmarked object or `Map` throws a `TypeError` where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects such pairs, and anywhere else its text is written as a quoted string. `stringifyObjects` is no longer an option, so passing it throws a `TypeError`, as any unknown option does.
+**2.0** expands only an object or a `Map` marked with [`expand`](https://github.com/mysqljs/sql-escaper#expand) into `key = value` pairs. An unmarked object or `Map` throws a `TypeError` where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects such pairs, and anywhere else its text is written as a quoted string. **2.0** finds these clauses in the query as written, so the SQL a [`raw`](https://github.com/mysqljs/sql-escaper#raw) value writes neither opens nor ends one. `stringifyObjects` is no longer an option, so passing it throws a `TypeError`, as any unknown option does.
 
 To keep the expansion of an unmarked object while the code moves to `expand`, pass the unsafe use [`expandObjects`](https://github.com/mysqljs/sql-escaper#expandobjects). It is deprecated and goes away in a later major version.
 
@@ -326,7 +326,7 @@ format('SELECT * FROM t WHERE a = ?', [{ id: 1 }]);
 // => "SELECT * FROM t WHERE a = '[object Object]'"
 ```
 
-Where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects `key = value` pairs, **1.x** wrote an unmarked object or `Map` as a string too, whatever its text, which sets no column, so every server rejects the query as a syntax error. That output is removed on purpose, and [with `stringifyObjects` left out or false](#format-with-stringifyobjects-left-out-or-false) shows how to mark the object:
+Where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects `key = value` pairs, **1.x** wrote an unmarked object or `Map` as a string too, whatever its text, which sets no column, so the servers reject the query as a syntax error. That output is removed on purpose, and [with `stringifyObjects` left out or false](#format-with-stringifyobjects-left-out-or-false) shows how to mark the object:
 
 ```js
 // 1.x
@@ -436,7 +436,7 @@ escape(
 
 ### A list as the value of a column
 
-A list bound to `column = ?` in a `SET` or `ON DUPLICATE KEY UPDATE` clause, or held by a key of an expanded object or `Map`, throws a `TypeError` when it is empty or holds several values, and so does a list of one value that is itself such a list, at any depth, such as `[[1, 2]]` or `[new Set([1, 2])]`. It is removed on purpose: **1.x** wrote the whole list after the column, which every server rejects, as a syntax error, or for a nested list, such as `` `a` = (1, 2) `` for `[[1, 2]]`, as an operand with the wrong number of columns. Any other list of one value still sets the column to that value, so `['a']` writes `'a'` and `[[1]]` writes `(1)`. Join the values into one string, or write one row per value:
+A list bound to `column = ?` in a `SET` or `ON DUPLICATE KEY UPDATE` clause, or held by a key of an expanded object or `Map`, throws a `TypeError` when it is empty or holds several values, and so does a list of one value that is itself such a list, at any depth, such as `[[1, 2]]` or `[new Set([1, 2])]`. It is removed on purpose: **1.x** wrote the whole list after the column, which the servers reject as a syntax error, or for a nested list, such as `` `a` = (1, 2) `` for `[[1, 2]]`, as an operand with the wrong number of columns. Any other list of one value still sets the column to that value, so `['a']` writes `'a'` and `[[1]]` writes `(1)`. Join the values into one string, or write one row per value:
 
 ```js
 // 1.x
@@ -459,11 +459,11 @@ format('UPDATE posts SET ? WHERE id = 1', [
 // => "UPDATE posts SET `tags` = 'a,b' WHERE id = 1"
 ```
 
-[Objects and lists in SET clauses](https://github.com/mysqljs/sql-escaper#objects-and-lists-in-set-clauses) tells which placeholders are `column = ?`. Anywhere else, such as inside `COALESCE(?, 0)` or in `WHERE id IN (?)`, a list is still written as a list, and so is a list bound to `column = ?` that holds [`raw`](https://github.com/mysqljs/sql-escaper#raw) SQL, since its SQL may set other columns.
+[Objects and lists in SET clauses](https://github.com/mysqljs/sql-escaper#objects-and-lists-in-set-clauses) tells which placeholders are `column = ?`. A list inside an expression, such as `COALESCE(?, 0)`, or in `WHERE id IN (?)` is still written as a list, and so is a list bound to `column = ?` that holds [`raw`](https://github.com/mysqljs/sql-escaper#raw) SQL, or with the unsafe use [`toSqlString`](https://github.com/mysqljs/sql-escaper#tosqlstring) an object with that method, since its SQL may set other columns.
 
 ### A list, a buffer, or a date in a SET clause
 
-Where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects `key = value` pairs, an array, a `Set`, a `Buffer`, a `Uint8Array`, a `Date`, or a `Temporal` value throws a `TypeError`. It is removed on purpose: **1.x** wrote a list or a buffer there as its values, and a date or a `Temporal` value too with `stringifyObjects: true`, which sets no column, so every server rejects the query as a syntax error. Assign the value to its column instead:
+Where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects `key = value` pairs, an array, a `Set`, a `Buffer`, a `Uint8Array`, a `Date`, or a `Temporal` value throws a `TypeError`. It is removed on purpose: **1.x** wrote a list or a buffer there as its values, and a date or a `Temporal` value too with `stringifyObjects: true`, which sets no column, so the servers reject the query as a syntax error. Assign the value to its column instead:
 
 ```js
 // 1.x
@@ -477,7 +477,7 @@ format('UPDATE files SET data = ? WHERE id = 1', [Buffer.from([1, 2])]);
 // => "UPDATE files SET data = X'0102' WHERE id = 1"
 ```
 
-A list that holds [`raw`](https://github.com/mysqljs/sql-escaper#raw) SQL is still written as it is, since its SQL may set the columns.
+A list that holds [`raw`](https://github.com/mysqljs/sql-escaper#raw) SQL, or with the unsafe use [`toSqlString`](https://github.com/mysqljs/sql-escaper#tosqlstring) an object with that method, is still written as it is, since its SQL may set the columns.
 
 ### An object with no toString method
 

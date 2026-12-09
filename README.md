@@ -429,7 +429,7 @@ format(
 // => "INSERT INTO users (name, email) VALUES ('foo', 'bar@test.com') ON DUPLICATE KEY UPDATE `name` = 'foo', `email` = 'bar@test.com'"
 ```
 
-An unmarked object or `Map` throws a `TypeError` there instead of producing a query the server rejects. An array, a `Set`, a `Buffer`, a `Uint8Array`, a `Date`, or a `Temporal` value throws a `TypeError` too, since it has no `key = value` pair to expand. Only an array or a `Set` that holds [`raw`](#raw) SQL is written as it is, since the raw SQL may set the columns:
+An unmarked object or `Map` throws a `TypeError` there instead of producing a query the server rejects. An array, a `Set`, a `Buffer`, a `Uint8Array`, a `Date`, or a `Temporal` value throws a `TypeError` too, since it has no `key = value` pair to expand. Only an array or a `Set` that holds [`raw`](#raw) SQL, or with the unsafe use [`toSqlString`](#tosqlstring) an object with that method, is written as it is, since that SQL may set the columns:
 
 ```js
 format('UPDATE users SET ?', [{ name: 'foo' }]); // throws TypeError
@@ -437,7 +437,7 @@ format('UPDATE users SET ?', [['foo', 'bar@test.com']]); // throws TypeError
 format('UPDATE users SET ?', [new Date()]); // throws TypeError
 ```
 
-A list bound to `column = ?` there sets the column to its only value, as a key of a marked object does, and an empty list, one with several values, or one whose only value is such a list throws a `TypeError` unless it holds raw SQL. A placeholder is `column = ?` when the `=` that follows its column comes right before it and the end of its assignment right after it, with only whitespace between: a comma, a semicolon, a word that ends the clause, such as `WHERE`, or the end of the query. A placeholder after the opener of an executable comment or optimizer hint is never `column = ?`, since some servers skip that text. A list anywhere else, such as inside `COALESCE(?, 0)`, is written as a list:
+A list bound to `column = ?` there sets the column to its only value, as a key of a marked object does. An empty list, one with several values, or one whose only value is such a list throws a `TypeError`, unless it holds SQL written as it is, as above. A placeholder is `column = ?` when only whitespace separates it from the first `=` of its assignment before it, and from the end of that assignment after it: a comma, a semicolon, a word that ends the clause, such as `WHERE`, or the end of the query. It is not `column = ?` when a closing parenthesis comes right before that `=`, as in `(a, b) = ?`, or when the opener of an executable comment or optimizer hint comes anywhere before it, since some servers skip that text. A list inside an expression, such as `COALESCE(?, 0)`, is written as a list:
 
 ```js
 format('UPDATE posts SET tags = ? WHERE id = 1', [['a']]);
@@ -448,6 +448,8 @@ format('UPDATE posts SET tags = ? WHERE id = 1', [['a', 'b']]); // throws TypeEr
 format('UPDATE t SET a = COALESCE(?, 0) WHERE id = 1', [[1, 2]]);
 // => 'UPDATE t SET a = COALESCE(1, 2, 0) WHERE id = 1'
 ```
+
+`format` finds these clauses in the query as written. A `SET` that is part of a name, such as `t.set` or `@set`, or that follows `CHARACTER` or `CHAR`, opens none, and SQL written as it is, from a raw value or a `toSqlString` method, neither opens nor ends one.
 
 #### Maps in SET clauses
 
