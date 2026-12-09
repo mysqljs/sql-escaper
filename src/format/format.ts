@@ -168,8 +168,8 @@ const writeQuery = (
       escapedValue = escapeValue(currentValue, true, modeFlags);
     else if ((modeFlags & optionFlag.expandObjects) === 0) {
       const assignmentsBefore = assignmentsWritten;
-      const date = isDate(currentValue);
-      const written = date
+      const isDateValue = isDate(currentValue);
+      const written = isDateValue
         ? writeDate(currentValue, modeFlags)
         : writeObjectUnlessText(currentValue, true, modeFlags);
 
@@ -216,7 +216,7 @@ const writeQuery = (
         }
 
         if (
-          !date &&
+          !isDateValue &&
           (previousCode === charCode.equals
             ? !closesBeforeEquals(sql, placeholderPosition, before)
             : previousCode <= charCode.space) &&

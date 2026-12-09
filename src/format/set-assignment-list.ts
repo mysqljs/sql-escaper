@@ -1,7 +1,6 @@
 import type { AssignmentReader, SetListReader } from '../types.js';
 import {
   charCode,
-  isDigit,
   isWhitespace,
   isWordCharacter,
   matchesWord,
@@ -53,8 +52,23 @@ export const createSetListReader = (setEnd: number): SetListReader => ({
   lastWasComma: false,
 });
 
-const leaveSetList = (list: SetListReader): false => {
+const leaveSetList = (list: SetListReader | AssignmentReader): false => {
   list.position = LEFT_SET_LIST;
+
+  return false;
+};
+
+const startsTerminator = (
+  sql: string,
+  position: number,
+  code: number,
+  length: number
+): boolean => {
+  const bucket = SET_CLAUSE_TERMINATORS_BY_FIRST[toLower(code)];
+
+  if (bucket)
+    for (const terminator of bucket)
+      if (matchesWord(sql, position, terminator, length)) return true;
 
   return false;
 };
@@ -95,14 +109,8 @@ export const isInSetAssignmentList = (
     }
 
     if (isWordCharacter(code)) {
-      if (depth === 0 && !isDigit(code)) {
-        const bucket = SET_CLAUSE_TERMINATORS_BY_FIRST[toLower(code)];
-
-        if (bucket)
-          for (const terminator of bucket)
-            if (matchesWord(sql, position, terminator, length))
-              return leaveSetList(list);
-      }
+      if (depth === 0 && startsTerminator(sql, position, code, length))
+        return leaveSetList(list);
 
       do {
         position++;
@@ -141,27 +149,6 @@ export const createAssignmentReader = (setEnd: number): AssignmentReader => ({
   depth: 0,
   part: assignmentPart.beforeOperator,
 });
-
-const leaveAssignments = (list: AssignmentReader): false => {
-  list.position = LEFT_SET_LIST;
-
-  return false;
-};
-
-const startsTerminator = (
-  sql: string,
-  position: number,
-  length: number
-): boolean => {
-  const bucket =
-    SET_CLAUSE_TERMINATORS_BY_FIRST[toLower(sql.charCodeAt(position))];
-
-  if (bucket)
-    for (const terminator of bucket)
-      if (matchesWord(sql, position, terminator, length)) return true;
-
-  return false;
-};
 
 const partAfter = (part: number, code: number): number => {
   if (code === charCode.comma) return assignmentPart.beforeOperator;
@@ -206,8 +193,8 @@ export const followsAssignmentOperator = (
     }
 
     if (isWordCharacter(code)) {
-      if (depth === 0 && startsTerminator(sql, position, length))
-        return leaveAssignments(list);
+      if (depth === 0 && startsTerminator(sql, position, code, length))
+        return leaveSetList(list);
 
       do {
         position++;
@@ -221,9 +208,8 @@ export const followsAssignmentOperator = (
 
     if (code === charCode.openParenthesis) depth++;
     if (code === charCode.closeParenthesis && --depth < 0)
-      return leaveAssignments(list);
-    if (depth === 0 && code === charCode.semicolon)
-      return leaveAssignments(list);
+      return leaveSetList(list);
+    if (depth === 0 && code === charCode.semicolon) return leaveSetList(list);
 
     position++;
   }
@@ -249,7 +235,7 @@ export const endsAssignmentAt = (sql: string, position: number): boolean => {
   return (
     code === charCode.comma ||
     code === charCode.semicolon ||
-    startsTerminator(sql, cursor, length)
+    startsTerminator(sql, cursor, code, length)
   );
 };
 
@@ -282,7 +268,7 @@ const isCharsetWordEndingAt = (sql: string, end: number): boolean => {
   return end - start === 9 && matchesWord(sql, start, 'character', end);
 };
 
-const charsetWordAhead = (
+const lastTokenIsCharsetWord = (
   sql: string,
   from: number,
   to: number,
@@ -344,7 +330,7 @@ const followsCharsetWord = (
   const code = sql.charCodeAt(before);
 
   if (crossesLine || code === charCode.slash)
-    return charsetWordAhead(sql, from, position, modeFlags);
+    return lastTokenIsCharsetWord(sql, from, position, modeFlags);
 
   return (
     toLower(code) === charCode.lowercaseR &&
@@ -375,14 +361,17 @@ export const findSetKeyword = (
     const lower = toLower(code);
 
     if (
-      lower === 115 &&
+      lower === charCode.lowercaseS &&
       matchesWord(sql, position, 'set', length) &&
       !isPartOfName(sql, position) &&
       !followsCharsetWord(sql, startFrom, position, modeFlags)
     )
       return position + 3;
 
-    if (lower === 107 && matchesWord(sql, position, 'key', length)) {
+    if (
+      lower === charCode.lowercaseK &&
+      matchesWord(sql, position, 'key', length)
+    ) {
       let cursor = position + 3;
 
       while (cursor < length && isWhitespace(sql.charCodeAt(cursor))) cursor++;

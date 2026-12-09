@@ -89,13 +89,9 @@ export const createSetListSearch = <Reader = SetListReader>(
   list: undefined,
 });
 
-/**
- * Returns where the placeholder sits, as `isPlacedInSetList` reads it: whether in an assignment list, and the ambiguous quote, if any, that the search for SET and ON DUPLICATE KEY UPDATE met around it.
- *
- * Each call on the same search must pass a later placeholder, and its answer is the same whichever placeholders came before it.
- */
-export const placeInSetList = (
-  search: SetListSearch,
+/** Moves the search to the last SET or ON DUPLICATE KEY UPDATE keyword that ends at or before the placeholder, and returns where that keyword ends, or a negative number where the search found none or met an ambiguous quote. Each call on the same search must pass a later placeholder. */
+const advanceSetSearch = <Reader>(
+  search: SetListSearch<Reader>,
   placeholderPosition: number
 ): number => {
   const sql = search.sql;
@@ -117,6 +113,20 @@ export const placeInSetList = (
   search.setIndex = setIndex;
   search.nextSetIndex = nextSetIndex;
 
+  return setIndex;
+};
+
+/**
+ * Returns where the placeholder sits, as `isPlacedInSetList` reads it: whether in an assignment list, and the ambiguous quote, if any, that the search for SET and ON DUPLICATE KEY UPDATE met around it.
+ *
+ * Each call on the same search must pass a later placeholder, and its answer is the same whichever placeholders came before it.
+ */
+export const placeInSetList = (
+  search: SetListSearch,
+  placeholderPosition: number
+): number => {
+  const setIndex = advanceSetSearch(search, placeholderPosition);
+  const nextSetIndex = search.nextSetIndex;
   const quoteAhead =
     setIndex < -1 ? ~setIndex : nextSetIndex < -1 ? ~nextSetIndex : -1;
   const placement = (quoteAhead + 1) * 2;
@@ -126,7 +136,7 @@ export const placeInSetList = (
     search.list = createSetListReader(setIndex);
 
   return isInSetAssignmentList(
-    sql,
+    search.sql,
     search.list,
     placeholderPosition,
     search.modeFlags
@@ -224,31 +234,14 @@ export const isColumnValue = (
   search: SetListSearch<AssignmentReader>,
   placeholderPosition: number
 ): boolean => {
-  const sql = search.sql;
-  const searchFlags = search.modeFlags | scanFlag.reportAmbiguousQuote;
-  let setIndex = search.setIndex;
-  let nextSetIndex = search.nextSetIndex;
-
-  if (setIndex === NOT_SEARCHED) {
-    setIndex = findSetKeyword(sql, 0, searchFlags);
-    nextSetIndex =
-      setIndex < 0 ? -1 : findSetKeyword(sql, setIndex, searchFlags);
-  }
-
-  while (nextSetIndex >= 0 && nextSetIndex <= placeholderPosition) {
-    setIndex = nextSetIndex;
-    nextSetIndex = findSetKeyword(sql, nextSetIndex, searchFlags);
-  }
-
-  search.setIndex = setIndex;
-  search.nextSetIndex = nextSetIndex;
+  const setIndex = advanceSetSearch(search, placeholderPosition);
 
   if (setIndex < 0 || setIndex > placeholderPosition) return false;
   if (search.list === undefined || search.list.setEnd !== setIndex)
     search.list = createAssignmentReader(setIndex);
 
   return followsAssignmentOperator(
-    sql,
+    search.sql,
     search.list,
     placeholderPosition,
     search.modeFlags

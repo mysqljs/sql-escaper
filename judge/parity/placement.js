@@ -4,7 +4,6 @@ import { isUnmarkedObject } from './kinds.js';
 const writtenStandIn = /\uE000(\d+)\uE001/g;
 const expandedStandIn = /\uE002(\d+)\uE003/g;
 const quote = "'";
-const followsEquals = /(?<!\)\s*)=\s*$/;
 const executableOpener = /\/\*(?:[!+]|M!)/;
 const assignmentEnd =
   /^\s*(?:$|[,;]|(?:where|order|group|having|limit|union|returning|into|for|lock|offset|window|procedure|on)\b)/i;
@@ -33,6 +32,13 @@ export const nothingPlaced = {
   columnValues: [],
 };
 
+/** Whether the text ends with an `=` and whitespace, with no closing parenthesis right before the `=`. */
+const endsWithColumnEquals = (text) => {
+  const trimmed = text.trimEnd();
+
+  return trimmed.endsWith('=') && !trimmed.slice(0, -1).trimEnd().endsWith(')');
+};
+
 const partAfter = (part, token) => {
   if (token === ',') return 'before';
   if (part !== 'before') return 'value';
@@ -54,7 +60,7 @@ const isColumnValueAt = (written, start, end) => {
   const before = written.slice(0, start);
 
   if (
-    !followsEquals.test(before) ||
+    !endsWithColumnEquals(before) ||
     executableOpener.test(before) ||
     !assignmentEnd.test(written.slice(end))
   )

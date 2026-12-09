@@ -309,7 +309,7 @@ describe('Migrating from 1.x: only a marked object expands, and the unsafe use e
   });
 });
 
-describe('Migrating from 1.x: a key of an expanded object sets its column to one value', () => {
+describe('Migrating from 1.x: a list as the value of a column sets it to one value', () => {
   const sql = 'UPDATE posts SET ? WHERE id = 1';
 
   it('should throw for a key holding an empty list or a list of several values, which 1.x wrote after the column', () => {
@@ -340,14 +340,15 @@ describe('Migrating from 1.x: a key of an expanded object sets its column to one
     assert.strictEqual(nested, 'UPDATE posts SET `tags` = (1) WHERE id = 1');
     assert.strictEqual(joined, "UPDATE posts SET `tags` = 'a,b' WHERE id = 1");
   });
-});
 
-describe('Migrating from 1.x: a list bound to column = ? sets its column to one value', () => {
-  it('should throw for a list of several values, which 1.x wrote after the column, and write them joined into one string', () => {
-    const sql = 'UPDATE posts SET `tags` = ? WHERE id = 1';
-    const joined = format(sql, [['a', 'b'].join(',')]);
+  it('should throw for a list of several values bound to column = ?, which 1.x wrote after the column, and write them joined into one string', () => {
+    const columnValueSql = 'UPDATE posts SET `tags` = ? WHERE id = 1';
+    const joined = format(columnValueSql, [['a', 'b'].join(',')]);
 
-    assert.throws(() => format(sql, [['a', 'b']]), listAsColumnValue);
+    assert.throws(
+      () => format(columnValueSql, [['a', 'b']]),
+      listAsColumnValue
+    );
     assert.strictEqual(joined, "UPDATE posts SET `tags` = 'a,b' WHERE id = 1");
   });
 });

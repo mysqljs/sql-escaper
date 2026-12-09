@@ -118,7 +118,7 @@ const holdsOneValue = (value) => {
   return items.length === 1 && holdsOneValue(items[0]);
 };
 
-/** "A list, a buffer, or a date in a SET clause" and "A list as the value of a column": a list bound to `column = ?` or where a SET clause expects pairs that holds raw SQL, or with the unsafe use `toSqlString` an object with that method, is still written. */
+/** "A list, a buffer, or a date in a SET clause" and "A list as the value of a column": a list that holds raw SQL, or with the unsafe use `toSqlString` an object with that method, is still written, both where a SET clause expects pairs and bound to `column = ?`. */
 const holdsSql = (list) =>
   Array.from(list).some((item) =>
     isList(item) ? holdsSql(item) : hasSqlStringMethod(item)

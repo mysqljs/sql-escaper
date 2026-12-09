@@ -157,8 +157,8 @@ const writeObjectWithoutExpansion = (
 ): string => {
   const modeFlags = map.modeFlags;
   const assignmentsBefore = assignmentsWritten;
-  const date = isDate(value);
-  const written = date
+  const isDateValue = isDate(value);
+  const written = isDateValue
     ? writeDate(value, modeFlags)
     : writeObjectUnlessText(value, true, modeFlags);
 
@@ -177,7 +177,7 @@ const writeObjectWithoutExpansion = (
   }
 
   if (
-    !date &&
+    !isDateValue &&
     (map.kinds[index]! & placeholderKind.mayBeColumnValue) !== 0 &&
     sqlStringsWritten === sqlStringsBefore &&
     assignmentsWritten === assignmentsBefore &&
