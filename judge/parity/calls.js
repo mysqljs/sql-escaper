@@ -16,7 +16,7 @@ import {
   expand,
   toPositional,
 } from '../../lib/index.mjs';
-import { compilePlanCheck, createPlanTally } from '../plans.js';
+import { createPlanCheck, createPlanTally } from '../plans.js';
 import {
   nothingPlaced,
   placeExpanded,
@@ -278,7 +278,7 @@ export const shapes = {
           const sql = callArguments.sql.build();
           const values = formatValuesOf(callArguments);
 
-          return compilePlanCheck(
+          return createPlanCheck(
             planTally,
             sql,
             preparedForFormat(formatSettingsKey(callArguments), () =>
@@ -302,7 +302,7 @@ export const shapes = {
           const sql = callArguments.sql.build();
           const values = formatValuesOf(callArguments);
 
-          return compilePlanCheck(
+          return createPlanCheck(
             planTally,
             sql,
             optionsOf(

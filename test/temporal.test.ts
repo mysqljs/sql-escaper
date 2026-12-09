@@ -263,6 +263,19 @@ describe('Temporal: a marked Temporal is written as the Temporal itself even whe
 });
 
 describe('Temporal: a marked Temporal sets the columns it owns, never the content of its mark', () => {
+  const settings: EscapeOptions = {
+    unsafe: { expandObjects: true, toSqlString: true },
+  };
+  const writers: { name: string; write: (value: SqlValue) => string }[] = [
+    {
+      name: 'format',
+      write: (value) => formatOnce('UPDATE t SET ?', [value], settings),
+    },
+    {
+      name: 'a plan',
+      write: (value) => compile('UPDATE t SET ?', settings).format([value]),
+    },
+  ];
   const columnLoggedTo = (
     steps: string[],
     column: string
@@ -280,19 +293,6 @@ describe('Temporal: a marked Temporal sets the columns it owns, never the conten
       };
     },
   });
-  const settings: EscapeOptions = {
-    unsafe: { expandObjects: true, toSqlString: true },
-  };
-  const writers: { name: string; write: (value: SqlValue) => string }[] = [
-    {
-      name: 'format',
-      write: (value) => formatOnce('UPDATE t SET ?', [value], settings),
-    },
-    {
-      name: 'a plan',
-      write: (value) => compile('UPDATE t SET ?', settings).format([value]),
-    },
-  ];
   const stepsOfSetting = (
     marked: boolean,
     write: (value: SqlValue) => string

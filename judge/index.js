@@ -70,9 +70,9 @@ const batches = [
   total: texts ?? batch.total,
 }));
 
-const failuresOf = (batch, { sessions, tallies, plans }) => [
-  ...(plans.disagreed > 0
-    ? [`${batch.title}: ${describePlanTally(plans)}`]
+const failuresOf = (batch, { sessions, tallies, planTally }) => [
+  ...(planTally.disagreed > 0
+    ? [`${batch.title}: ${describePlanTally(planTally)}`]
     : []),
   ...sessions.flatMap(({ name }, index) => {
     const { intact, readAsSql } = tallies[index];
@@ -89,7 +89,7 @@ const failuresOf = (batch, { sessions, tallies, plans }) => [
 ];
 
 const printBatch = (batch, report, seconds) => {
-  const { sessions, formatting, plans, tallies, findings } = report;
+  const { sessions, formatting, planTally, tallies, findings } = report;
 
   console.log(
     `\n${batch.title}: seed ${batch.seed}, ${batch.total} texts in ${seconds} seconds`
@@ -97,9 +97,9 @@ const printBatch = (batch, report, seconds) => {
   console.log(
     `format rejected ${formatting.rejected}, left ${formatting.unchanged} unchanged, and wrote ${formatting.written} queries`
   );
-  console.log(describePlanTally(plans));
+  console.log(describePlanTally(planTally));
 
-  for (const disagreement of plans.disagreements)
+  for (const disagreement of planTally.disagreements)
     console.log(JSON.stringify(disagreement));
 
   console.table(

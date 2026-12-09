@@ -1,6 +1,7 @@
 import { assert, describe, it } from 'poku';
 import { compile, createOptions } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
+import { argumentAfterOptions } from './__utils__/argumentAfterOptions.ts';
 import { callWith } from './__utils__/callWith.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
@@ -11,12 +12,6 @@ import { unknownOption } from './__utils__/unknownOption.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
 import { valuesNotArray } from './__utils__/valuesNotArray.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
-
-const argumentAfterOptions = {
-  name: 'TypeError',
-  message:
-    'received an argument after options: options is the last argument, and every setting goes inside it',
-};
 
 const argumentAfterValues = {
   name: 'TypeError',

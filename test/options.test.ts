@@ -7,6 +7,7 @@ import {
   expand,
   toPositional,
 } from '../src/index.ts';
+import { argumentAfterOptions } from './__utils__/argumentAfterOptions.ts';
 import { callWith } from './__utils__/callWith.ts';
 import { format } from './__utils__/format.ts';
 import { invalidTimezone } from './__utils__/invalidTimezone.ts';
@@ -24,12 +25,6 @@ const date = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
 
 const nonEnumerable = (name: string, value: unknown) =>
   Object.defineProperty({}, name, { value });
-
-const argumentAfterOptions = {
-  name: 'TypeError',
-  message:
-    'received an argument after options: options is the last argument, and every setting goes inside it',
-};
 
 const messageOf = (thrown: unknown): string =>
   thrown instanceof TypeError ? thrown.message : '';

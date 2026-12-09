@@ -64,7 +64,7 @@ const keptPlan = (tally, key, sql, options) => {
  *
  * Where `format` writes no value, it reads no option, so an error `compile` throws for the options has nothing to match.
  */
-export const compilePlanCheck = (tally, sql, options, key) => {
+export const createPlanCheck = (tally, sql, options, key) => {
   let compiled;
 
   return (values) => {
