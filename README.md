@@ -720,6 +720,8 @@ With `noBackslashEscapes` set in the [SQL mode](#sql-mode), a quote after an odd
 
 A use the package does not recommend is turned on by name, inside the `unsafe` option of a call that takes it, and an unknown name throws a `TypeError`. Each one writes what **1.x** wrote, with a risk the default avoids.
 
+`unsafe` does not mean the package is vulnerable: SQL Escaper runs on the client side and gives autonomy to code with advanced needs. Turning a use on accepts that the protection for it is then applied on your side, and that handling its trade-offs is your responsibility.
+
 #### expandObjects
 
 `escape`, `format`, `compile`, and `createOptions` take `unsafe: { expandObjects: true }`, which expands an object not marked with [`expand`](#expand) into `key = value` pairs. `escape` expands it, and `format` expands it where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects those pairs and writes it as a quoted string elsewhere:
