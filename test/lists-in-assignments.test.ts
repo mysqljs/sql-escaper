@@ -313,6 +313,15 @@ describe('Lists in assignments: a list is written where it is not the whole valu
       refused: { sql: 'SELECT 1; UPDATE t SET c = ?', values: [nestedPair] },
     },
     {
+      name: 'after a closing parenthesis before the =',
+      written: {
+        sql: 'UPDATE t SET (a, b) = ? WHERE id = 1',
+        values: [nestedPair],
+        expected: 'UPDATE t SET (a, b) = (1, 2) WHERE id = 1',
+      },
+      refused: { sql: 'UPDATE t SET a = ? WHERE id = 1', values: [nestedPair] },
+    },
+    {
       name: 'after a CHARACTER SET table option',
       written: {
         sql: 'CREATE TEMPORARY TABLE x CHARACTER SET utf8mb4 SELECT a = ?, b FROM t',

@@ -4,7 +4,7 @@ import { isUnmarkedObject } from './kinds.js';
 const writtenStandIn = /\uE000(\d+)\uE001/g;
 const expandedStandIn = /\uE002(\d+)\uE003/g;
 const quote = "'";
-const followsEquals = /=\s*$/;
+const followsEquals = /(?<!\)\s*)=\s*$/;
 const executableOpener = /\/\*(?:[!+]|M!)/;
 const assignmentEnd =
   /^\s*(?:$|[,;]|(?:where|order|group|having|limit|union|returning|into|for|lock|offset|window|procedure|on)\b)/i;
@@ -34,11 +34,10 @@ export const nothingPlaced = {
 };
 
 const partAfter = (part, token) => {
-  if (token === ',') return 'start';
-  if (part === 'operator' || part === 'value') return 'value';
-  if (token !== '=') return 'column';
+  if (token === ',') return 'before';
+  if (part !== 'before') return 'value';
 
-  return part === 'column' ? 'operator' : 'value';
+  return token === '=' ? 'operator' : 'before';
 };
 
 /** A SET the servers read as a keyword: not after CHAR or CHARACTER, and not joined to a name by a dot, an @, a $, or a character past ASCII before it, or by a $, a character past ASCII, or a dot and a name character after it. */
@@ -50,7 +49,7 @@ const isSetKeyword = (text, index, previousWord) =>
     joinsNameAfter.test(text.slice(index + 3, index + 5))
   );
 
-/** "A list as the value of a column": the value written from `start` to `end` is the whole value of an assignment in a SET or ON DUPLICATE KEY UPDATE clause, right after the first `=` of its assignment and before its end, with no executable comment or optimizer hint before it. */
+/** "A list as the value of a column": the value written from `start` to `end` is the whole value of an assignment in a SET or ON DUPLICATE KEY UPDATE clause, right after the first `=` of its assignment, which no closing parenthesis comes right before, and before its end, with no executable comment or optimizer hint before it. */
 const isColumnValueAt = (written, start, end) => {
   const before = written.slice(0, start);
 
@@ -63,7 +62,7 @@ const isColumnValueAt = (written, start, end) => {
 
   let inClause = false;
   let depth = 0;
-  let part = 'start';
+  let part = 'before';
   let previous = '';
 
   for (const { 0: token, index } of before.matchAll(sqlToken)) {
@@ -75,7 +74,7 @@ const isColumnValueAt = (written, start, end) => {
     ) {
       inClause = true;
       depth = 0;
-      part = 'start';
+      part = 'before';
     } else if (inClause && depth === 0 && clauseEnd.test(token))
       inClause = false;
     else if (inClause) {

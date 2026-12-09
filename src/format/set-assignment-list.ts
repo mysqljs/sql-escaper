@@ -32,10 +32,9 @@ const SET_CLAUSE_TERMINATORS = [
 const LEFT_SET_LIST = -1;
 
 const assignmentPart = {
-  start: 0,
-  column: 1,
-  operator: 2,
-  value: 3,
+  beforeOperator: 0,
+  operator: 1,
+  value: 2,
 } as const;
 
 for (const word of SET_CLAUSE_TERMINATORS) {
@@ -140,7 +139,7 @@ export const createAssignmentReader = (setEnd: number): AssignmentReader => ({
   setEnd,
   position: setEnd,
   depth: 0,
-  part: assignmentPart.start,
+  part: assignmentPart.beforeOperator,
 });
 
 const leaveAssignments = (list: AssignmentReader): false => {
@@ -164,18 +163,16 @@ const startsTerminator = (
   return false;
 };
 
-/** The part of an assignment that a token at the top level of the list leaves the reading in: a comma starts the next assignment, and only the first `=` after a column is its operator. */
 const partAfter = (part: number, code: number): number => {
-  if (code === charCode.comma) return assignmentPart.start;
-  if (part >= assignmentPart.operator) return assignmentPart.value;
-  if (code !== charCode.equals) return assignmentPart.column;
+  if (code === charCode.comma) return assignmentPart.beforeOperator;
+  if (part !== assignmentPart.beforeOperator) return assignmentPart.value;
 
-  return part === assignmentPart.column
+  return code === charCode.equals
     ? assignmentPart.operator
-    : assignmentPart.value;
+    : assignmentPart.beforeOperator;
 };
 
-/** Whether the first `=` at the top level of an assignment, after its column, is the last token before the placeholder. Resumes where the previous call on the same list stopped: each call must pass a later placeholder. */
+/** Whether the first `=` at the top level of an assignment is the last token before the placeholder. Resumes where the previous call on the same list stopped: each call must pass a later placeholder. */
 export const followsAssignmentOperator = (
   sql: string,
   list: AssignmentReader,

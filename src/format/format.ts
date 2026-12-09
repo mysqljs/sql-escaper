@@ -73,6 +73,25 @@ import {
   rejectUnmarkedObjectToSet,
 } from './set-assignment.js';
 
+/** Whether a closing parenthesis comes right before the `=` that comes right before the placeholder, with at most one space after each. */
+const closesBeforeEquals = (
+  sql: string,
+  placeholderPosition: number,
+  before: number
+): boolean => {
+  const equals =
+    before === charCode.space
+      ? placeholderPosition - 2
+      : placeholderPosition - 1;
+  const beforeEquals = sql.charCodeAt(equals - 1);
+
+  return (
+    (beforeEquals === charCode.space
+      ? sql.charCodeAt(equals - 2)
+      : beforeEquals) === charCode.closeParenthesis
+  );
+};
+
 export const rejectSqlNotString = (): never => {
   throw invalidArgument(new TypeError('argument sql must be a string'));
 };
@@ -196,24 +215,32 @@ const writeQuery = (
           }
         }
 
-        // Calling mayBeColumnValue without the character read above cost a list in IN (?) up to 0.4% more on Node
         if (
           !date &&
-          (previousCode === charCode.equals ||
-            previousCode <= charCode.space) &&
+          (previousCode === charCode.equals
+            ? !closesBeforeEquals(sql, placeholderPosition, before)
+            : previousCode <= charCode.space) &&
+          isList(currentValue) &&
+          isListNotOneValue(currentValue) &&
           mayBeColumnValue(
             sql,
             placeholderPosition,
             placeholderEnd,
             firstExecutableCommentOpener
-          ) &&
-          isList(currentValue) &&
-          isListNotOneValue(currentValue)
+          )
         ) {
-          columnValueSearch ??= createSetListSearch(sql, modeFlags);
+          if (firstKeywordBeforeObject === NOT_SEARCHED)
+            firstKeywordBeforeObject = sql.search(regex.setOrKeyUpdate);
 
-          if (isColumnValue(columnValueSearch, placeholderPosition))
-            rejectListAsColumnValue();
+          if (
+            firstKeywordBeforeObject !== -1 &&
+            firstKeywordBeforeObject < placeholderPosition
+          ) {
+            columnValueSearch ??= createSetListSearch(sql, modeFlags);
+
+            if (isColumnValue(columnValueSearch, placeholderPosition))
+              rejectListAsColumnValue();
+          }
         }
       }
 
@@ -272,21 +299,30 @@ const writeQuery = (
           }
 
           if (
-            (previousCode === charCode.equals ||
-              previousCode <= charCode.space) &&
+            (previousCode === charCode.equals
+              ? !closesBeforeEquals(sql, placeholderPosition, before)
+              : previousCode <= charCode.space) &&
+            isList(currentValue) &&
+            isListNotOneValue(currentValue) &&
             mayBeColumnValue(
               sql,
               placeholderPosition,
               placeholderEnd,
               firstExecutableCommentOpener
-            ) &&
-            isList(currentValue) &&
-            isListNotOneValue(currentValue)
+            )
           ) {
-            columnValueSearch ??= createSetListSearch(sql, modeFlags);
+            if (firstPossibleKeyword === NOT_SEARCHED)
+              firstPossibleKeyword = sql.search(regex.setOrKeyUpdate);
 
-            if (isColumnValue(columnValueSearch, placeholderPosition))
-              rejectListAsColumnValue();
+            if (
+              firstPossibleKeyword !== -1 &&
+              firstPossibleKeyword < placeholderPosition
+            ) {
+              columnValueSearch ??= createSetListSearch(sql, modeFlags);
+
+              if (isColumnValue(columnValueSearch, placeholderPosition))
+                rejectListAsColumnValue();
+            }
           }
         }
       }

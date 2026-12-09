@@ -176,15 +176,14 @@ const writeObjectWithoutExpansion = (
     rejectListBufferOrDateToSet();
   }
 
-  // Reading the flag before the date test cost a query of dates up to 0.4% more on Node
   if (
     !date &&
     (map.kinds[index]! & placeholderKind.mayBeColumnValue) !== 0 &&
-    written !== undefined &&
     sqlStringsWritten === sqlStringsBefore &&
     assignmentsWritten === assignmentsBefore &&
     isList(value) &&
     isListNotOneValue(value) &&
+    followsSetKeyword(map, index) &&
     isColumnValueAt(map, index)
   )
     rejectListAsColumnValue();
@@ -227,6 +226,7 @@ const writeObjectNotExpandable = (
     sqlStringsWritten === sqlStringsBefore &&
     isList(value) &&
     isListNotOneValue(value) &&
+    followsSetKeyword(map, index) &&
     isColumnValueAt(map, index)
   )
     rejectListAsColumnValue();

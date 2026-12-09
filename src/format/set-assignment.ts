@@ -192,7 +192,6 @@ export const createSetAssignmentTest = (sql: string, modeFlags: number) => {
   };
 };
 
-/** Whether a placeholder may be the whole value of an assignment, before `isColumnValue` reads the clauses: no executable comment or optimizer hint opener comes before it, and only whitespace separates it from an `=` before it and from the end of an assignment after it. */
 export const mayBeColumnValue = (
   sql: string,
   placeholderPosition: number,
@@ -203,8 +202,13 @@ export const mayBeColumnValue = (
 
   while (isWhitespace(sql.charCodeAt(previous))) previous--;
 
+  if (sql.charCodeAt(previous) !== charCode.equals) return false;
+
+  do previous--;
+  while (isWhitespace(sql.charCodeAt(previous)));
+
   return (
-    sql.charCodeAt(previous) === charCode.equals &&
+    sql.charCodeAt(previous) !== charCode.closeParenthesis &&
     (firstExecutableCommentOpener === -1 ||
       firstExecutableCommentOpener > placeholderPosition) &&
     endsAssignmentAt(sql, placeholderEnd)
@@ -226,10 +230,7 @@ export const isColumnValue = (
   let nextSetIndex = search.nextSetIndex;
 
   if (setIndex === NOT_SEARCHED) {
-    setIndex =
-      sql.search(regex.setOrKeyUpdate) === -1
-        ? -1
-        : findSetKeyword(sql, 0, searchFlags);
+    setIndex = findSetKeyword(sql, 0, searchFlags);
     nextSetIndex =
       setIndex < 0 ? -1 : findSetKeyword(sql, setIndex, searchFlags);
   }
