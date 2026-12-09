@@ -1,0 +1,195 @@
+import { escape } from '../lib/index.mjs';
+import { createRoutineGenerator } from './generator.js';
+import { createPlanCheck, createPlanTally } from './plans.js';
+import { closeSessions, openSessions, servers } from './servers.js';
+
+const database = 'judge_routines';
+const statementsPerDatabase = 1000;
+const findingsKept = 10;
+const routineName = 'routine()';
+
+// The probe writes a string literal for each value, so the server itself shows which placeholders sit inside the body
+const tokenOf = (slot) => `'Token${slot}'`;
+
+const tryFormat = (formatWithPlan, values) => {
+  for (let count = values.length; count > 0; count--) {
+    try {
+      const used = values.slice(0, count);
+
+      return { sql: formatWithPlan(used), used };
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+    }
+  }
+
+  return null;
+};
+
+/** The text written at each placeholder of the template, or the placeholder itself where no value went, or null when the query does not line up with the template. */
+const writtenTexts = (template, sql, used) => {
+  const texts = [];
+  let at = 0;
+  let filled = 0;
+
+  for (const character of template) {
+    if (character !== '?') {
+      if (!sql.startsWith(character, at)) return null;
+
+      at += character.length;
+      continue;
+    }
+
+    // A placeholder format leaves as it is, inside a string or a comment, takes no value
+    const isLeft = sql[at] === '?' || filled === used.length;
+    const text = isLeft ? '?' : escape(used[filled]);
+
+    if (!isLeft) filled++;
+    if (!sql.startsWith(text, at)) return null;
+
+    texts.push(text);
+    at += text.length;
+  }
+
+  return at === sql.length ? texts : null;
+};
+
+const resetDatabase = async ({ connection }) => {
+  await connection.query(`DROP DATABASE IF EXISTS ${database}`);
+  await connection.query(`CREATE DATABASE ${database}`);
+  await connection.query(`USE ${database}`);
+};
+
+/** Creates the routine under a name of its own and returns its stored body, or null when the server rejects it. */
+const createRoutine = async ({ connection }, sql, name) => {
+  try {
+    await connection.query(sql.replace(routineName, `${name}()`));
+  } catch (error) {
+    if (typeof error.sqlState === 'string') return null;
+
+    throw error;
+  }
+
+  const [[[body]]] = await connection.query({
+    sql: 'SELECT ROUTINE_DEFINITION FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_NAME = ?',
+    values: [database, name],
+    rowsAsArray: true,
+  });
+
+  return body;
+};
+
+const checkRoutine = async (session, tally, check, name) => {
+  const probeBody = await createRoutine(session, check.probe, `probe_${name}`);
+  const body = await createRoutine(session, check.sql, `routine_${name}`);
+
+  if (body === null) {
+    tally.rejected++;
+
+    return null;
+  }
+
+  tally.created++;
+
+  if (probeBody === null) return 'created only with the values';
+  if (check.texts === null) {
+    tally.unaligned++;
+
+    return null;
+  }
+
+  const expected = check.texts.reduce(
+    (text, written, slot) => text.split(tokenOf(slot)).join(written),
+    probeBody
+  );
+
+  if (body !== expected) return 'stored another body';
+
+  tally.intact++;
+
+  return null;
+};
+
+/** Formats routine bodies of dollar-quoted text with values that hold their tag, creates each routine on the servers that read such text, and checks that every stored body holds what the probe of the template says, with each value written where its placeholder was. */
+export const runRoutineBatch = async ({ seed, total }) => {
+  const nextRoutine = createRoutineGenerator(seed);
+  const sessions = await openSessions(
+    false,
+    servers.filter((server) => server.readsDollarQuotedText)
+  );
+  const report = {
+    sessions,
+    formatting: { rejected: 0, unchanged: 0, written: 0 },
+    planTally: createPlanTally(),
+    tallies: sessions.map(() => ({
+      created: 0,
+      rejected: 0,
+      intact: 0,
+      unaligned: 0,
+      readDifferently: 0,
+    })),
+    findings: [],
+  };
+
+  try {
+    for (let round = 0; round < total; round++) {
+      const { template, values } = nextRoutine();
+      const formatted = tryFormat(
+        createPlanCheck(report.planTally, template, undefined),
+        values
+      );
+
+      if (formatted === null) {
+        report.formatting.rejected++;
+        continue;
+      }
+
+      if (formatted.sql === template) {
+        report.formatting.unchanged++;
+        continue;
+      }
+
+      if (report.formatting.written % statementsPerDatabase === 0)
+        await Promise.all(sessions.map(resetDatabase));
+
+      report.formatting.written++;
+
+      const check = {
+        probe: template
+          .split('?')
+          .reduce((probe, part, index) => probe + tokenOf(index - 1) + part),
+        sql: formatted.sql,
+        texts: writtenTexts(template, formatted.sql, formatted.used),
+      };
+      const verdicts = await Promise.all(
+        sessions.map((session, index) =>
+          checkRoutine(session, report.tallies[index], check, round)
+        )
+      );
+
+      for (const [index, verdict] of verdicts.entries()) {
+        if (verdict === null) continue;
+
+        report.tallies[index].readDifferently++;
+
+        if (report.findings.length < findingsKept)
+          report.findings.push({
+            server: sessions[index].name,
+            verdict,
+            template,
+            values: formatted.used,
+            sql: formatted.sql,
+          });
+      }
+    }
+
+    await Promise.all(
+      sessions.map(({ connection }) =>
+        connection.query(`DROP DATABASE IF EXISTS ${database}`)
+      )
+    );
+  } finally {
+    closeSessions(sessions);
+  }
+
+  return report;
+};

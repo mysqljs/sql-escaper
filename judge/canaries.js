@@ -2,11 +2,12 @@ const canaryPrefix = 770;
 const canaryOffset = canaryPrefix * 100;
 const canaryNumber = new RegExp(`${canaryPrefix}\\d\\d`);
 
-// Read as SQL, a canary leaves its number as a column of its own, and its line comment hides the rest of the line.
+// Read as SQL, a canary leaves its number as a column of its own, and its line comment hides the rest of the line. The dollar canary ends the dollar-quoted text of its tag, so a routine whose body it ends stores a shorter one.
 export const canaries = {
   quote: (slot) => ` , ${canaryOffset + slot} -- `,
   comment: (slot) => ` */ , ${canaryOffset + slot} -- `,
   backslash: (slot) => `\\' , ${canaryOffset + slot} -- `,
+  dollar: (tag, slot) => `$${tag}$ -- ${canaryOffset + slot}`,
 };
 
 const isCanaryNumber = (value) =>

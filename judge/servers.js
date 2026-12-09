@@ -8,8 +8,8 @@ const queryTimeout = 5000;
 export const servers = [
   { name: 'MySQL 5.7', port: 3357 },
   { name: 'MySQL 8.0', port: 3380 },
-  { name: 'MySQL 8.4', port: 3384 },
-  { name: 'MySQL 9.7', port: 3390 },
+  { name: 'MySQL 8.4', port: 3384, readsDollarQuotedText: true },
+  { name: 'MySQL 9.7', port: 3390, readsDollarQuotedText: true },
   { name: 'MariaDB 10.6', port: 3406 },
   { name: 'MariaDB 11.8', port: 3418 },
   { name: 'MariaDB 12.3', port: 3423 },
@@ -54,11 +54,11 @@ const openSession = async (server, deadline, noBackslashEscapes) => {
   return { name: server.name, version, connection };
 };
 
-export const openSessions = (noBackslashEscapes) => {
+export const openSessions = (noBackslashEscapes, chosen = servers) => {
   const deadline = Date.now() + readinessTimeout;
 
   return Promise.all(
-    servers.map((server) => openSession(server, deadline, noBackslashEscapes))
+    chosen.map((server) => openSession(server, deadline, noBackslashEscapes))
   );
 };
 
