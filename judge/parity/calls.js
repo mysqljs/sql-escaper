@@ -29,7 +29,7 @@ import { constant } from './values.js';
 
 const settingNames = ['timezone', 'sqlMode'];
 
-/** Each format call the check makes also goes through a plan, which must write or throw what format does. */
+/** Each format call the check makes also goes through a plan, which must write or throw what format does: the plain-object form reuses one plan for each query and settings, and the createOptions form prepares one for each call. */
 export const planTally = createPlanTally();
 const helperForms =
   'escape with the settings the call passed in its options, as a plain object and through createOptions';
@@ -129,6 +129,9 @@ const givenSettingsKey = (callArguments) =>
       .filter((name) => Object.hasOwn(callArguments, name))
       .map((name) => callArguments[name])
   );
+
+const formatSettingsKey = ({ stringifyObjects, timezone, sqlMode }) =>
+  settingsKey(stringifyObjects, timezone, sqlMode);
 
 const preparedForFormat = createPreparedOptions();
 const preparedForEscape = createPreparedOptions();
@@ -278,17 +281,11 @@ export const shapes = {
           return preparePlanCheck(
             planTally,
             sql,
-            preparedForFormat(
-              settingsKey(
-                callArguments.stringifyObjects,
-                callArguments.timezone,
-                callArguments.sqlMode
-              ),
-              () =>
-                driverOptionsOf(
-                  callArguments,
-                  formatUnsafeUses(callArguments.stringifyObjects.build())
-                )
+            preparedForFormat(formatSettingsKey(callArguments), () =>
+              driverOptionsOf(
+                callArguments,
+                formatUnsafeUses(callArguments.stringifyObjects.build())
+              )
             )
           )(values);
         },
@@ -311,7 +308,8 @@ export const shapes = {
             optionsOf(
               callArguments,
               formatUnsafeUses(callArguments.stringifyObjects.build())
-            )
+            ),
+            `plain object ${formatSettingsKey(callArguments)}`
           )(values);
         },
         source: (callArguments) =>
