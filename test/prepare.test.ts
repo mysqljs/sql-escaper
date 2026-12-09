@@ -134,9 +134,13 @@ describe('prepare: it throws only what format throws whatever the values', () =>
     );
   });
 
-  it('should reject an argument after the options', () => {
+  it('should reject an argument after the options, even after an undefined one', () => {
     assert.throws(
       callWith(prepare, 'SELECT ?', undefined, { timezone: 'Z' }),
+      argumentAfterOptions
+    );
+    assert.throws(
+      callWith(prepare, 'SELECT ?', undefined, undefined, { timezone: 'Z' }),
       argumentAfterOptions
     );
   });
@@ -186,11 +190,17 @@ describe("prepare: a plan's format takes only the values", () => {
     assert.throws(callWith(plan.format, 42), valuesNotArray('number'));
   });
 
-  it('should reject an argument after the values, such as options that belong to prepare', () => {
+  it('should reject an argument after the values, such as options that belong to prepare, even after an undefined one', () => {
     const plan = prepare('SELECT ?');
 
     assert.throws(
       callWith(plan.format, ["it's"], {
+        sqlMode: { noBackslashEscapes: true },
+      }),
+      argumentAfterValues
+    );
+    assert.throws(
+      callWith(plan.format, ["it's"], undefined, {
         sqlMode: { noBackslashEscapes: true },
       }),
       argumentAfterValues

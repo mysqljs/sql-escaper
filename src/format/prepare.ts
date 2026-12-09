@@ -360,8 +360,13 @@ const writeQuery = (map: SegmentMap, valuesArray: SqlValue[]): string => {
 // Returned unnamed: a transpiler that keeps function names would name each plan's function through a descriptor that a get or a set on Object.prototype breaks
 const createPlanFormat =
   (map: SegmentMap) =>
-  (values?: SqlValue[], afterValues?: unknown): string => {
-    if (afterValues !== undefined) rejectArgumentAfterValues();
+  (
+    values?: SqlValue[],
+    afterValues?: unknown,
+    secondAfterValues?: unknown
+  ): string => {
+    if (afterValues !== undefined || secondAfterValues !== undefined)
+      rejectArgumentAfterValues();
     if (values === undefined) return map.sql;
     if (!Array.isArray(values)) return rejectValuesNotArray(values);
     if (values.length === 0) return map.sql;
@@ -512,16 +517,18 @@ const readQuery = (sql: string, modeFlags: number): SegmentMap => {
 /**
  * Reads the query once and returns a frozen plan, whose `format` writes the query with each array of values as `format` writes it with the same options.
  *
- * It throws only what `format` throws whatever values it is given: invalid options, read as strictly as each `format` call reads them, and a query that is not a string. The plan keeps the options as they were read.
+ * It throws only for an argument after the options, for options that `format` rejects when it has values to write, and for a query that is not a string, with the errors `format` throws for them: every other error comes from the plan's `format`. The plan keeps the options as they were read, so keep one plan for each query and each connection or SQL mode.
  *
  * @see https://github.com/mysqljs/sql-escaper#prepare
  */
 export const prepare: (sql: string, options?: EscapeOptions) => QueryPlan = (
   sql,
   options,
-  afterOptions?: unknown
+  afterOptions?: unknown,
+  secondAfterOptions?: unknown
 ) => {
-  if (afterOptions !== undefined) rejectArgumentAfterOptions(options);
+  if (afterOptions !== undefined || secondAfterOptions !== undefined)
+    rejectArgumentAfterOptions(options);
 
   const modeFlags = readOptions(options, escapeOptions);
 
