@@ -251,27 +251,30 @@ describe('Lists in assignments: a list is written where it is not the whole valu
     {
       name: 'after ORDER BY ends the SET clause',
       written: {
-        sql: 'UPDATE t SET a = 1 ORDER BY b = ?, c',
-        values: [twoValues],
-        expected: 'UPDATE t SET a = 1 ORDER BY b = 1, 2, c',
+        sql: 'UPDATE t SET a = 1 ORDER BY c = ?, b',
+        values: [['x', 'y']],
+        expected: "UPDATE t SET a = 1 ORDER BY c = 'x', 'y', b",
       },
-      refused: { sql: 'UPDATE t SET a = 1, b = ?, c = 2', values: [twoValues] },
+      refused: { sql: 'UPDATE t SET a = 1, c = ?, b = 2', values: [twoValues] },
     },
     {
       name: 'in each placeholder after ORDER BY',
       written: {
-        sql: 'UPDATE t SET a = 1 ORDER BY b = ?, c = ?',
-        values: [twoValues, [3, 4]],
-        expected: 'UPDATE t SET a = 1 ORDER BY b = 1, 2, c = 3, 4',
+        sql: 'UPDATE t SET a = 1 ORDER BY c = ?, c = ?',
+        values: [
+          ['x', 'y'],
+          ['z', 'w'],
+        ],
+        expected: "UPDATE t SET a = 1 ORDER BY c = 'x', 'y', c = 'z', 'w'",
       },
-      refused: { sql: 'UPDATE t SET a = 1, b = ?, c = 2', values: [twoValues] },
+      refused: { sql: 'UPDATE t SET a = 1, c = ?, b = 2', values: [twoValues] },
     },
     {
       name: 'in a SELECT after the statement with the SET clause',
       written: {
-        sql: 'UPDATE t SET a = 1; SELECT b = ?',
+        sql: 'UPDATE t SET a = 1; SELECT b = ? FROM t',
         values: [twoValues],
-        expected: 'UPDATE t SET a = 1; SELECT b = 1, 2',
+        expected: 'UPDATE t SET a = 1; SELECT b = 1, 2 FROM t',
       },
       refused: { sql: 'UPDATE t SET a = 1, b = ?', values: [twoValues] },
     },
