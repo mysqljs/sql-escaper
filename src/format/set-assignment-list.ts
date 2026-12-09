@@ -360,18 +360,16 @@ export const findSetKeyword = (
 
     const lower = toLower(code);
 
+    // The literal codes of s and k measured faster on Node than the named character codes
     if (
-      lower === charCode.lowercaseS &&
+      lower === 115 &&
       matchesWord(sql, position, 'set', length) &&
       !isPartOfName(sql, position) &&
       !followsCharsetWord(sql, startFrom, position, modeFlags)
     )
       return position + 3;
 
-    if (
-      lower === charCode.lowercaseK &&
-      matchesWord(sql, position, 'key', length)
-    ) {
+    if (lower === 107 && matchesWord(sql, position, 'key', length)) {
       let cursor = position + 3;
 
       while (cursor < length && isWhitespace(sql.charCodeAt(cursor))) cursor++;
