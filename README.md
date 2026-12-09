@@ -402,7 +402,7 @@ A query that is not a string, a `String` object included, throws a `TypeError`, 
 format(42); // throws TypeError
 ```
 
-#### Objects in SET clauses
+#### Objects and lists in SET clauses
 
 In `SET` or `ON DUPLICATE KEY UPDATE` contexts, an object marked with [`expand`](#expand) is expanded into `key = value` pairs [as `escape` expands it](#objects):
 
@@ -429,13 +429,27 @@ format(
 // => "INSERT INTO users (name, email) VALUES ('foo', 'bar@test.com') ON DUPLICATE KEY UPDATE `name` = 'foo', `email` = 'bar@test.com'"
 ```
 
-An unmarked object or `Map` throws a `TypeError` there instead of producing a query the server rejects. An array, a `Set`, a `Buffer`, a `Uint8Array`, a `Date`, or a `Temporal` value throws a `TypeError` too, since it has no `key = value` pair to expand. Only an array or a `Set` that holds [`raw`](#raw) SQL is written as it is, since the raw SQL may set the columns:
+An unmarked object or `Map` throws a `TypeError` there instead of producing a query the server rejects. An array, a `Set`, a `Buffer`, a `Uint8Array`, a `Date`, or a `Temporal` value throws a `TypeError` too, since it has no `key = value` pair to expand. Only an array or a `Set` that holds [`raw`](#raw) SQL, or with the unsafe use [`toSqlString`](#tosqlstring) an object with that method, is written as it is, since that SQL may set the columns:
 
 ```js
 format('UPDATE users SET ?', [{ name: 'foo' }]); // throws TypeError
 format('UPDATE users SET ?', [['foo', 'bar@test.com']]); // throws TypeError
 format('UPDATE users SET ?', [new Date()]); // throws TypeError
 ```
+
+A list bound to `column = ?` there sets the column to its only value, as a key of a marked object does. An empty list, one with several values, or one whose only value is such a list throws a `TypeError`, unless it holds SQL written as it is, as above. A placeholder is `column = ?` when only whitespace separates it from the first `=` of its assignment before it, and from the end of that assignment after it: a comma, a semicolon, a word that ends the clause, such as `WHERE`, or the end of the query. It is not `column = ?` when a closing parenthesis comes right before that `=`, as in `(a, b) = ?`, or when the opener of an executable comment or optimizer hint comes anywhere before it, since some servers skip that text. A list inside an expression, such as `COALESCE(?, 0)`, is written as a list:
+
+```js
+format('UPDATE posts SET tags = ? WHERE id = 1', [['a']]);
+// => "UPDATE posts SET tags = 'a' WHERE id = 1"
+
+format('UPDATE posts SET tags = ? WHERE id = 1', [['a', 'b']]); // throws TypeError
+
+format('UPDATE t SET a = COALESCE(?, 0) WHERE id = 1', [[1, 2]]);
+// => 'UPDATE t SET a = COALESCE(1, 2, 0) WHERE id = 1'
+```
+
+`format` finds these clauses in the query as written. A `SET` that is part of a name, such as `t.set` or `@set`, or that follows `CHARACTER` or `CHAR`, opens none, and SQL written as it is, from a raw value or a `toSqlString` method, neither opens nor ends one.
 
 #### Maps in SET clauses
 
@@ -706,7 +720,7 @@ With `noBackslashEscapes` set in the [SQL mode](#sql-mode), a quote after an odd
 
 ### Unsafe uses
 
-A use the package does not recommend is turned on by name, inside the `unsafe` option of a call that takes it, and an unknown name throws a `TypeError`. Each one writes what **1.x** wrote, with a risk the default avoids.
+Each of these uses is turned on by name, inside the `unsafe` option of a call that takes it, and an unknown name throws a `TypeError`. Each one brings back a behavior of **1.x** that the default leaves out. The name does not mean the package is vulnerable: SQL Escaper runs on the client side and gives autonomy to code with advanced needs. Turning a use on means you apply the protection the default gives, and you handle the trade-offs that come with it.
 
 #### expandObjects
 
@@ -739,7 +753,7 @@ escape({ name: 'foo' }, options);
 >
 > Mark each object to expand with [`expand`](#expand) and the columns it may set instead.
 
-It is deprecated: it keeps the output of code written for **1.x** while that code moves to `expand`, and it goes away in a later major version.
+It is deprecated: it keeps the expansion that code written for **1.x** relies on while that code moves to `expand`, and it goes away in a later major version.
 
 #### allColumns
 

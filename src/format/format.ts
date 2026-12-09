@@ -1,4 +1,10 @@
-import type { EscapeOptions, Expand, SqlValue } from '../types.js';
+import type {
+  AssignmentReader,
+  EscapeOptions,
+  Expand,
+  SetListSearch,
+  SqlValue,
+} from '../types.js';
 import { invalidArgument, typeOf } from '../errors.js';
 import { writeDate } from '../escaping/date.js';
 import { quoteIdentifier } from '../escaping/identifier.js';
@@ -41,7 +47,14 @@ import {
 import { charCode, toLower } from '../scanning/characters.js';
 import { indexOfExecutableCommentOpener } from '../scanning/comment-syntax.js';
 import { NOT_SEARCHED } from '../sentinels.js';
-import { isDate, isExpandable, isMark, isTemporal } from '../value-kinds.js';
+import {
+  isDate,
+  isExpandable,
+  isList,
+  isListNotOneValue,
+  isMark,
+  isTemporal,
+} from '../value-kinds.js';
 import {
   createCommentCloseTest,
   joinedComment,
@@ -51,13 +64,33 @@ import {
 } from './joined-comment.js';
 import {
   createSetAssignmentTest,
+  createSetListSearch,
   followsLetterOrComma,
+  isColumnValue,
+  mayBeColumnValue,
+  regex,
+  rejectListAsColumnValue,
   rejectUnmarkedObjectToSet,
 } from './set-assignment.js';
 
-export const regex = {
-  setOrKeyUpdate: /\b(?:set|key\s+update)\b/i,
-} as const;
+/** Whether a closing parenthesis comes right before the `=` that comes right before the placeholder, with at most one space after each. */
+const closesBeforeEquals = (
+  sql: string,
+  placeholderPosition: number,
+  before: number
+): boolean => {
+  const equals =
+    before === charCode.space
+      ? placeholderPosition - 2
+      : placeholderPosition - 1;
+  const beforeEquals = sql.charCodeAt(equals - 1);
+
+  return (
+    (beforeEquals === charCode.space
+      ? sql.charCodeAt(equals - 2)
+      : beforeEquals) === charCode.closeParenthesis
+  );
+};
 
 export const rejectSqlNotString = (): never => {
   throw invalidArgument(new TypeError('argument sql must be a string'));
@@ -101,6 +134,7 @@ const writeQuery = (
   let isObjectInAssignmentList:
     ReturnType<typeof createSetAssignmentTest> | undefined;
   let firstKeywordBeforeObject = NOT_SEARCHED;
+  let columnValueSearch: SetListSearch<AssignmentReader> | undefined;
   let result = '';
   let previousText = '';
   let previousPosition = 0;
@@ -134,7 +168,8 @@ const writeQuery = (
       escapedValue = escapeValue(currentValue, true, modeFlags);
     else if ((modeFlags & optionFlag.expandObjects) === 0) {
       const assignmentsBefore = assignmentsWritten;
-      const written = isDate(currentValue)
+      const isDateValue = isDate(currentValue);
+      const written = isDateValue
         ? writeDate(currentValue, modeFlags)
         : writeObjectUnlessText(currentValue, true, modeFlags);
 
@@ -177,6 +212,34 @@ const writeQuery = (
 
               rejectListBufferOrDateToSet();
             }
+          }
+        }
+
+        if (
+          !isDateValue &&
+          (previousCode === charCode.equals
+            ? !closesBeforeEquals(sql, placeholderPosition, before)
+            : previousCode <= charCode.space) &&
+          isList(currentValue) &&
+          isListNotOneValue(currentValue) &&
+          mayBeColumnValue(
+            sql,
+            placeholderPosition,
+            placeholderEnd,
+            firstExecutableCommentOpener
+          )
+        ) {
+          if (firstKeywordBeforeObject === NOT_SEARCHED)
+            firstKeywordBeforeObject = sql.search(regex.setOrKeyUpdate);
+
+          if (
+            firstKeywordBeforeObject !== -1 &&
+            firstKeywordBeforeObject < placeholderPosition
+          ) {
+            columnValueSearch ??= createSetListSearch(sql, modeFlags);
+
+            if (isColumnValue(columnValueSearch, placeholderPosition))
+              rejectListAsColumnValue();
           }
         }
       }
@@ -232,6 +295,33 @@ const writeQuery = (
                 isSetAssignment = createSetAssignmentTest(sql, modeFlags);
               if (isSetAssignment(chunkIndex, placeholderPosition, false))
                 rejectListBufferOrDateToSet();
+            }
+          }
+
+          if (
+            (previousCode === charCode.equals
+              ? !closesBeforeEquals(sql, placeholderPosition, before)
+              : previousCode <= charCode.space) &&
+            isList(currentValue) &&
+            isListNotOneValue(currentValue) &&
+            mayBeColumnValue(
+              sql,
+              placeholderPosition,
+              placeholderEnd,
+              firstExecutableCommentOpener
+            )
+          ) {
+            if (firstPossibleKeyword === NOT_SEARCHED)
+              firstPossibleKeyword = sql.search(regex.setOrKeyUpdate);
+
+            if (
+              firstPossibleKeyword !== -1 &&
+              firstPossibleKeyword < placeholderPosition
+            ) {
+              columnValueSearch ??= createSetListSearch(sql, modeFlags);
+
+              if (isColumnValue(columnValueSearch, placeholderPosition))
+                rejectListAsColumnValue();
             }
           }
         }

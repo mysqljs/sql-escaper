@@ -109,7 +109,7 @@ const returnsNotSql = (value) => {
   }
 };
 
-/** "A key holding a list": a list of one value still sets the column to that value, at every depth. */
+/** "A list as the value of a column": a list of one value still sets the column to that value, at every depth. */
 const holdsOneValue = (value) => {
   if (!isList(value)) return true;
 
@@ -118,7 +118,7 @@ const holdsOneValue = (value) => {
   return items.length === 1 && holdsOneValue(items[0]);
 };
 
-/** "A list, a buffer, or a date in a SET clause": a list that holds raw SQL, or with the unsafe use `toSqlString` an object with that method, is still written. */
+/** "A list, a buffer, or a date in a SET clause" and "A list as the value of a column": a list that holds raw SQL, or with the unsafe use `toSqlString` an object with that method, is still written, both where a SET clause expects pairs and bound to `column = ?`. */
 const holdsSql = (list) =>
   Array.from(list).some((item) =>
     isList(item) ? holdsSql(item) : hasSqlStringMethod(item)
@@ -231,9 +231,21 @@ const explainedErrors = [
     message:
       /^a key of an object expanded into key = value pairs holds a list of zero or several values, /,
     calls: ['format', 'escape', 'map(escape)', 'objectToValues'],
-    heading: 'A key holding a list',
+    heading: 'A list as the value of a column',
     holds: placing(({ expanded }) =>
       expanded.some((object) => !columnValuesOf(object).every(holdsOneValue))
+    ),
+  },
+  {
+    code: invalidValue,
+    message:
+      /^a value bound to column = \? in a SET or ON DUPLICATE KEY UPDATE clause is a list of zero or several values, /,
+    calls: ['format'],
+    heading: 'A list as the value of a column',
+    holds: placing(({ columnValues }) =>
+      columnValues.some(
+        (value) => isList(value) && !holdsOneValue(value) && !holdsSql(value)
+      )
     ),
   },
   {

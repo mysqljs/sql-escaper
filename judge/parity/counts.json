@@ -1,11 +1,11 @@
 {
   "calls": {
     "format": {
-      "same": 1640367,
-      "both refuse, 2.x with a code": 118374,
+      "same": 1638741,
+      "both refuse, 2.x with a code": 118380,
       "both refuse, 2.x without a code": 5346,
-      "refused as the guide explains": 263541,
-      "documented output change": 5694
+      "refused as the guide explains": 265167,
+      "documented output change": 5688
     },
     "escape": {
       "same": 764394,
@@ -66,23 +66,23 @@
     "A function passed to map": {
       "documented output change": 6672
     },
-    "A key holding a list": {
-      "refused as the guide explains": 12684
+    "A list as the value of a column": {
+      "refused as the guide explains": 14370
     },
     "A list, a buffer, or a date in a SET clause": {
-      "refused as the guide explains": 27126
+      "refused as the guide explains": 27084
     },
     "A toSqlString result that is not SQL": {
-      "refused as the guide explains": 38298
+      "refused as the guide explains": 38292
     },
     "A value with no name of its own": {
       "refused as the guide explains": 51648
     },
     "An object with a toSqlString method": {
-      "documented output change": 10380
+      "documented output change": 10374
     },
     "NaN and Infinity": {
-      "refused as the guide explains": 47982
+      "refused as the guide explains": 47976
     },
     "Query": {
       "refused as the guide explains": 20718
@@ -106,7 +106,7 @@
       "documented output change": 5034
     },
     "stringifyObjects: true": {
-      "refused as the guide explains": 13122
+      "refused as the guide explains": 13116
     },
     "timezone": {
       "refused as the guide explains": 205179
@@ -114,24 +114,24 @@
   },
   "digests": {
     "format on the judge's generated queries, seed 11": {
-      "UTC": "16c090cfd658f080512f5a4c6fc1fe6269e0496b22a5b66bb1d3f06d30e5c111",
-      "Asia/Kolkata": "16c090cfd658f080512f5a4c6fc1fe6269e0496b22a5b66bb1d3f06d30e5c111",
-      "America/St_Johns": "16c090cfd658f080512f5a4c6fc1fe6269e0496b22a5b66bb1d3f06d30e5c111"
+      "UTC": "6424cbc408ae1e3c9072ca1cb7473c178a22ab777c6f9df82ba256879da9f5b0",
+      "Asia/Kolkata": "6424cbc408ae1e3c9072ca1cb7473c178a22ab777c6f9df82ba256879da9f5b0",
+      "America/St_Johns": "6424cbc408ae1e3c9072ca1cb7473c178a22ab777c6f9df82ba256879da9f5b0"
     },
     "format on the judge's generated queries, seed 13 written for noBackslashEscapes": {
-      "UTC": "fe1c81e6aa026041f5cdf68a9ecbc43c2c47b230afbb30cc488f56b9d4c69725",
-      "Asia/Kolkata": "fe1c81e6aa026041f5cdf68a9ecbc43c2c47b230afbb30cc488f56b9d4c69725",
-      "America/St_Johns": "fe1c81e6aa026041f5cdf68a9ecbc43c2c47b230afbb30cc488f56b9d4c69725"
+      "UTC": "fc8e7cba85dae3fdf5c3366bdfe9a8674d3911b7fde4da337a37eb6c8ebd3f52",
+      "Asia/Kolkata": "fc8e7cba85dae3fdf5c3366bdfe9a8674d3911b7fde4da337a37eb6c8ebd3f52",
+      "America/St_Johns": "fc8e7cba85dae3fdf5c3366bdfe9a8674d3911b7fde4da337a37eb6c8ebd3f52"
     },
     "format on the judge's generated queries, seed 15 with more reversed comments": {
-      "UTC": "85c48b51fd3edb4b7fa251ec32f6a0c8ea09bdddf3a78d883066886cfc7e401d",
-      "Asia/Kolkata": "85c48b51fd3edb4b7fa251ec32f6a0c8ea09bdddf3a78d883066886cfc7e401d",
-      "America/St_Johns": "85c48b51fd3edb4b7fa251ec32f6a0c8ea09bdddf3a78d883066886cfc7e401d"
+      "UTC": "5d8e3da43835befd575bf3d300f6fbfe72f4827adae054a35a995db878d291b7",
+      "Asia/Kolkata": "5d8e3da43835befd575bf3d300f6fbfe72f4827adae054a35a995db878d291b7",
+      "America/St_Johns": "5d8e3da43835befd575bf3d300f6fbfe72f4827adae054a35a995db878d291b7"
     },
     "format on queries written by hand, seed 17": {
-      "UTC": "43d9a8c5aa9b414ff2e726a80729ead2495255b42916e7e701ed878df9ac9339",
-      "Asia/Kolkata": "43d9a8c5aa9b414ff2e726a80729ead2495255b42916e7e701ed878df9ac9339",
-      "America/St_Johns": "43d9a8c5aa9b414ff2e726a80729ead2495255b42916e7e701ed878df9ac9339"
+      "UTC": "b3fef58c8150a1c99f90e9b84d0d53489d0dc4d39e6532752aa555ce102fd5fb",
+      "Asia/Kolkata": "b3fef58c8150a1c99f90e9b84d0d53489d0dc4d39e6532752aa555ce102fd5fb",
+      "America/St_Johns": "b3fef58c8150a1c99f90e9b84d0d53489d0dc4d39e6532752aa555ce102fd5fb"
     },
     "format with values that are not an array and queries that are not a string, seed 19": {
       "UTC": "84b468a66385c37c639333af1a46466f51e62bce09d7c3b6f93746c7e245ca00",
@@ -154,9 +154,9 @@
       "America/St_Johns": "15e1ed5aed074f4d471990b4168c12e800c3f44116dcae3700b90503661c5d46"
     },
     "escape on every value, with every setting": {
-      "UTC": "2aee42683cabd517e08c885304ccea870a17593ef3d485c19e9fb5dc25a4f75b",
-      "Asia/Kolkata": "2aee42683cabd517e08c885304ccea870a17593ef3d485c19e9fb5dc25a4f75b",
-      "America/St_Johns": "2aee42683cabd517e08c885304ccea870a17593ef3d485c19e9fb5dc25a4f75b"
+      "UTC": "eb3edab7d514ce43ed80a8a22515a1a94cb503de9875df9acfceb25bbbed637d",
+      "Asia/Kolkata": "eb3edab7d514ce43ed80a8a22515a1a94cb503de9875df9acfceb25bbbed637d",
+      "America/St_Johns": "eb3edab7d514ce43ed80a8a22515a1a94cb503de9875df9acfceb25bbbed637d"
     },
     "escape on long strings, with every SQL mode": {
       "UTC": "15e1ed5aed074f4d471990b4168c12e800c3f44116dcae3700b90503661c5d46",
@@ -164,9 +164,9 @@
       "America/St_Johns": "15e1ed5aed074f4d471990b4168c12e800c3f44116dcae3700b90503661c5d46"
     },
     "escape passed to map, on each value alone, after another, and in generated lists, seed 31": {
-      "UTC": "b3984d605c6d957dbcbacda211104feddb56502950c7bf59d2ea9b783a75a053",
-      "Asia/Kolkata": "b3984d605c6d957dbcbacda211104feddb56502950c7bf59d2ea9b783a75a053",
-      "America/St_Johns": "b3984d605c6d957dbcbacda211104feddb56502950c7bf59d2ea9b783a75a053"
+      "UTC": "7cf320d33a185e0986fca3468034bd7022b2f358905141e0b40c5c1e6721aa63",
+      "Asia/Kolkata": "7cf320d33a185e0986fca3468034bd7022b2f358905141e0b40c5c1e6721aa63",
+      "America/St_Johns": "7cf320d33a185e0986fca3468034bd7022b2f358905141e0b40c5c1e6721aa63"
     },
     "escapeId on every value and name, with every forbidQualified": {
       "UTC": "dd0093c48a7d346ce49cddb771007872e73520e00a8bc6ca2abb4911a64c249f",
@@ -204,14 +204,14 @@
       "America/St_Johns": "780e06b8389db51cf152bb4e7756bcc89c9f061af67e1df039e5bbca38f7b14d"
     },
     "objectToValues on each of its arguments, with every timezone and SQL mode": {
-      "UTC": "dd8fdbbcbc8c6c6819ca1ca45acf19e38df3396759dcab663ff45426075cf8fb",
-      "Asia/Kolkata": "dd8fdbbcbc8c6c6819ca1ca45acf19e38df3396759dcab663ff45426075cf8fb",
-      "America/St_Johns": "dd8fdbbcbc8c6c6819ca1ca45acf19e38df3396759dcab663ff45426075cf8fb"
+      "UTC": "e4f6e02040c71d770e3ee1b5e553a6839d15b50b3a3c22bd1190be2a7c8fdd58",
+      "Asia/Kolkata": "e4f6e02040c71d770e3ee1b5e553a6839d15b50b3a3c22bd1190be2a7c8fdd58",
+      "America/St_Johns": "e4f6e02040c71d770e3ee1b5e553a6839d15b50b3a3c22bd1190be2a7c8fdd58"
     },
     "objectToValues on generated arguments, seed 29": {
-      "UTC": "b36eb51712b178e9b3efd5493158ad92390581d5af1e79d009b4b91f2cac8d4d",
-      "Asia/Kolkata": "b36eb51712b178e9b3efd5493158ad92390581d5af1e79d009b4b91f2cac8d4d",
-      "America/St_Johns": "b36eb51712b178e9b3efd5493158ad92390581d5af1e79d009b4b91f2cac8d4d"
+      "UTC": "8f4513279a461e2061f2c07e96aeb926740382ab7fe3c5bf7df1bf367c5a15c0",
+      "Asia/Kolkata": "8f4513279a461e2061f2c07e96aeb926740382ab7fe3c5bf7df1bf367c5a15c0",
+      "America/St_Johns": "8f4513279a461e2061f2c07e96aeb926740382ab7fe3c5bf7df1bf367c5a15c0"
     }
   }
 }

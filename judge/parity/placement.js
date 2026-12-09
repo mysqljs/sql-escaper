@@ -4,6 +4,16 @@ import { isUnmarkedObject } from './kinds.js';
 const writtenStandIn = /\uE000(\d+)\uE001/g;
 const expandedStandIn = /\uE002(\d+)\uE003/g;
 const quote = "'";
+const executableOpener = /\/\*(?:[!+]|M!)/;
+const assignmentEnd =
+  /^\s*(?:$|[,;]|(?:where|order|group|having|limit|union|returning|into|for|lock|offset|window|procedure|on)\b)/i;
+const clauseEnd =
+  /^(?:;|where|order|group|having|limit|union|returning|into|for|lock|offset|window|procedure|on)$/i;
+const sqlToken =
+  /'(?:[^'\\]|\\[\s\S]|'')*'|"(?:[^"\\]|\\[\s\S]|"")*"|`(?:[^`]|``)*`|\/\*[\s\S]*?\*\/|(?:--(?=[\x00-\x20]|$)|#)[^\n]*|\w+|\S/g;
+const commentToken = /^(?:\/\*|--|#)/;
+const joinsNameBefore = /[.@$\u0080-\uFFFF]/;
+const joinsNameAfter = /^(?:[$\u0080-\uFFFF]|\.[\w$\u0080-\uFFFF])/;
 
 /** The objects and the `Map`s 2.x writes as `key = value` pairs: the object of each mark, and each unmarked object too when `expandsObjects`. */
 const expandedAmong = (values, expandsObjects) =>
@@ -13,8 +23,77 @@ const expandedAmong = (values, expandsObjects) =>
     return expandsObjects && isUnmarkedObject(value) ? [value] : [];
   });
 
-/** Where a call places each value it receives: written as a value, where a SET or ON DUPLICATE KEY UPDATE clause expects `key = value` pairs, as a name, or nowhere, with the objects 2.x expands into pairs. */
-export const nothingPlaced = { values: [], pairs: [], names: [], expanded: [] };
+/** Where a call places each value it receives: written as a value, where a SET or ON DUPLICATE KEY UPDATE clause expects `key = value` pairs, as a name, or nowhere, with the objects 2.x expands into pairs and the values written as the whole value of a column. */
+export const nothingPlaced = {
+  values: [],
+  pairs: [],
+  names: [],
+  expanded: [],
+  columnValues: [],
+};
+
+/** Whether the text ends with an `=` and whitespace, with no closing parenthesis right before the `=`. */
+const endsWithColumnEquals = (text) => {
+  const trimmed = text.trimEnd();
+
+  return trimmed.endsWith('=') && !trimmed.slice(0, -1).trimEnd().endsWith(')');
+};
+
+const partAfter = (part, token) => {
+  if (token === ',') return 'before';
+  if (part !== 'before') return 'value';
+
+  return token === '=' ? 'operator' : 'before';
+};
+
+/** A SET the servers read as a keyword: not after CHAR or CHARACTER, and not joined to a name by a dot, an @, a $, or a character past ASCII before it, or by a $, a character past ASCII, or a dot and a name character after it. */
+const isSetKeyword = (text, index, previousWord) =>
+  previousWord !== 'char' &&
+  previousWord !== 'character' &&
+  !(
+    joinsNameBefore.test(text.charAt(index - 1)) ||
+    joinsNameAfter.test(text.slice(index + 3, index + 5))
+  );
+
+/** "A list as the value of a column": the value written from `start` to `end` is the whole value of an assignment in a SET or ON DUPLICATE KEY UPDATE clause, right after the first `=` of its assignment, which no closing parenthesis comes right before, and before its end, with no executable comment or optimizer hint before it. */
+const isColumnValueAt = (written, start, end) => {
+  const before = written.slice(0, start);
+
+  if (
+    !endsWithColumnEquals(before) ||
+    executableOpener.test(before) ||
+    !assignmentEnd.test(written.slice(end))
+  )
+    return false;
+
+  let inClause = false;
+  let depth = 0;
+  let part = 'before';
+  let previous = '';
+
+  for (const { 0: token, index } of before.matchAll(sqlToken)) {
+    const lower = token.toLowerCase();
+
+    if (
+      (lower === 'set' && isSetKeyword(before, index, previous)) ||
+      (lower === 'update' && previous === 'key')
+    ) {
+      inClause = true;
+      depth = 0;
+      part = 'before';
+    } else if (inClause && depth === 0 && clauseEnd.test(token))
+      inClause = false;
+    else if (inClause) {
+      if (depth === 0) part = partAfter(part, token);
+      if (token === '(') depth++;
+      if (token === ')' && --depth < 0) inClause = false;
+    }
+
+    if (!commentToken.test(token)) previous = lower;
+  }
+
+  return inClause && depth === 0 && part === 'operator';
+};
 
 /** Places values where 2.x writes them as values, expanding the object of each mark, and each unmarked object too when `expandsObjects`. */
 export const placeValues = (values, expandsObjects = false) => ({
@@ -59,6 +138,13 @@ export const placeInFormat = (sql, values, sqlMode, expandsObjects) => {
   const textual = Array.from(written.matchAll(writtenStandIn), (match) => ({
     value: values[Number(match[1])],
     asValue: written[match.index - 1] === quote,
+    asColumnValue:
+      written[match.index - 1] === quote &&
+      isColumnValueAt(
+        written,
+        match.index - 1,
+        match.index + match[0].length + 1
+      ),
   }));
   const placedValues = textual
     .filter(({ asValue }) => asValue)
@@ -76,5 +162,8 @@ export const placeInFormat = (sql, values, sqlMode, expandsObjects) => {
       ...expandedAmong(placedValues, false),
       ...expandedAmong(pairs, expandsObjects),
     ],
+    columnValues: textual
+      .filter(({ asColumnValue }) => asColumnValue)
+      .map(({ value }) => value),
   };
 };

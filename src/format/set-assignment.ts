@@ -1,4 +1,8 @@
-import type { SetListReader, SetListSearch } from '../types.js';
+import type {
+  AssignmentReader,
+  SetListReader,
+  SetListSearch,
+} from '../types.js';
 import { invalidValue } from '../errors.js';
 import { scanFlag } from '../mode-flags.js';
 import {
@@ -10,15 +14,30 @@ import {
 import { rejectAmbiguousQuote } from '../scanning/sql-context.js';
 import { NOT_SEARCHED } from '../sentinels.js';
 import {
+  createAssignmentReader,
   createSetListReader,
+  endsAssignmentAt,
   findSetKeyword,
+  followsAssignmentOperator,
   isInSetAssignmentList,
 } from './set-assignment-list.js';
+
+export const regex = {
+  setOrKeyUpdate: /\b(?:set|key\s+update)\b/i,
+} as const;
 
 export const rejectUnmarkedObjectToSet = (): never => {
   throw invalidValue(
     new TypeError(
       'an object where a SET or ON DUPLICATE KEY UPDATE clause expects key = value pairs is not marked to expand, so it would be written as a string that sets no column: mark it with expand() and the columns it may set'
+    )
+  );
+};
+
+export const rejectListAsColumnValue = (): never => {
+  throw invalidValue(
+    new TypeError(
+      'a value bound to column = ? in a SET or ON DUPLICATE KEY UPDATE clause is a list of zero or several values, which cannot be the value of one column: join them into one string, such as with JSON.stringify, or write one row per value'
     )
   );
 };
@@ -59,10 +78,10 @@ export const mayStartAssignment = (
   );
 };
 
-export const createSetListSearch = (
+export const createSetListSearch = <Reader = SetListReader>(
   sql: string,
   modeFlags: number
-): SetListSearch => ({
+): SetListSearch<Reader> => ({
   sql,
   modeFlags,
   setIndex: NOT_SEARCHED,
@@ -70,13 +89,9 @@ export const createSetListSearch = (
   list: undefined,
 });
 
-/**
- * Returns where the placeholder sits, as `isPlacedInSetList` reads it: whether in an assignment list, and the ambiguous quote, if any, that the search for SET and ON DUPLICATE KEY UPDATE met around it.
- *
- * Each call on the same search must pass a later placeholder, and its answer is the same whichever placeholders came before it.
- */
-export const placeInSetList = (
-  search: SetListSearch,
+/** Moves the search to the last SET or ON DUPLICATE KEY UPDATE keyword that ends at or before the placeholder, and returns where that keyword ends, or a negative number where the search found none or met an ambiguous quote. Each call on the same search must pass a later placeholder. */
+const advanceSetSearch = <Reader>(
+  search: SetListSearch<Reader>,
   placeholderPosition: number
 ): number => {
   const sql = search.sql;
@@ -98,6 +113,20 @@ export const placeInSetList = (
   search.setIndex = setIndex;
   search.nextSetIndex = nextSetIndex;
 
+  return setIndex;
+};
+
+/**
+ * Returns where the placeholder sits, as `isPlacedInSetList` reads it: whether in an assignment list, and the ambiguous quote, if any, that the search for SET and ON DUPLICATE KEY UPDATE met around it.
+ *
+ * Each call on the same search must pass a later placeholder, and its answer is the same whichever placeholders came before it.
+ */
+export const placeInSetList = (
+  search: SetListSearch,
+  placeholderPosition: number
+): number => {
+  const setIndex = advanceSetSearch(search, placeholderPosition);
+  const nextSetIndex = search.nextSetIndex;
   const quoteAhead =
     setIndex < -1 ? ~setIndex : nextSetIndex < -1 ? ~nextSetIndex : -1;
   const placement = (quoteAhead + 1) * 2;
@@ -107,7 +136,7 @@ export const placeInSetList = (
     search.list = createSetListReader(setIndex);
 
   return isInSetAssignmentList(
-    sql,
+    search.sql,
     search.list,
     placeholderPosition,
     search.modeFlags
@@ -171,4 +200,50 @@ export const createSetAssignmentTest = (sql: string, modeFlags: number) => {
 
     return true;
   };
+};
+
+export const mayBeColumnValue = (
+  sql: string,
+  placeholderPosition: number,
+  placeholderEnd: number,
+  firstExecutableCommentOpener: number
+): boolean => {
+  let previous = placeholderPosition - 1;
+
+  while (isWhitespace(sql.charCodeAt(previous))) previous--;
+
+  if (sql.charCodeAt(previous) !== charCode.equals) return false;
+
+  do previous--;
+  while (isWhitespace(sql.charCodeAt(previous)));
+
+  return (
+    sql.charCodeAt(previous) !== charCode.closeParenthesis &&
+    (firstExecutableCommentOpener === -1 ||
+      firstExecutableCommentOpener > placeholderPosition) &&
+    endsAssignmentAt(sql, placeholderEnd)
+  );
+};
+
+/**
+ * Whether a placeholder that `mayBeColumnValue` lets through is the whole value of an assignment in a SET or ON DUPLICATE KEY UPDATE clause: at the top level of the clause, right after the first `=` of its assignment.
+ *
+ * Each call on the same search must pass a later placeholder.
+ */
+export const isColumnValue = (
+  search: SetListSearch<AssignmentReader>,
+  placeholderPosition: number
+): boolean => {
+  const setIndex = advanceSetSearch(search, placeholderPosition);
+
+  if (setIndex < 0 || setIndex > placeholderPosition) return false;
+  if (search.list === undefined || search.list.setEnd !== setIndex)
+    search.list = createAssignmentReader(setIndex);
+
+  return followsAssignmentOperator(
+    search.sql,
+    search.list,
+    placeholderPosition,
+    search.modeFlags
+  );
 };
