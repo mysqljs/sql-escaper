@@ -20,7 +20,6 @@ import {
   findSetKeyword,
   followsAssignmentOperator,
   isInSetAssignmentList,
-  readsAsKeyword,
 } from './set-assignment-list.js';
 
 export const regex = {
@@ -212,19 +211,6 @@ export const mayBeColumnValue = (
   );
 };
 
-const findAssignmentKeyword = (
-  sql: string,
-  startFrom: number,
-  searchFlags: number
-): number => {
-  let keywordEnd = findSetKeyword(sql, startFrom, searchFlags);
-
-  while (keywordEnd >= 0 && !readsAsKeyword(sql, keywordEnd))
-    keywordEnd = findSetKeyword(sql, keywordEnd, searchFlags);
-
-  return keywordEnd;
-};
-
 /**
  * Whether a placeholder that `mayBeColumnValue` lets through is the whole value of an assignment in a SET or ON DUPLICATE KEY UPDATE clause: at the top level of the clause, right after the first `=` of its assignment.
  *
@@ -243,14 +229,14 @@ export const isColumnValue = (
     setIndex =
       sql.search(regex.setOrKeyUpdate) === -1
         ? -1
-        : findAssignmentKeyword(sql, 0, searchFlags);
+        : findSetKeyword(sql, 0, searchFlags);
     nextSetIndex =
-      setIndex < 0 ? -1 : findAssignmentKeyword(sql, setIndex, searchFlags);
+      setIndex < 0 ? -1 : findSetKeyword(sql, setIndex, searchFlags);
   }
 
   while (nextSetIndex >= 0 && nextSetIndex <= placeholderPosition) {
     setIndex = nextSetIndex;
-    nextSetIndex = findAssignmentKeyword(sql, nextSetIndex, searchFlags);
+    nextSetIndex = findSetKeyword(sql, nextSetIndex, searchFlags);
   }
 
   search.setIndex = setIndex;

@@ -256,21 +256,104 @@ export const endsAssignmentAt = (sql: string, position: number): boolean => {
   );
 };
 
-// The servers read a SET joined to a dot, an @, a $, or a character past ASCII as part of a name
-const isJoinedToName = (code: number): boolean =>
-  code === charCode.dot ||
-  code === charCode.at ||
-  code === charCode.dollar ||
-  code >= 128;
+const isNameCharacter = (code: number): boolean =>
+  isWordCharacter(code) || code === charCode.dollar || code >= 128;
 
-/** Whether the keyword that ends at `keywordEnd` is a KEY UPDATE, or a SET not joined to a name. */
-export const readsAsKeyword = (sql: string, keywordEnd: number): boolean =>
-  toLower(sql.charCodeAt(keywordEnd - 1)) !== charCode.lowercaseT ||
-  !(
-    isJoinedToName(sql.charCodeAt(keywordEnd - 4)) ||
-    sql.charCodeAt(keywordEnd) === charCode.dollar ||
-    sql.charCodeAt(keywordEnd) >= 128
+// The servers read a SET joined to a name as part of it: after a dot, an @, a $, or a character past ASCII, or before a $, a character past ASCII, or a dot and a name character
+const isPartOfName = (sql: string, position: number): boolean => {
+  const before = sql.charCodeAt(position - 1);
+  const after = sql.charCodeAt(position + 3);
+
+  return (
+    before === charCode.dot ||
+    before === charCode.at ||
+    before === charCode.dollar ||
+    before >= 128 ||
+    after === charCode.dollar ||
+    after >= 128 ||
+    (after === charCode.dot && isNameCharacter(sql.charCodeAt(position + 4)))
   );
+};
+
+const isCharsetWordEndingAt = (sql: string, end: number): boolean => {
+  let start = end;
+
+  while (isWordCharacter(sql.charCodeAt(start - 1))) start--;
+
+  if (end - start === 4) return matchesWord(sql, start, 'char', end);
+
+  return end - start === 9 && matchesWord(sql, start, 'character', end);
+};
+
+const charsetWordAhead = (
+  sql: string,
+  from: number,
+  to: number,
+  modeFlags: number
+): boolean => {
+  let isCharset = false;
+
+  for (let position = from; position < to; position++) {
+    const code = sql.charCodeAt(position);
+
+    if (isWhitespace(code)) continue;
+    if (code < 128 && MAY_OPEN_QUOTE_OR_COMMENT[code]) {
+      const contextEnd = skipSqlContext(sql, position, modeFlags);
+
+      if (contextEnd > position) {
+        if (
+          code === charCode.singleQuote ||
+          code === charCode.doubleQuote ||
+          code === charCode.backtick
+        )
+          isCharset = false;
+
+        position = contextEnd - 1;
+        continue;
+      }
+    }
+
+    if (!isWordCharacter(code)) {
+      isCharset = false;
+      continue;
+    }
+
+    while (isWordCharacter(sql.charCodeAt(position + 1))) position++;
+
+    isCharset = isCharsetWordEndingAt(sql, position + 1);
+  }
+
+  return isCharset;
+};
+
+// A comment may sit between CHARACTER and SET only where the text before SET crosses a line or ends a block comment
+const followsCharsetWord = (
+  sql: string,
+  from: number,
+  position: number,
+  modeFlags: number
+): boolean => {
+  let before = position - 1;
+  let crossesLine = false;
+
+  while (before >= from && isWhitespace(sql.charCodeAt(before))) {
+    if (sql.charCodeAt(before) === charCode.lineFeed) crossesLine = true;
+
+    before--;
+  }
+
+  if (before < from) return false;
+
+  const code = sql.charCodeAt(before);
+
+  if (crossesLine || code === charCode.slash)
+    return charsetWordAhead(sql, from, position, modeFlags);
+
+  return (
+    toLower(code) === charCode.lowercaseR &&
+    isCharsetWordEndingAt(sql, before + 1)
+  );
+};
 
 export const findSetKeyword = (
   sql: string,
@@ -294,7 +377,12 @@ export const findSetKeyword = (
 
     const lower = toLower(code);
 
-    if (lower === 115 && matchesWord(sql, position, 'set', length))
+    if (
+      lower === 115 &&
+      matchesWord(sql, position, 'set', length) &&
+      !isPartOfName(sql, position) &&
+      !followsCharsetWord(sql, startFrom, position, modeFlags)
+    )
       return position + 3;
 
     if (lower === 107 && matchesWord(sql, position, 'key', length)) {

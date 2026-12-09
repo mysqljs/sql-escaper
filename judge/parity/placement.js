@@ -12,8 +12,9 @@ const clauseEnd =
   /^(?:;|where|order|group|having|limit|union|returning|into|for|lock|offset|window|procedure|on)$/i;
 const sqlToken =
   /'(?:[^'\\]|\\[\s\S]|'')*'|"(?:[^"\\]|\\[\s\S]|"")*"|`(?:[^`]|``)*`|\/\*[\s\S]*?\*\/|(?:--(?=[\x00-\x20]|$)|#)[^\n]*|\w+|\S/g;
+const commentToken = /^(?:\/\*|--|#)/;
 const joinsNameBefore = /[.@$\u0080-\uFFFF]/;
-const joinsNameAfter = /[$\u0080-\uFFFF]/;
+const joinsNameAfter = /^(?:[$\u0080-\uFFFF]|\.[\w$\u0080-\uFFFF])/;
 
 /** The objects and the `Map`s 2.x writes as `key = value` pairs: the object of each mark, and each unmarked object too when `expandsObjects`. */
 const expandedAmong = (values, expandsObjects) =>
@@ -40,11 +41,13 @@ const partAfter = (part, token) => {
   return part === 'column' ? 'operator' : 'value';
 };
 
-/** A SET the servers read as a keyword: not joined by a dot, an @, a $, or a character past ASCII to the name around it. */
-const isSetKeyword = (text, index) =>
+/** A SET the servers read as a keyword: not after CHAR or CHARACTER, and not joined to a name by a dot, an @, a $, or a character past ASCII before it, or by a $, a character past ASCII, or a dot and a name character after it. */
+const isSetKeyword = (text, index, previousWord) =>
+  previousWord !== 'char' &&
+  previousWord !== 'character' &&
   !(
     joinsNameBefore.test(text.charAt(index - 1)) ||
-    joinsNameAfter.test(text.charAt(index + 3))
+    joinsNameAfter.test(text.slice(index + 3, index + 5))
   );
 
 /** "A list as the value of a column": the value written from `start` to `end` is the whole value of an assignment in a SET or ON DUPLICATE KEY UPDATE clause, right after the first `=` of its assignment and before its end, with no executable comment or optimizer hint before it. */
@@ -67,7 +70,7 @@ const isColumnValueAt = (written, start, end) => {
     const lower = token.toLowerCase();
 
     if (
-      (lower === 'set' && isSetKeyword(before, index)) ||
+      (lower === 'set' && isSetKeyword(before, index, previous)) ||
       (lower === 'update' && previous === 'key')
     ) {
       inClause = true;
@@ -81,7 +84,7 @@ const isColumnValueAt = (written, start, end) => {
       if (token === ')' && --depth < 0) inClause = false;
     }
 
-    previous = lower;
+    if (!commentToken.test(token)) previous = lower;
   }
 
   return inClause && depth === 0 && part === 'operator';

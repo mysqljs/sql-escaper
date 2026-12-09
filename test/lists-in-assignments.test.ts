@@ -16,6 +16,10 @@ const columnValue: Call = {
   values: [twoValues],
 };
 
+const assertRefused = ({ sql, values }: Call): void => {
+  assert.throws(() => format(sql, values), listAsColumnValue);
+};
+
 describe('Lists in assignments: a list of zero or several values throws as the whole value of a column', () => {
   const assignments: {
     name: string;
@@ -93,8 +97,18 @@ describe('Lists in assignments: a list of zero or several values throws as the w
       values: (list) => [nestedPair, list],
     },
     {
-      name: 'a table option after one with no column',
-      sql: 'ALTER TABLE t CHARACTER SET = utf8mb4, COMMENT = ?',
+      name: 'an assignment after a CAST to a character set',
+      sql: 'UPDATE t SET c = CAST(? AS CHAR CHARACTER SET utf8mb4), a = ?',
+      values: (list) => ['x', list],
+    },
+    {
+      name: 'an assignment after raw SQL that ends the clause, since the query is read as written',
+      sql: 'UPDATE t SET a = ?, b = ?',
+      values: (list) => [raw('1 WHERE id = 1 ORDER BY a'), list],
+    },
+    {
+      name: 'a SET before a dot and a quoted name, which stays the keyword',
+      sql: 'SELECT set.`a` = ?, 1 FROM `set`',
       values: (list) => [list],
     },
     {
@@ -105,6 +119,21 @@ describe('Lists in assignments: a list of zero or several values throws as the w
     {
       name: 'a user variable named set',
       sql: 'SET @set = ?',
+      values: (list) => [list],
+    },
+    {
+      name: 'a LOAD DATA SET clause on its own line',
+      sql: "LOAD DATA INFILE 'data.csv' INTO TABLE t\nSET a = ?",
+      values: (list) => [list],
+    },
+    {
+      name: 'an UPDATE of a table whose name ends in r',
+      sql: 'UPDATE user SET a = ?',
+      values: (list) => [list],
+    },
+    {
+      name: 'a SET clause on its own line after a subtraction',
+      sql: 'SELECT 2 - 1;\nUPDATE t\nSET a = ?',
       values: (list) => [list],
     },
     {
@@ -141,11 +170,18 @@ describe('Lists in assignments: a list of one value sets its column to that valu
         withExpandObjects,
         `UPDATE t SET a = ${written} WHERE id = 1`
       );
-      assert.throws(
-        () => format(columnValue.sql, columnValue.values),
-        listAsColumnValue
-      );
+      assertRefused(columnValue);
     });
+
+  it('should write a list holding an object whose toSqlString the unsafe use writes, and refuse it without that use', () => {
+    const list = [1, { toSqlString: () => 'b = 2' }];
+    const written = format(columnValue.sql, [list], {
+      unsafe: { toSqlString: true },
+    });
+
+    assert.strictEqual(written, 'UPDATE t SET a = 1, b = 2 WHERE id = 1');
+    assertRefused({ sql: columnValue.sql, values: [list] });
+  });
 });
 
 describe('Lists in assignments: a list is written where it is not the whole value of a column', () => {
@@ -213,6 +249,43 @@ describe('Lists in assignments: a list is written where it is not the whole valu
       refused: { sql: 'UPDATE t SET a = 1, b = ?', values: [nestedPair] },
     },
     {
+      name: 'after ORDER BY ends the SET clause',
+      written: {
+        sql: 'UPDATE t SET a = 1 ORDER BY b = ?, c',
+        values: [twoValues],
+        expected: 'UPDATE t SET a = 1 ORDER BY b = 1, 2, c',
+      },
+      refused: { sql: 'UPDATE t SET a = 1, b = ?, c = 2', values: [twoValues] },
+    },
+    {
+      name: 'in each placeholder after ORDER BY',
+      written: {
+        sql: 'UPDATE t SET a = 1 ORDER BY b = ?, c = ?',
+        values: [twoValues, [3, 4]],
+        expected: 'UPDATE t SET a = 1 ORDER BY b = 1, 2, c = 3, 4',
+      },
+      refused: { sql: 'UPDATE t SET a = 1, b = ?, c = 2', values: [twoValues] },
+    },
+    {
+      name: 'in a SELECT after the statement with the SET clause',
+      written: {
+        sql: 'UPDATE t SET a = 1; SELECT b = ?',
+        values: [twoValues],
+        expected: 'UPDATE t SET a = 1; SELECT b = 1, 2',
+      },
+      refused: { sql: 'UPDATE t SET a = 1, b = ?', values: [twoValues] },
+    },
+    {
+      name: 'after a SET column type that a parenthesis closes',
+      written: {
+        sql: "CREATE TEMPORARY TABLE x (s SET('a', 'b')) SELECT a = ?, b FROM t",
+        values: [twoValues],
+        expected:
+          "CREATE TEMPORARY TABLE x (s SET('a', 'b')) SELECT a = 1, 2, b FROM t",
+      },
+      refused: { sql: 'UPDATE t SET a = ?, b = 2', values: [twoValues] },
+    },
+    {
       name: 'in a query with no SET clause',
       written: {
         sql: 'SELECT * FROM t WHERE (a, b) = ?',
@@ -240,17 +313,43 @@ describe('Lists in assignments: a list is written where it is not the whole valu
       refused: { sql: 'SELECT 1; UPDATE t SET c = ?', values: [nestedPair] },
     },
     {
-      name: 'after a CHARACTER SET that a parenthesis closes',
+      name: 'after a CHARACTER SET table option',
       written: {
-        sql: 'SELECT * FROM t WHERE (CAST(a AS CHAR CHARACTER SET utf8mb4), b) = ?',
-        values: [[['x', 1]]],
+        sql: 'CREATE TEMPORARY TABLE x CHARACTER SET utf8mb4 SELECT a = ?, b FROM t',
+        values: [twoValues],
         expected:
-          "SELECT * FROM t WHERE (CAST(a AS CHAR CHARACTER SET utf8mb4), b) = ('x', 1)",
+          'CREATE TEMPORARY TABLE x CHARACTER SET utf8mb4 SELECT a = 1, 2, b FROM t',
       },
-      refused: {
-        sql: 'ALTER TABLE t CHARACTER SET utf8mb4, COMMENT = ?',
-        values: [['x', 'y']],
+      refused: { sql: 'UPDATE t SET a = ?, b = 2', values: [twoValues] },
+    },
+    {
+      name: 'after a CHAR SET table option',
+      written: {
+        sql: 'CREATE TEMPORARY TABLE x CHAR SET utf8mb4 SELECT a = ?, b FROM t',
+        values: [twoValues],
+        expected:
+          'CREATE TEMPORARY TABLE x CHAR SET utf8mb4 SELECT a = 1, 2, b FROM t',
       },
+      refused: { sql: 'UPDATE t SET a = ?, b = 2', values: [twoValues] },
+    },
+    {
+      name: 'after a CHARACTER SET split by a comment',
+      written: {
+        sql: 'CREATE TEMPORARY TABLE x CHARACTER /* c */ SET utf8mb4 SELECT a = ?, b FROM t',
+        values: [twoValues],
+        expected:
+          'CREATE TEMPORARY TABLE x CHARACTER /* c */ SET utf8mb4 SELECT a = 1, 2, b FROM t',
+      },
+      refused: { sql: 'UPDATE t SET a = ?, b = 2', values: [twoValues] },
+    },
+    {
+      name: 'after a table named set qualifying a column',
+      written: {
+        sql: 'SELECT set.a = ?, set.b FROM `set`',
+        values: [twoValues],
+        expected: 'SELECT set.a = 1, 2, set.b FROM `set`',
+      },
+      refused: joinedSet,
     },
     {
       name: 'holding raw SQL',
@@ -340,9 +439,6 @@ describe('Lists in assignments: a list is written where it is not the whole valu
 
       assert.strictEqual(byDefault, written.expected);
       assert.strictEqual(withExpandObjects, written.expected);
-      assert.throws(
-        () => format(refused.sql, refused.values),
-        listAsColumnValue
-      );
+      assertRefused(refused);
     });
 });
