@@ -2,6 +2,7 @@ import { constants } from 'node:os';
 import process from 'node:process';
 import { runBatch } from './batch.js';
 import { printContainers, removeServers, startServers } from './compose.js';
+import { describePlanTally } from './plans.js';
 import { ServerFailure } from './servers.js';
 
 const wholeNumber = /^\d+$/;
@@ -69,8 +70,11 @@ const batches = [
   total: texts ?? batch.total,
 }));
 
-const failuresOf = (batch, { sessions, tallies }) =>
-  sessions.flatMap(({ name }, index) => {
+const failuresOf = (batch, { sessions, tallies, plans }) => [
+  ...(plans.disagreed > 0
+    ? [`${batch.title}: ${describePlanTally(plans)}`]
+    : []),
+  ...sessions.flatMap(({ name }, index) => {
     const { intact, readAsSql } = tallies[index];
 
     if (readAsSql > 0)
@@ -81,10 +85,11 @@ const failuresOf = (batch, { sessions, tallies }) =>
       ];
 
     return [];
-  });
+  }),
+];
 
 const printBatch = (batch, report, seconds) => {
-  const { sessions, formatting, tallies, findings } = report;
+  const { sessions, formatting, plans, tallies, findings } = report;
 
   console.log(
     `\n${batch.title}: seed ${batch.seed}, ${batch.total} texts in ${seconds} seconds`
@@ -92,6 +97,11 @@ const printBatch = (batch, report, seconds) => {
   console.log(
     `format rejected ${formatting.rejected}, left ${formatting.unchanged} unchanged, and wrote ${formatting.written} queries`
   );
+  console.log(describePlanTally(plans));
+
+  for (const disagreement of plans.disagreements)
+    console.log(JSON.stringify(disagreement));
+
   console.table(
     Object.fromEntries(
       sessions.map(({ name, version }, index) => {

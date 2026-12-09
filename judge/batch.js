@@ -1,15 +1,15 @@
-import { format } from '../lib/index.mjs';
 import { canaries, readRow } from './canaries.js';
 import { createTextGenerator } from './generator.js';
+import { createPlanTally, preparePlanCheck } from './plans.js';
 import { closeSessions, firstRowOf, openSessions } from './servers.js';
 
 // format runs stricter checks when values are left over.
 const valueCounts = [40, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 const findingsKept = 10;
 
-const tryFormat = (template, values, sqlMode) => {
+const tryFormat = (formatWithPlan, values) => {
   try {
-    return format(template, values, { sqlMode });
+    return formatWithPlan(values);
   } catch (error) {
     if (error instanceof TypeError) return null;
 
@@ -17,12 +17,15 @@ const tryFormat = (template, values, sqlMode) => {
   }
 };
 
-const formatWithCanaries = (template, kind, sqlMode) => {
+// Each template is prepared once and the plan used with every count of values, as an application reuses one
+const formatWithCanaries = (plans, template, kind, sqlMode) => {
+  const formatWithPlan = preparePlanCheck(plans, template, { sqlMode });
+
   for (const count of valueCounts) {
     const values = Array.from({ length: count }, (_, index) =>
       canaries[kind](index + 1)
     );
-    const sql = tryFormat(template, values, sqlMode);
+    const sql = tryFormat(formatWithPlan, values);
 
     if (sql !== null) return sql;
   }
@@ -73,6 +76,7 @@ export const runBatch = async ({
   const report = {
     sessions,
     formatting: { rejected: 0, unchanged: 0, written: 0 },
+    plans: createPlanTally(),
     tallies: sessions.map(() => ({
       answered: 0,
       rejected: 0,
@@ -88,7 +92,7 @@ export const runBatch = async ({
       const template = nextText();
 
       for (const kind of canaryKinds) {
-        const sql = formatWithCanaries(template, kind, sqlMode);
+        const sql = formatWithCanaries(report.plans, template, kind, sqlMode);
 
         if (sql === null) {
           report.formatting.rejected++;
