@@ -13,6 +13,7 @@ describe('Exports: the package entry exports only what it documents', () => {
       'expand',
       'format',
       'isExpand',
+      'prepare',
       'raw',
       'toPositional',
     ]);

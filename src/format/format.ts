@@ -53,11 +53,11 @@ import {
   rejectUnmarkedObjectToSet,
 } from './set-assignment.js';
 
-const regex = {
+export const regex = {
   setOrKeyUpdate: /\b(?:set|key\s+update)\b/i,
 } as const;
 
-const rejectSqlNotString = (): never => {
+export const rejectSqlNotString = (): never => {
   throw invalidArgument(new TypeError('argument sql must be a string'));
 };
 
@@ -69,7 +69,7 @@ const queryAsWritten = (sql: string, options: unknown): string => {
   return sql;
 };
 
-const rejectValuesNotArray = (values: unknown): never => {
+export const rejectValuesNotArray = (values: unknown): never => {
   throw invalidArgument(
     new TypeError(
       `argument values must be an array, or undefined for no values, received ${typeOf(values)}`

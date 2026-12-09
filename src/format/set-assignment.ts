@@ -1,10 +1,11 @@
-import type { SetListReader } from '../types.js';
+import type { SetListReader, SetListSearch } from '../types.js';
 import { invalidValue } from '../errors.js';
 import { scanFlag } from '../mode-flags.js';
 import {
   charCode,
   isAsciiLetter,
   isWhitespace,
+  toLower,
 } from '../scanning/characters.js';
 import { rejectAmbiguousQuote } from '../scanning/sql-context.js';
 import { NOT_SEARCHED } from '../sentinels.js';
@@ -36,6 +37,98 @@ export const followsLetterOrComma = (
   }
 
   return isAsciiLetter(previousCode) || previousCode === charCode.comma;
+};
+
+/** Only a comma, whitespace, or the last letter of SET or UPDATE comes right before a placeholder that starts an assignment. */
+export const mayStartAssignment = (
+  sql: string,
+  placeholderPosition: number
+): boolean => {
+  const before = sql.charCodeAt(placeholderPosition - 1);
+  const previousCode =
+    before === charCode.space
+      ? sql.charCodeAt(placeholderPosition - 2)
+      : before;
+  const previousLower = toLower(previousCode);
+
+  return (
+    previousCode === charCode.comma ||
+    previousCode <= charCode.space ||
+    previousLower === charCode.lowercaseT ||
+    previousLower === charCode.lowercaseE
+  );
+};
+
+export const createSetListSearch = (
+  sql: string,
+  modeFlags: number
+): SetListSearch => ({
+  sql,
+  modeFlags,
+  setIndex: NOT_SEARCHED,
+  nextSetIndex: -1,
+  list: undefined,
+});
+
+/**
+ * Returns where the placeholder sits, as `isPlacedInSetList` reads it: whether in an assignment list, and the ambiguous quote, if any, that the search for SET and ON DUPLICATE KEY UPDATE met around it.
+ *
+ * Each call on the same search must pass a later placeholder, and its answer is the same whichever placeholders came before it.
+ */
+export const placeInSetList = (
+  search: SetListSearch,
+  placeholderPosition: number
+): number => {
+  const sql = search.sql;
+  const searchFlags = search.modeFlags | scanFlag.reportAmbiguousQuote;
+  let setIndex = search.setIndex;
+  let nextSetIndex = search.nextSetIndex;
+
+  if (setIndex === NOT_SEARCHED) {
+    setIndex = findSetKeyword(sql, 0, searchFlags);
+    nextSetIndex =
+      setIndex < 0 ? -1 : findSetKeyword(sql, setIndex, searchFlags);
+  }
+
+  while (nextSetIndex >= 0 && nextSetIndex <= placeholderPosition) {
+    setIndex = nextSetIndex;
+    nextSetIndex = findSetKeyword(sql, nextSetIndex, searchFlags);
+  }
+
+  search.setIndex = setIndex;
+  search.nextSetIndex = nextSetIndex;
+
+  const quoteAhead =
+    setIndex < -1 ? ~setIndex : nextSetIndex < -1 ? ~nextSetIndex : -1;
+  const placement = (quoteAhead + 1) * 2;
+
+  if (setIndex < 0 || setIndex > placeholderPosition) return placement;
+  if (search.list === undefined || search.list.setEnd !== setIndex)
+    search.list = createSetListReader(setIndex);
+
+  return isInSetAssignmentList(
+    sql,
+    search.list,
+    placeholderPosition,
+    search.modeFlags
+  )
+    ? placement + 1
+    : placement;
+};
+
+/** Reads a placement as the test `createSetAssignmentTest` returns reads the same placeholder, throwing where it throws. */
+export const isPlacedInSetList = (
+  placement: number,
+  rejectsQuoteAheadOutsideList: boolean
+): boolean => {
+  const quoteAhead = (placement >> 1) - 1;
+
+  if (rejectsQuoteAheadOutsideList && quoteAhead !== -1)
+    rejectAmbiguousQuote(quoteAhead);
+  if ((placement & 1) === 0) return false;
+  if (quoteAhead !== -1) rejectAmbiguousQuote(quoteAhead);
+
+  return true;
 };
 
 /** An ambiguous quote that the search for the next keyword meets after the placeholder throws when the placeholder is in an assignment list, and with `rejectsQuoteAheadOutsideList` wherever it is. */

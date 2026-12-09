@@ -22,6 +22,8 @@ export const executableCommentLocation = {
   inside: 1,
   noneAhead: 2,
   afterEnd: 3,
+  pastConflict: 4,
+  inVersion: 5,
 } as const;
 
 const readAt = (reader: CommentReader, at: number): number => {
@@ -110,6 +112,44 @@ export const locateInComments = (
     placeholderPosition === reader.stackedVersionEnd
   )
     rejectPlaceholderInVersion(placeholderPosition);
+
+  if (
+    reader.stackedDepth > 0 ||
+    ((reader.mySqlStates | reader.mariaDbStates) & INSIDE_STATES) !== 0
+  )
+    return executableCommentLocation.inside;
+
+  return reader.agreedEnd === placeholderPosition &&
+    reader.stackedEnd === placeholderPosition
+    ? executableCommentLocation.afterEnd
+    : executableCommentLocation.outside;
+};
+
+/** Reads as `locateInComments` does, but returns `pastConflict` or `inVersion` where it throws. */
+export const placeInComments = (
+  reader: CommentReader,
+  placeholderPosition: number
+): number => {
+  if (
+    reader.conflictPosition === -1 &&
+    isOutsideEveryComment(reader) &&
+    nextOpenerFrom(reader, reader.position) === -1
+  )
+    return executableCommentLocation.noneAhead;
+
+  advanceReader(reader, placeholderPosition, true);
+
+  if (
+    reader.conflictPosition !== -1 &&
+    reader.conflictPosition < placeholderPosition
+  )
+    return executableCommentLocation.pastConflict;
+
+  if (
+    placeholderPosition === reader.versionEnd ||
+    placeholderPosition === reader.stackedVersionEnd
+  )
+    return executableCommentLocation.inVersion;
 
   if (
     reader.stackedDepth > 0 ||
