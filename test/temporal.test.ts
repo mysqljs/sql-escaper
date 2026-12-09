@@ -1,11 +1,11 @@
 import type { EscapeOptions, SqlValue } from '../src/index.ts';
 import { assert, describe, it, test } from 'poku';
 import {
+  compile,
   escape,
   EXPAND_SYMBOL,
   format as formatOnce,
   isExpand,
-  prepare,
   raw,
 } from '../src/index.ts';
 import { format } from './__utils__/format.ts';
@@ -290,7 +290,7 @@ describe('Temporal: a marked Temporal sets the columns it owns, never the conten
     },
     {
       name: 'a plan',
-      write: (value) => prepare('UPDATE t SET ?', settings).format([value]),
+      write: (value) => compile('UPDATE t SET ?', settings).format([value]),
     },
   ];
   const stepsOfSetting = (

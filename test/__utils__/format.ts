@@ -1,6 +1,6 @@
 import type { QueryPlan } from '../../src/index.ts';
 import { assert } from 'poku';
-import { format as formatQuery, prepare } from '../../src/index.ts';
+import { compile, format as formatQuery } from '../../src/index.ts';
 
 type Outcome<Result> =
   | { readonly threw: false; readonly result: Result }
@@ -38,23 +38,23 @@ const assertSameOutcome = (
 const hasValuesToWrite = (values: unknown): boolean =>
   Array.isArray(values) && values.length > 0;
 
-/** With the same SQL, values, and options, a plan prepared once writes, or throws, what format does, each time it is used. Where format writes no value, it reads no option, so an error prepare throws for the options has nothing to match. */
+/** With the same SQL, values, and options, a plan compiled once writes, or throws, what format does, each time it is used. Where format writes no value, it reads no option, so an error compile throws for the options has nothing to match. */
 const assertPlanAgrees = (
   argumentList: unknown[],
   formatted: Outcome<string>
 ): void => {
   const [sql, values, options] = argumentList;
-  const prepared = outcomeOf<QueryPlan>(() =>
-    Reflect.apply(prepare, undefined, [sql, options])
+  const compiled = outcomeOf<QueryPlan>(() =>
+    Reflect.apply(compile, undefined, [sql, options])
   );
 
-  if (prepared.threw) {
-    if (hasValuesToWrite(values)) assertSameOutcome(sql, prepared, formatted);
+  if (compiled.threw) {
+    if (hasValuesToWrite(values)) assertSameOutcome(sql, compiled, formatted);
 
     return;
   }
 
-  const plan = prepared.result;
+  const plan = compiled.result;
   const firstUse = outcomeOf<string>(() =>
     Reflect.apply(plan.format, undefined, [values])
   );
@@ -66,7 +66,7 @@ const assertPlanAgrees = (
   assertSameOutcome(sql, secondUse, formatted);
 };
 
-/** The `format` the tests call: it also writes each call through `prepare`, and fails when the plan writes or throws anything else. */
+/** The `format` the tests call: it also writes each call through `compile`, and fails when the plan writes or throws anything else. */
 export const format: typeof formatQuery = (...argumentList: unknown[]) => {
   const formatted: Outcome<string> = outcomeOf(() =>
     Reflect.apply(formatQuery, undefined, argumentList)

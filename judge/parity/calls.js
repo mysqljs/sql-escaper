@@ -16,7 +16,7 @@ import {
   expand,
   toPositional,
 } from '../../lib/index.mjs';
-import { createPlanTally, preparePlanCheck } from '../plans.js';
+import { compilePlanCheck, createPlanTally } from '../plans.js';
 import {
   nothingPlaced,
   placeExpanded,
@@ -29,7 +29,7 @@ import { constant } from './values.js';
 
 const settingNames = ['timezone', 'sqlMode'];
 
-/** Each format call the check makes also goes through a plan, which must write or throw what format does: the plain-object form reuses one plan for each query and settings, and the createOptions form prepares one for each call. */
+/** Each format call the check makes also goes through a plan, which must write or throw what format does: the plain-object form reuses one plan for each query and settings, and the createOptions form compiles one for each call. */
 export const planTally = createPlanTally();
 const helperForms =
   'escape with the settings the call passed in its options, as a plain object and through createOptions';
@@ -278,7 +278,7 @@ export const shapes = {
           const sql = callArguments.sql.build();
           const values = formatValuesOf(callArguments);
 
-          return preparePlanCheck(
+          return compilePlanCheck(
             planTally,
             sql,
             preparedForFormat(formatSettingsKey(callArguments), () =>
@@ -302,7 +302,7 @@ export const shapes = {
           const sql = callArguments.sql.build();
           const values = formatValuesOf(callArguments);
 
-          return preparePlanCheck(
+          return compilePlanCheck(
             planTally,
             sql,
             optionsOf(

@@ -90,7 +90,7 @@ export type UnsafeUses = {
 };
 
 /**
- * How `escape`, `format`, and `prepare` write values.
+ * How `escape`, `format`, and `compile` write values.
  *
  * Each call reads only the object's own properties, as they are at that call, unless the object is one `createOptions` returned, which holds the settings it read when it was created. A value of the wrong type or an unknown name throws a `TypeError`. The exceptions are `format` with no values or an empty array, and `toPositional` on a query without a placeholder, which only check that the options are an object, without reading them.
  *
@@ -209,12 +209,12 @@ export type StringConversions = {
 };
 
 /**
- * A query `prepare` read once, which writes it with each array of values it is given.
+ * A query `compile` read once, which writes it with each array of values it is given.
  *
- * @see https://github.com/mysqljs/sql-escaper#prepare
+ * @see https://github.com/mysqljs/sql-escaper#compile
  */
 export type QueryPlan = {
-  /** Writes the query with the values, as `format` writes it with the same values and the options `prepare` read, or throws the error `format` throws for them. */
+  /** Writes the query with the values, as `format` writes it with the same values and the options `compile` read, or throws the error `format` throws for them. */
   readonly format: (values?: SqlValue[]) => string;
 };
 
@@ -227,7 +227,7 @@ export type PlaceholderSurroundings = {
 };
 
 /**
- * How `prepare` read one query, so a plan writes it without reading the text again.
+ * How `compile` read one query, so a plan writes it without reading the text again.
  *
  * The query alternates fixed text and placeholders: `starts` holds where each placeholder starts, `kinds` its kind and what the SET checks read before it, `commentPlaces` where it sits among the executable comments, `surroundings` the four characters around it, and `chunks` the fixed text before each placeholder and after the last. `ambiguousQuote` is where a scan under `noBackslashEscapes` stops, or -1. The fields from `commentReader` on are kept or computed for the first value that needs them.
  */

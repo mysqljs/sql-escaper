@@ -1,5 +1,5 @@
 import { assert, describe, it } from 'poku';
-import { createOptions, prepare } from '../src/index.ts';
+import { compile, createOptions } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { callWith } from './__utils__/callWith.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
@@ -21,12 +21,12 @@ const argumentAfterOptions = {
 const argumentAfterValues = {
   name: 'TypeError',
   message:
-    'received an argument after values: a plan takes only the values, and the options go to prepare',
+    'received an argument after values: a plan takes only the values, and the options go to compile',
 };
 
-describe('prepare: a plan writes its query with each array of values it is given', () => {
+describe('compile: a plan writes its query with each array of values it is given', () => {
   it('should give each value the next placeholder, on every use of the same plan', () => {
-    const plan = prepare('SELECT ?? FROM t WHERE id = ? AND note = ?');
+    const plan = compile('SELECT ?? FROM t WHERE id = ? AND note = ?');
     const all = plan.format(['email', 42, "it's"]);
     const fewer = plan.format(['email']);
     const more = plan.format(['email', 42, "it's", 'left over']);
@@ -51,7 +51,7 @@ describe('prepare: a plan writes its query with each array of values it is given
   });
 
   it('should leave a named placeholder as written, as format does', () => {
-    const plan = prepare('SELECT :column FROM t WHERE id = ? AND note = :note');
+    const plan = compile('SELECT :column FROM t WHERE id = ? AND note = :note');
     const written = plan.format([42]);
 
     assert.strictEqual(
@@ -61,7 +61,7 @@ describe('prepare: a plan writes its query with each array of values it is given
   });
 
   it('should return the query as written with no values or an empty array', () => {
-    const plan = prepare('SELECT ??, ? FROM t');
+    const plan = compile('SELECT ??, ? FROM t');
     const withoutValues = plan.format();
     const withEmptyArray = plan.format([]);
 
@@ -71,7 +71,7 @@ describe('prepare: a plan writes its query with each array of values it is given
 
   it('should keep the options it read, whatever later happens to the object passed in', () => {
     const options = { sqlMode: { noBackslashEscapes: true } };
-    const plan = prepare('SELECT ?', options);
+    const plan = compile('SELECT ?', options);
 
     options.sqlMode.noBackslashEscapes = false;
 
@@ -81,7 +81,7 @@ describe('prepare: a plan writes its query with each array of values it is given
   });
 
   it('should take options that createOptions returned', () => {
-    const plan = prepare(
+    const plan = compile(
       'SELECT ?',
       createOptions({ sqlMode: { noBackslashEscapes: true } })
     );
@@ -93,7 +93,7 @@ describe('prepare: a plan writes its query with each array of values it is given
   it('should answer whether each placeholder is in a SET clause the same, whichever placeholder a value needed first', () => {
     const sql = 'SELECT * FROM t WHERE a = ?; UPDATE t SET ?';
     const options = { unsafe: { expandObjects: true } };
-    const plan = prepare(sql, options);
+    const plan = compile(sql, options);
     const laterFirst = plan.format([1, { b: 2 }]);
     const earlierAfter = plan.format([{ b: 2 }, { b: 2 }]);
 
@@ -108,28 +108,28 @@ describe('prepare: a plan writes its query with each array of values it is given
   });
 
   it('should be frozen, so no code can replace how it writes the query', () => {
-    const plan = prepare('SELECT ?');
+    const plan = compile('SELECT ?');
 
     assert.strictEqual(Object.isFrozen(plan), true);
   });
 });
 
-describe('prepare: a plan runs the checks that depend on the value at each placeholder, as format does', () => {
+describe('compile: a plan runs the checks that depend on the value at each placeholder, as format does', () => {
   it('should read no comment where values that write nothing leave a dash between a letter and a space', () => {
-    const plan = prepare('SELECT a?-? x');
+    const plan = compile('SELECT a?-? x');
     const written = plan.format([[], []]);
 
     assert.strictEqual(written, 'SELECT a- x');
   });
 
   it('should expect key = value pairs right after ON DUPLICATE KEY UPDATE', () => {
-    const plan = prepare('INSERT INTO t SET a = 1 ON DUPLICATE KEY UPDATE?');
+    const plan = compile('INSERT INTO t SET a = 1 ON DUPLICATE KEY UPDATE?');
 
     assert.throws(callWith(plan.format, [{ a: 2 }]), unmarkedObjectToSet);
   });
 
   it('should report a value with no text before an ambiguous quote after it, where no SET clause expects the value', () => {
-    const plan = prepare("SELECT * FROM t WHERE a IN (?) AND b = 'C:\\'", {
+    const plan = compile("SELECT * FROM t WHERE a IN (?) AND b = 'C:\\'", {
       sqlMode: { noBackslashEscapes: true },
       unsafe: { expandObjects: true },
     });
@@ -138,42 +138,42 @@ describe('prepare: a plan runs the checks that depend on the value at each place
   });
 });
 
-describe('prepare: it throws only what format throws whatever the values', () => {
+describe('compile: it throws only what format throws whatever the values', () => {
   it('should reject a query that is not a string', () => {
-    assert.throws(callWith(prepare, 42), sqlNotString);
+    assert.throws(callWith(compile, 42), sqlNotString);
   });
 
   it('should read the options even for a query without a placeholder, as format reads them for values to write', () => {
     assert.throws(
-      callWith(prepare, 'SELECT 1', { timezon: 'Z' }),
+      callWith(compile, 'SELECT 1', { timezon: 'Z' }),
       unknownOption('timezon', 'timezone, sqlMode, and unsafe')
     );
     assert.throws(
-      callWith(prepare, 'SELECT 1', true),
+      callWith(compile, 'SELECT 1', true),
       notObject('argument options', 'boolean')
     );
   });
 
   it('should report the options before a query that is not a string, as format does', () => {
     assert.throws(
-      callWith(prepare, 42, { timezon: 'Z' }),
+      callWith(compile, 42, { timezon: 'Z' }),
       unknownOption('timezon', 'timezone, sqlMode, and unsafe')
     );
   });
 
   it('should reject an argument after the options, even after an undefined one', () => {
     assert.throws(
-      callWith(prepare, 'SELECT ?', undefined, { timezone: 'Z' }),
+      callWith(compile, 'SELECT ?', undefined, { timezone: 'Z' }),
       argumentAfterOptions
     );
     assert.throws(
-      callWith(prepare, 'SELECT ?', undefined, undefined, { timezone: 'Z' }),
+      callWith(compile, 'SELECT ?', undefined, undefined, { timezone: 'Z' }),
       argumentAfterOptions
     );
   });
 
   it('should leave to the plan an ambiguous quote that only placeholders with values reach', () => {
-    const plan = prepare("SELECT 'C:\\' AS dir, ? AS name", {
+    const plan = compile("SELECT 'C:\\' AS dir, ? AS name", {
       sqlMode: { noBackslashEscapes: true },
     });
     const withoutValues = plan.format();
@@ -184,7 +184,7 @@ describe('prepare: it throws only what format throws whatever the values', () =>
   });
 
   it('should leave to the plan a placeholder in the version of an executable comment', () => {
-    const plan = prepare(
+    const plan = compile(
       'SELECT * FROM users WHERE id > 0 /*!!? AND id = 1 */'
     );
     const withoutValues = plan.format([]);
@@ -197,7 +197,7 @@ describe('prepare: it throws only what format throws whatever the values', () =>
   });
 
   it('should leave to the plan a value left over for a placeholder that a server reads after a hidden comment end, on every use', () => {
-    const plan = prepare("SELECT 1 /*!99999 '*/, ? -- ' */");
+    const plan = compile("SELECT 1 /*!99999 '*/, ? -- ' */");
 
     assert.throws(
       callWith(plan.format, ['x']),
@@ -210,15 +210,15 @@ describe('prepare: it throws only what format throws whatever the values', () =>
   });
 });
 
-describe("prepare: a plan's format takes only the values", () => {
+describe("compile: a plan's format takes only the values", () => {
   it('should reject values that are not an array', () => {
-    const plan = prepare('SELECT ?');
+    const plan = compile('SELECT ?');
 
     assert.throws(callWith(plan.format, 42), valuesNotArray('number'));
   });
 
-  it('should reject an argument after the values, such as options that belong to prepare, even after an undefined one', () => {
-    const plan = prepare('SELECT ?');
+  it('should reject an argument after the values, such as options that belong to compile, even after an undefined one', () => {
+    const plan = compile('SELECT ?');
 
     assert.throws(
       callWith(plan.format, ["it's"], {

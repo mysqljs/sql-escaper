@@ -103,7 +103,7 @@ const { escape, escapeId, expand, format, raw } = require('sql-escaper');
 
 ### Options
 
-`escape`, `format`, and `prepare` take their settings in one options object:
+`escape`, `format`, and `compile` take their settings in one options object:
 
 ```ts
 type EscapeOptions = {
@@ -504,16 +504,16 @@ format('SELECT * FROM posts WHERE author_id IN (?)', [author], { sqlMode });
 
 ---
 
-### prepare
+### compile
 
-Reads a query once and returns a plan that writes it with each array of values as [`format`](#format) writes it. Prepare a query the application formats again and again, so each call skips reading its text:
+Reads a query once and returns a plan that writes it with each array of values as [`format`](#format) writes it. Compile a query the application formats again and again, so each call skips reading its text:
 
 ```ts
-prepare(sql: string, options?: EscapeOptions): QueryPlan
+compile(sql: string, options?: EscapeOptions): QueryPlan
 ```
 
 ```js
-const findUser = prepare('SELECT * FROM ?? WHERE id = ?');
+const findUser = compile('SELECT * FROM ?? WHERE id = ?');
 
 findUser.format(['users', 42]);
 // => 'SELECT * FROM `users` WHERE id = 42'
@@ -524,9 +524,9 @@ findUser.format(['admins', 7]);
 
 For any values, the plan's `format` returns what `format` returns for the same query, values, and options, or throws the same error, with the same type, `code`, and message.
 
-`prepare` itself throws only for an argument after the options, for options that `format` rejects when it has values to write, and for a query that is not a string, in that order and with the same errors as `format`. Every other error comes from the plan's `format`, for the values that reach the check that throws it, as in `format`: a value that writes `*/` inside an [executable comment](#executable-comments), and even a quote after an odd number of backslashes under `noBackslashEscapes`, which `format` rejects whatever the values once it has one to write. Unlike `format` with no values or an empty array, which reads no option, `prepare` reads the options even for a query without a placeholder.
+`compile` itself throws only for an argument after the options, for options that `format` rejects when it has values to write, and for a query that is not a string, in that order and with the same errors as `format`. Every other error comes from the plan's `format`, for the values that reach the check that throws it, as in `format`: a value that writes `*/` inside an [executable comment](#executable-comments), and even a quote after an odd number of backslashes under `noBackslashEscapes`, which `format` rejects whatever the values once it has one to write. Unlike `format` with no values or an empty array, which reads no option, `compile` reads the options even for a query without a placeholder.
 
-The plan keeps the options as `prepare` read them, as [`createOptions`](#createoptions) does, so it writes each value for the SQL mode it was prepared with: keep one plan for each query and each connection or SQL mode, and prepare the query again to change a setting. The plan is frozen, and its `format` takes only the values: an argument after them, such as options meant for `prepare`, throws a `TypeError`.
+The plan keeps the options as `compile` read them, as [`createOptions`](#createoptions) does, so it writes each value for the SQL mode it was compiled with: keep one plan for each query and each connection or SQL mode, and compile the query again to change a setting. The plan is frozen, and its `format` takes only the values: an argument after them, such as options meant for `compile`, throws a `TypeError`.
 
 ---
 
@@ -710,7 +710,7 @@ A use the package does not recommend is turned on by name, inside the `unsafe` o
 
 #### expandObjects
 
-`escape`, `format`, `prepare`, and `createOptions` take `unsafe: { expandObjects: true }`, which expands an object not marked with [`expand`](#expand) into `key = value` pairs. `escape` expands it, and `format` expands it where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects those pairs and writes it as a quoted string elsewhere:
+`escape`, `format`, `compile`, and `createOptions` take `unsafe: { expandObjects: true }`, which expands an object not marked with [`expand`](#expand) into `key = value` pairs. `escape` expands it, and `format` expands it where a `SET` or `ON DUPLICATE KEY UPDATE` clause expects those pairs and writes it as a quoted string elsewhere:
 
 ```js
 const options = { unsafe: { expandObjects: true } };
@@ -758,7 +758,7 @@ escape(
 
 #### toSqlString
 
-`escape`, `format`, `prepare`, and `createOptions` take `unsafe: { toSqlString: true }`, which writes any object with a `toSqlString` method as the SQL that method returns, without escaping. The method receives the SQL mode of the call, or `undefined` when no mode is on, to pass on to the `escape` or `format` calls that build its SQL:
+`escape`, `format`, `compile`, and `createOptions` take `unsafe: { toSqlString: true }`, which writes any object with a `toSqlString` method as the SQL that method returns, without escaping. The method receives the SQL mode of the call, or `undefined` when no mode is on, to pass on to the `escape` or `format` calls that build its SQL:
 
 ```js
 const options = { unsafe: { toSqlString: true } };
@@ -782,7 +782,7 @@ It is deprecated: it keeps the output of code written for **1.x** while that cod
 
 #### qualifiedNames
 
-`escape`, `format`, `prepare`, `escapeId`, and `createOptions` take `unsafe: { qualifiedNames: true }`, which splits a name given to `escapeId` or bound to `??`, and each key of an expanded object, on each dot into qualified parts:
+`escape`, `format`, `compile`, `escapeId`, and `createOptions` take `unsafe: { qualifiedNames: true }`, which splits a name given to `escapeId` or bound to `??`, and each key of an expanded object, on each dot into qualified parts:
 
 ```js
 const options = { unsafe: { qualifiedNames: true } };
@@ -891,7 +891,7 @@ Each benchmark formats `10,000` queries using `format` with `100` values, compar
 
 ### Client-side escaping
 
-This library performs **client-side escaping** to generate SQL strings. The syntax for `format` may look similar to a prepared statement, but it is not one, and neither is a plan from [`prepare`](#prepare): it escapes each value in the client as `format` does, and the server receives one SQL string. The escaped SQL is safe only on a connection where:
+This library performs **client-side escaping** to generate SQL strings. The syntax for `format` may look similar to a prepared statement, but it is not one, and neither is a plan from [`compile`](#compile): it escapes each value in the client as `format` does, and the server receives one SQL string. The escaped SQL is safe only on a connection where:
 
 - The character set cannot turn another character into a quote, a backslash, or a backtick, as with `utf8mb4`.
 - The [`NO_BACKSLASH_ESCAPES`](https://dev.mysql.com/doc/refman/5.7/en/sql-mode.html#sqlmode_no_backslash_escapes) SQL mode is disabled (the default for **MySQL** servers), unless `noBackslashEscapes` is set in the [SQL mode](#sql-mode) option.

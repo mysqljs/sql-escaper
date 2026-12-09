@@ -81,7 +81,7 @@ const FROM_PREVIOUS_TEXT = -1;
 const rejectArgumentAfterValues = (): never => {
   throw invalidArgument(
     new TypeError(
-      'received an argument after values: a plan takes only the values, and the options go to prepare'
+      'received an argument after values: a plan takes only the values, and the options go to compile'
     )
   );
 };
@@ -519,9 +519,9 @@ const readQuery = (sql: string, modeFlags: number): SegmentMap => {
  *
  * It throws only for an argument after the options, for options that `format` rejects when it has values to write, and for a query that is not a string, with the errors `format` throws for them: every other error comes from the plan's `format`. The plan keeps the options as they were read, so keep one plan for each query and each connection or SQL mode.
  *
- * @see https://github.com/mysqljs/sql-escaper#prepare
+ * @see https://github.com/mysqljs/sql-escaper#compile
  */
-export const prepare: (sql: string, options?: EscapeOptions) => QueryPlan = (
+export const compile: (sql: string, options?: EscapeOptions) => QueryPlan = (
   sql,
   options,
   afterOptions?: unknown,

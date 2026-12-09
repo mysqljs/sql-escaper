@@ -28,4 +28,4 @@ export { toPositional } from './to-positional.js';
 export { escapeId } from './escaping/identifier.js';
 export { escape } from './escaping/value.js';
 export { format } from './format/format.js';
-export { prepare } from './format/prepare.js';
+export { compile } from './format/compile.js';

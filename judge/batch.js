@@ -1,6 +1,6 @@
 import { canaries, readRow } from './canaries.js';
 import { createTextGenerator } from './generator.js';
-import { createPlanTally, preparePlanCheck } from './plans.js';
+import { compilePlanCheck, createPlanTally } from './plans.js';
 import { closeSessions, firstRowOf, openSessions } from './servers.js';
 
 // format runs stricter checks when values are left over.
@@ -17,9 +17,9 @@ const tryFormat = (formatWithPlan, values) => {
   }
 };
 
-// Each template is prepared once and the plan used with every count of values, as an application reuses one
+// Each template is compiled once and the plan used with every count of values, as an application reuses one
 const formatWithCanaries = (plans, template, kind, sqlMode) => {
-  const formatWithPlan = preparePlanCheck(plans, template, { sqlMode });
+  const formatWithPlan = compilePlanCheck(plans, template, { sqlMode });
 
   for (const count of valueCounts) {
     const values = Array.from({ length: count }, (_, index) =>
