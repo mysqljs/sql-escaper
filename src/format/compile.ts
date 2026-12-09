@@ -320,8 +320,9 @@ const writeQuery = (map: SegmentMap, valuesArray: SqlValue[]): string => {
   let previousText = '';
 
   for (let index = 0; index < count; index++) {
+    const value = valuesArray[index];
     const sqlStringsBefore = sqlStringsWritten;
-    const text = writeValueAt(map, index, valuesArray[index], sqlStringsBefore);
+    const text = writeValueAt(map, index, value, sqlStringsBefore);
 
     rejectByCommentPlace(map, index, text);
 
