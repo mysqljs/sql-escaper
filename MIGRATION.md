@@ -366,6 +366,8 @@ format('UPDATE users SET ? WHERE id = ?', [{ name: 'Ana' }, 1], {
 // => "UPDATE users SET `name` = 'Ana' WHERE id = 1"
 ```
 
+Unlike **1.x**, it expands the object only in a clause the servers read, so not after a `SET` that is part of a name, such as `u.set`.
+
 ### escape with stringifyObjects left out
 
 **1.x** expanded an unmarked object. Mark it with `expand` and the columns it may set. **1.x** read `null` as left out:
@@ -835,7 +837,7 @@ In **TypeScript**, `Raw` describes only a value `raw` creates. Give an object of
 
 ## Drivers
 
-A driver that passes the settings of its connection on every call, as **MySQL2** does, keeps the output of **1.x** with the unsafe uses. Read the options once per connection and SQL mode with [`createOptions`](https://github.com/mysqljs/sql-escaper#createoptions), in separate objects for `format`, `escape`, and `escapeId`, since `escape` expands no unmarked object, as `false` in `stringifyObjects` asked, and `escapeId` takes only `qualifiedNames`:
+A driver that passes the settings of its connection on every call, as **MySQL2** does, keeps the output of **1.x** with the unsafe uses, apart from the changes this guide documents. Read the options once per connection and SQL mode with [`createOptions`](https://github.com/mysqljs/sql-escaper#createoptions), in separate objects for `format`, `escape`, and `escapeId`, since `escape` expands no unmarked object, as `false` in `stringifyObjects` asked, and `escapeId` takes only `qualifiedNames`:
 
 ```js
 // 1.x

@@ -720,7 +720,7 @@ With `noBackslashEscapes` set in the [SQL mode](#sql-mode), a quote after an odd
 
 ### Unsafe uses
 
-Each of these uses is turned on by name, inside the `unsafe` option of a call that takes it, and an unknown name throws a `TypeError`. Each one writes what **1.x** wrote. The name does not mean the package is vulnerable: SQL Escaper runs on the client side and gives autonomy to code with advanced needs. Turning a use on means you apply the protection the default gives, and you handle the trade-offs that come with it.
+Each of these uses is turned on by name, inside the `unsafe` option of a call that takes it, and an unknown name throws a `TypeError`. Each one brings back a behavior of **1.x** that the default leaves out. The name does not mean the package is vulnerable: SQL Escaper runs on the client side and gives autonomy to code with advanced needs. Turning a use on means you apply the protection the default gives, and you handle the trade-offs that come with it.
 
 #### expandObjects
 
@@ -753,7 +753,7 @@ escape({ name: 'foo' }, options);
 >
 > Mark each object to expand with [`expand`](#expand) and the columns it may set instead.
 
-It is deprecated: it keeps the output of code written for **1.x** while that code moves to `expand`, and it goes away in a later major version.
+It is deprecated: it keeps the expansion that code written for **1.x** relies on while that code moves to `expand`, and it goes away in a later major version.
 
 #### allColumns
 
