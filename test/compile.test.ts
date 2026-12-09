@@ -1,9 +1,11 @@
+import type { SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { compile, createOptions } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { argumentAfterOptions } from './__utils__/argumentAfterOptions.ts';
 import { callWith } from './__utils__/callWith.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
+import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { notObject } from './__utils__/notObject.ts';
 import { placeholderInVersionAt } from './__utils__/placeholderInVersionAt.ts';
@@ -130,6 +132,23 @@ describe('compile: a plan runs the checks that depend on the value at each place
     });
 
     assert.throws(callWith(plan.format, [withoutPrototype({})]), noTextToWrite);
+  });
+
+  it('should expect key = value pairs even when reading the value from the array writes a SQL string elsewhere', () => {
+    const options = { unsafe: { toSqlString: true } };
+    const plan = compile('UPDATE t SET ?', options);
+    const now = compile('?', options);
+    const values: SqlValue[] = [];
+
+    Object.defineProperty(values, 0, {
+      get: () => {
+        now.format([{ toSqlString: () => 'NOW()' }]);
+
+        return [1];
+      },
+    });
+
+    assert.throws(callWith(plan.format, values), listBufferOrDateToSet);
   });
 });
 
