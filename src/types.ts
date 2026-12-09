@@ -90,7 +90,7 @@ export type UnsafeUses = {
 };
 
 /**
- * How `escape` and `format` write values.
+ * How `escape`, `format`, and `compile` write values.
  *
  * Each call reads only the object's own properties, as they are at that call, unless the object is one `createOptions` returned, which holds the settings it read when it was created. A value of the wrong type or an unknown name throws a `TypeError`. The exceptions are `format` with no values or an empty array, and `toPositional` on a query without a placeholder, which only check that the options are an object, without reading them.
  *
@@ -208,6 +208,48 @@ export type StringConversions = {
   readonly valueOf?: unknown;
 };
 
+/**
+ * A query `compile` read once, which writes it with each array of values it is given.
+ *
+ * @see https://github.com/mysqljs/sql-escaper#compile
+ */
+export type QueryPlan = {
+  /** Writes the query with the values, as `format` writes it with the same values and the options `compile` read, or throws the error `format` throws for them. */
+  readonly format: (values?: SqlValue[]) => string;
+};
+
+/** The characters around a placeholder that decide whether the text written there starts a comment, as codes: `NaN` past either end of the query. */
+export type PlaceholderSurroundings = {
+  readonly secondBefore: number;
+  readonly before: number;
+  readonly next: number;
+  readonly afterNext: number;
+};
+
+/**
+ * How `compile` read one query, so a plan writes it without reading the text again.
+ *
+ * The query alternates fixed text and placeholders: `starts` holds where each placeholder starts, `kinds` its kind and what the SET checks read before it, `commentPlaces` where it sits among the executable comments, `surroundings` the four characters around it, and `chunks` the fixed text before each placeholder and after the last. `ambiguousQuote` is where a scan under `noBackslashEscapes` stops, or -1. The fields from `commentReader` on are kept or computed for the first value that needs them.
+ */
+export type SegmentMap = {
+  readonly sql: string;
+  readonly modeFlags: number;
+  readonly firstExecutableCommentOpener: number;
+  readonly placeholderCount: number;
+  readonly starts: Int32Array;
+  readonly kinds: Uint8Array;
+  readonly commentPlaces: Uint8Array;
+  readonly surroundings: Float64Array;
+  readonly chunks: readonly string[];
+  readonly ambiguousQuote: number;
+  readonly conflict: number;
+  readonly conflictPosition: number;
+  commentReader: CommentReader | undefined;
+  setKeyword: number;
+  setListPlacementAt: ((index: number) => number) | undefined;
+  commentClosesBeforeAt: ((index: number) => number) | undefined;
+};
+
 /** How far one SET or ON DUPLICATE KEY UPDATE clause has been read, from the end of its keyword up to `position`. */
 export type SetListReader = {
   readonly setEnd: number;
@@ -215,6 +257,15 @@ export type SetListReader = {
   depth: number;
   sawContent: boolean;
   lastWasComma: boolean;
+};
+
+/** How far the SET and ON DUPLICATE KEY UPDATE keywords of one query have been searched: `setIndex` ends the last one up to the placeholder placed last, and `nextSetIndex` the one after it. */
+export type SetListSearch = {
+  readonly sql: string;
+  readonly modeFlags: number;
+  setIndex: number;
+  nextSetIndex: number;
+  list: SetListReader | undefined;
 };
 
 /** How MySQL and MariaDB may read the executable comments and optimizer hints of one query, up to `position`. */

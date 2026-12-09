@@ -5,12 +5,12 @@ import {
   escape,
   escapeId,
   expand,
-  format,
   raw,
   toPositional,
 } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { callWith } from './__utils__/callWith.ts';
+import { format } from './__utils__/format.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
 import { thrownBy } from './__utils__/thrownBy.ts';

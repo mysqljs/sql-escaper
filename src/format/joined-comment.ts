@@ -1,4 +1,4 @@
-import type { CommentReader } from '../types.js';
+import type { CommentReader, PlaceholderSurroundings } from '../types.js';
 import { ambiguousSql } from '../errors.js';
 import { createCommentReader } from '../executable-comments/reader-state.js';
 import {
@@ -13,6 +13,12 @@ import {
   opensBlockComment,
 } from '../scanning/comment-syntax.js';
 import { skipSqlContext } from '../scanning/sql-context.js';
+
+export const joinedComment = {
+  none: 0,
+  formed: 1,
+  formedUnlessCommentClosesBefore: 2,
+} as const;
 
 export const lastCodeOf = (text: string, fallback: number): number =>
   text.length > 0 ? text.charCodeAt(text.length - 1) : fallback;
@@ -66,7 +72,8 @@ const closesOwnComment = (text: string, modeFlags: number): boolean => {
   return false;
 };
 
-export const createJoinedCommentTest = (
+/** Answers, for each placeholder in turn, whether a block comment, executable or not, ends right before it: each call must pass a later placeholder, and its answer is the same whichever placeholders came before it. */
+export const createCommentCloseTest = (
   sql: string,
   modeFlags: number,
   firstExecutableCommentOpener: number
@@ -75,7 +82,7 @@ export const createJoinedCommentTest = (
   let blockCommentEnd = -1;
   let commentReader: CommentReader | undefined;
 
-  const closesCommentBefore = (placeholderPosition: number): boolean => {
+  return (placeholderPosition: number): boolean => {
     for (; scanPosition < placeholderPosition; scanPosition++) {
       const code = sql.charCodeAt(scanPosition);
 
@@ -103,41 +110,34 @@ export const createJoinedCommentTest = (
       executableCommentLocation.afterEnd
     );
   };
+};
 
-  return (
-    placeholderPosition: number,
-    placeholderEnd: number,
-    text: string,
-    secondBefore: number
-  ): boolean => {
-    const before = sql.charCodeAt(placeholderPosition - 1);
-    const next = sql.charCodeAt(placeholderEnd);
-    const afterNext = sql.charCodeAt(placeholderEnd + 1);
-    const length = text.length;
-    const first = length > 0 ? text.charCodeAt(0) : next;
-    const second =
-      length > 1 ? text.charCodeAt(1) : length === 1 ? next : afterNext;
-
-    if (
-      joinsComment(secondBefore, before, first, second) &&
-      !(
-        closesBlockComment(secondBefore, before) &&
-        closesCommentBefore(placeholderPosition)
-      )
-    )
-      return true;
-
-    if (length === 0) return false;
-
-    const last = text.charCodeAt(length - 1);
-    const beforeLast = length > 1 ? text.charCodeAt(length - 2) : before;
-
-    return (
-      joinsComment(beforeLast, last, next, afterNext) &&
-      !(
-        closesBlockComment(beforeLast, last) &&
-        closesOwnComment(text, modeFlags)
-      )
+/** Whether `text`, written at a placeholder, joins the characters around it into a comment: `formedUnlessCommentClosesBefore` leaves the answer to whether a comment ends right before the placeholder. */
+export const joinedCommentAt = (
+  text: string,
+  around: PlaceholderSurroundings,
+  modeFlags: number
+): number => {
+  const before = around.before;
+  const next = around.next;
+  const afterNext = around.afterNext;
+  const length = text.length;
+  const first = length > 0 ? text.charCodeAt(0) : next;
+  const second =
+    length > 1 ? text.charCodeAt(1) : length === 1 ? next : afterNext;
+  const last = length > 0 ? text.charCodeAt(length - 1) : before;
+  const beforeLast = length > 1 ? text.charCodeAt(length - 2) : before;
+  const joinsAfter =
+    length > 0 &&
+    joinsComment(beforeLast, last, next, afterNext) &&
+    !(
+      closesBlockComment(beforeLast, last) && closesOwnComment(text, modeFlags)
     );
-  };
+
+  if (!joinsComment(around.secondBefore, before, first, second))
+    return joinsAfter ? joinedComment.formed : joinedComment.none;
+
+  return joinsAfter || !closesBlockComment(around.secondBefore, before)
+    ? joinedComment.formed
+    : joinedComment.formedUnlessCommentClosesBefore;
 };

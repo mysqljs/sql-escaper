@@ -1,6 +1,14 @@
-import type { EscapeOptions } from '../src/index.ts';
+import type { EscapeOptions, SqlValue } from '../src/index.ts';
 import { assert, describe, it, test } from 'poku';
-import { escape, EXPAND_SYMBOL, format, isExpand, raw } from '../src/index.ts';
+import {
+  compile,
+  escape,
+  EXPAND_SYMBOL,
+  format as formatOnce,
+  isExpand,
+  raw,
+} from '../src/index.ts';
+import { format } from './__utils__/format.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 
@@ -255,6 +263,19 @@ describe('Temporal: a marked Temporal is written as the Temporal itself even whe
 });
 
 describe('Temporal: a marked Temporal sets the columns it owns, never the content of its mark', () => {
+  const settings: EscapeOptions = {
+    unsafe: { expandObjects: true, toSqlString: true },
+  };
+  const writers: { name: string; write: (value: SqlValue) => string }[] = [
+    {
+      name: 'format',
+      write: (value) => formatOnce('UPDATE t SET ?', [value], settings),
+    },
+    {
+      name: 'a plan',
+      write: (value) => compile('UPDATE t SET ?', settings).format([value]),
+    },
+  ];
   const columnLoggedTo = (
     steps: string[],
     column: string
@@ -272,7 +293,10 @@ describe('Temporal: a marked Temporal sets the columns it owns, never the conten
       };
     },
   });
-  const stepsOfSetting = (marked: boolean): string[] => {
+  const stepsOfSetting = (
+    marked: boolean,
+    write: (value: SqlValue) => string
+  ): string[] => {
     const steps: string[] = [];
     const date = Object.defineProperties(
       Temporal.PlainDate.from('2026-11-29'),
@@ -282,9 +306,7 @@ describe('Temporal: a marked Temporal sets the columns it owns, never the conten
       }
     );
 
-    format('UPDATE t SET ?', [marked ? withMark(date) : date], {
-      unsafe: { expandObjects: true, toSqlString: true },
-    });
+    write(marked ? withMark(date) : date);
 
     return steps;
   };
@@ -332,23 +354,24 @@ describe('Temporal: a marked Temporal sets the columns it owns, never the conten
     assert.strictEqual(marked, "UPDATE t SET `status` = 'done'");
   });
 
-  it('should read each column a marked Temporal owns right before writing it, in the order the same Temporal without the mark does', () => {
-    const unmarked = stepsOfSetting(false);
-    const marked = stepsOfSetting(true);
+  for (const { name, write } of writers)
+    it(`should read each column a marked Temporal owns right before writing it, in the order the same Temporal without the mark does, through ${name}`, () => {
+      const unmarked = stepsOfSetting(false, write);
+      const marked = stepsOfSetting(true, write);
 
-    assert.deepStrictEqual(unmarked, [
-      'read first',
-      'write first',
-      'read second',
-      'write second',
-    ]);
-    assert.deepStrictEqual(marked, [
-      'read first',
-      'write first',
-      'read second',
-      'write second',
-    ]);
-  });
+      assert.deepStrictEqual(unmarked, [
+        'read first',
+        'write first',
+        'read second',
+        'write second',
+      ]);
+      assert.deepStrictEqual(marked, [
+        'read first',
+        'write first',
+        'read second',
+        'write second',
+      ]);
+    });
 
   it('should set the entries of a Map tagged as a Temporal that carries a mark, as the same Map without the mark sets them', () => {
     const tagged = () =>

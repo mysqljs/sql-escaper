@@ -1,7 +1,14 @@
 import type { EscapeOptions, SqlValue } from '../src/index.ts';
 import { Temporal } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
-import { escape, expand, format, raw } from '../src/index.ts';
+import {
+  compile,
+  escape,
+  expand,
+  format as formatOnce,
+  raw,
+} from '../src/index.ts';
+import { format } from './__utils__/format.ts';
 import { noColumnToSet } from './__utils__/noColumnToSet.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { sqlStringResultNotSql } from './__utils__/sqlStringResultNotSql.ts';
@@ -505,9 +512,10 @@ describe('Raw SQL: with toSqlString, the method receives only the SQL mode of th
         },
       };
 
-      format('SELECT ?', [value], options);
+      formatOnce('SELECT ?', [value], options);
+      compile('SELECT ?', options).format([value]);
       escape(value, options);
 
-      assert.deepStrictEqual(argumentLists, [received, received]);
+      assert.deepStrictEqual(argumentLists, [received, received, received]);
     });
 });

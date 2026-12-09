@@ -1,8 +1,9 @@
 import type { PositionalQuery, SqlMode, SqlValue } from '../src/index.ts';
 import type { CommentDelimiter } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { assert, describe, it } from 'poku';
-import { expand, format, raw, toPositional } from '../src/index.ts';
+import { expand, raw, toPositional } from '../src/index.ts';
 import { commentDelimiterAt } from './__utils__/commentDelimiterAt.ts';
+import { format } from './__utils__/format.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { overlappingCommentEndAt } from './__utils__/overlappingCommentEndAt.ts';
 import { placeholderInVersionAt } from './__utils__/placeholderInVersionAt.ts';

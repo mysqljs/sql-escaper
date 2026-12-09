@@ -1,7 +1,8 @@
 import vm from 'node:vm';
 import { assert, describe, it } from 'poku';
-import { escape, format, raw } from '../src/index.ts';
+import { escape, raw } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
+import { format } from './__utils__/format.ts';
 import { joinedCommentAt } from './__utils__/joinedCommentAt.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 

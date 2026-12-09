@@ -1,6 +1,7 @@
 import type { SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
-import { format as _format, expand } from '../src/index.ts';
+import { expand } from '../src/index.ts';
+import { format as _format } from './__utils__/format.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { listNotOneValue } from './__utils__/listNotOneValue.ts';
 import { listsNotOneValue } from './__utils__/listsNotOneValue.ts';

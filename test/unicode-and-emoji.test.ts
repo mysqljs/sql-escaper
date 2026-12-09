@@ -1,5 +1,6 @@
 import { assert, describe, it } from 'poku';
-import { escapeId, format } from '../src/index.ts';
+import { escapeId } from '../src/index.ts';
+import { format } from './__utils__/format.ts';
 
 describe('Unicode: text outside ASCII is written as given', () => {
   const texts = [

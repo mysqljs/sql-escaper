@@ -14,9 +14,9 @@ import {
   escape,
   escapeId,
   expand,
-  format,
   toPositional,
 } from '../../lib/index.mjs';
+import { createPlanCheck, createPlanTally } from '../plans.js';
 import {
   nothingPlaced,
   placeExpanded,
@@ -28,6 +28,9 @@ import { callSource, sourceOf } from './source.js';
 import { constant } from './values.js';
 
 const settingNames = ['timezone', 'sqlMode'];
+
+/** Each format call the check makes also goes through a plan, which must write or throw what format does: the plain-object form reuses one plan for the same settings across consecutive calls on one query, and the createOptions form compiles one for each call. */
+export const planTally = createPlanTally();
 const helperForms =
   'escape with the settings the call passed in its options, as a plain object and through createOptions';
 const qualifiedNames = { unsafe: { qualifiedNames: true } };
@@ -126,6 +129,9 @@ const givenSettingsKey = (callArguments) =>
       .filter((name) => Object.hasOwn(callArguments, name))
       .map((name) => callArguments[name])
   );
+
+const formatSettingsKey = ({ stringifyObjects, timezone, sqlMode }) =>
+  settingsKey(stringifyObjects, timezone, sqlMode);
 
 const preparedForFormat = createPreparedOptions();
 const preparedForEscape = createPreparedOptions();
@@ -268,23 +274,21 @@ export const shapes = {
     forms: [
       {
         name: 'createOptions',
-        call: (callArguments) =>
-          format(
-            callArguments.sql.build(),
-            formatValuesOf(callArguments),
-            preparedForFormat(
-              settingsKey(
-                callArguments.stringifyObjects,
-                callArguments.timezone,
-                callArguments.sqlMode
-              ),
-              () =>
-                driverOptionsOf(
-                  callArguments,
-                  formatUnsafeUses(callArguments.stringifyObjects.build())
-                )
+        call: (callArguments) => {
+          const sql = callArguments.sql.build();
+          const values = formatValuesOf(callArguments);
+
+          return createPlanCheck(
+            planTally,
+            sql,
+            preparedForFormat(formatSettingsKey(callArguments), () =>
+              driverOptionsOf(
+                callArguments,
+                formatUnsafeUses(callArguments.stringifyObjects.build())
+              )
             )
-          ),
+          )(values);
+        },
         source: (callArguments) =>
           callSource('format', [
             callArguments.sql.source(),
@@ -294,15 +298,20 @@ export const shapes = {
       },
       {
         name: 'plain object',
-        call: (callArguments) =>
-          format(
-            callArguments.sql.build(),
-            formatValuesOf(callArguments),
+        call: (callArguments) => {
+          const sql = callArguments.sql.build();
+          const values = formatValuesOf(callArguments);
+
+          return createPlanCheck(
+            planTally,
+            sql,
             optionsOf(
               callArguments,
               formatUnsafeUses(callArguments.stringifyObjects.build())
-            )
-          ),
+            ),
+            `plain object ${formatSettingsKey(callArguments)}`
+          )(values);
+        },
         source: (callArguments) =>
           callSource('format', [
             callArguments.sql.source(),

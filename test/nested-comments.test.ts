@@ -1,8 +1,9 @@
 import type { SqlMode, SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
-import { format, raw, toPositional } from '../src/index.ts';
+import { raw, toPositional } from '../src/index.ts';
 import { commentDelimiterAt } from './__utils__/commentDelimiterAt.ts';
 import { divergentCommentEndAt } from './__utils__/divergentCommentEndAt.ts';
+import { format } from './__utils__/format.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { joinedCommentAt } from './__utils__/joinedCommentAt.ts';
 import { overlappingCommentStartAt } from './__utils__/overlappingCommentStartAt.ts';

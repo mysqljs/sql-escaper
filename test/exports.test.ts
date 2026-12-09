@@ -7,6 +7,7 @@ describe('Exports: the package entry exports only what it documents', () => {
 
     assert.deepStrictEqual(names, [
       'EXPAND_SYMBOL',
+      'compile',
       'createOptions',
       'escape',
       'escapeId',

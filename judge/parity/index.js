@@ -1,4 +1,6 @@
 import process from 'node:process';
+import { describePlanTally } from '../plans.js';
+import { planTally } from './calls.js';
 import {
   countsOf,
   findChangedCounts,
@@ -66,6 +68,7 @@ const unexplained = Array.from(tally.unexplained.values()).reduce(
   0
 );
 const failed =
+  planTally.disagreed > 0 ||
   missingHeadings.length > 0 ||
   problem !== undefined ||
   changedCounts.length > 0 ||
@@ -80,6 +83,10 @@ if (verbose || failed) {
 } else printSummary(tally);
 
 console.log(`\nChecked in ${secondsSince(start)} seconds`);
+console.log(`\n${describePlanTally(planTally)}`);
+
+for (const disagreement of planTally.disagreements)
+  console.error(JSON.stringify(disagreement));
 
 for (const heading of missingHeadings)
   console.error(

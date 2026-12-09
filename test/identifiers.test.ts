@@ -6,14 +6,8 @@ import type {
 import { Buffer } from 'node:buffer';
 import vm from 'node:vm';
 import { assert, describe, it } from 'poku';
-import {
-  createOptions,
-  escape,
-  escapeId,
-  expand,
-  format,
-  raw,
-} from '../src/index.ts';
+import { createOptions, escape, escapeId, expand, raw } from '../src/index.ts';
+import { format } from './__utils__/format.ts';
 import { noOwnName } from './__utils__/noOwnName.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 import { withoutStringForm } from './__utils__/withoutStringForm.ts';

@@ -1,6 +1,7 @@
 import type { ExpandOptions, SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
-import { expand, format, raw } from '../src/index.ts';
+import { expand, raw } from '../src/index.ts';
+import { format } from './__utils__/format.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
 import { withoutPrototype } from './__utils__/withoutPrototype.ts';
 

@@ -7,12 +7,12 @@ import {
   escape,
   escapeId,
   expand,
-  format,
   isExpand,
   raw,
   toPositional,
 } from '../src/index.ts';
 import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
+import { format } from './__utils__/format.ts';
 import { invalidTimezone } from './__utils__/invalidTimezone.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { listNotOneValue } from './__utils__/listNotOneValue.ts';

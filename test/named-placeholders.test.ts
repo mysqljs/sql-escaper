@@ -1,7 +1,8 @@
 import type { PositionalQuery, SqlMode } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
-import { format, toPositional } from '../src/index.ts';
+import { toPositional } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
+import { format } from './__utils__/format.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
 
 type Conversion = {
