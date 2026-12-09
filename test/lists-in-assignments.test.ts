@@ -272,9 +272,9 @@ describe('Lists in assignments: a list is written where it is not the whole valu
     {
       name: 'in a SELECT after the statement with the SET clause',
       written: {
-        sql: 'UPDATE t SET a = 1; SELECT b = ? FROM t',
+        sql: 'UPDATE t SET a = 1; SELECT b = ?, c FROM t',
         values: [twoValues],
-        expected: 'UPDATE t SET a = 1; SELECT b = 1, 2 FROM t',
+        expected: 'UPDATE t SET a = 1; SELECT b = 1, 2, c FROM t',
       },
       refused: { sql: 'UPDATE t SET a = 1, b = ?', values: [twoValues] },
     },
