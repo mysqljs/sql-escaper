@@ -25,17 +25,24 @@ const describeOutcome = (outcome) => {
 
 const hasValuesToWrite = (values) => Array.isArray(values) && values.length > 0;
 
-/** Counts the calls checked against a plan, keeps the first ones where the plan writes or throws something other than format, and keeps the plans a caller asked to reuse, by key and query. */
+/** Counts the calls checked against a plan, keeps the first ones where the plan writes or throws something other than format, and keeps, by key, the plans a caller asked to reuse for the last query it checked. */
 export const createPlanTally = () => ({
   checked: 0,
   reused: 0,
   disagreed: 0,
   disagreements: [],
+  plansQuery: undefined,
   plans: new Map(),
 });
 
 const keptPlan = (tally, key, sql, options) => {
-  const kept = tally.plans.get(key)?.get(sql);
+  if (tally.plansQuery !== sql) {
+    tally.plansQuery = sql;
+    // Replaced, not cleared: clearing took the parity check 1.4 seconds longer on Bun
+    tally.plans = new Map();
+  }
+
+  const kept = tally.plans.get(key);
 
   if (kept !== undefined) {
     tally.reused++;
@@ -44,14 +51,8 @@ const keptPlan = (tally, key, sql, options) => {
   }
 
   const compiled = outcomeOf(() => compile(sql, options));
-  let plans = tally.plans.get(key);
 
-  if (plans === undefined) {
-    plans = new Map();
-    tally.plans.set(key, plans);
-  }
-
-  plans.set(sql, compiled);
+  tally.plans.set(key, compiled);
 
   return compiled;
 };
@@ -59,7 +60,7 @@ const keptPlan = (tally, key, sql, options) => {
 /**
  * Returns a function that formats the query with each array of values as `format` does, and checks the call through a plan, compiled once after the first call to `format`.
  *
- * With a `key`, the plan is kept under it and the query, and every check given the same key and query reuses it: the key must stand for options that `format` reads the same way.
+ * With a `key`, the plan is kept under it until a check given a key moves to another query, and every check given the same key and query until then reuses it: the key must stand for options that `format` reads the same way. Keeping the plans of every query took the parity check's peak memory from 200 MB to 1 GB.
  *
  * Where `format` writes no value, it reads no option, so an error `compile` throws for the options has nothing to match.
  */
