@@ -1,5 +1,5 @@
 import { assert, describe, it } from 'poku';
-import { format } from '../src/index.ts';
+import { format } from './__utils__/format.ts';
 
 describe('Delimiters: a value that holds semicolons, quotes, or line breaks stays one escaped string', () => {
   const texts = [

@@ -8,9 +8,10 @@ import type {
 import { Buffer } from 'node:buffer';
 import { Temporal as TemporalPolyfill } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
-import { escape, expand, format, isExpand, raw } from '../src/index.ts';
+import { escape, expand, isExpand, raw } from '../src/index.ts';
 import { callWith } from './__utils__/callWith.ts';
 import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
+import { format } from './__utils__/format.ts';
 import { listNotOneValue } from './__utils__/listNotOneValue.ts';
 import { listsNotOneValue } from './__utils__/listsNotOneValue.ts';
 import { listsOfOneValue } from './__utils__/listsOfOneValue.ts';

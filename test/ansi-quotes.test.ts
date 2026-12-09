@@ -1,6 +1,7 @@
 import type { SqlMode, SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
-import { format, raw } from '../src/index.ts';
+import { raw } from '../src/index.ts';
+import { format } from './__utils__/format.ts';
 
 const ansiQuotes: SqlMode = { ansiQuotes: true };
 

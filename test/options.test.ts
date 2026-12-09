@@ -5,10 +5,10 @@ import {
   escape,
   escapeId,
   expand,
-  format,
   toPositional,
 } from '../src/index.ts';
 import { callWith } from './__utils__/callWith.ts';
+import { format } from './__utils__/format.ts';
 import { invalidTimezone } from './__utils__/invalidTimezone.ts';
 import { notBoolean } from './__utils__/notBoolean.ts';
 import { notObject } from './__utils__/notObject.ts';

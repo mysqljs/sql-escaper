@@ -1,8 +1,9 @@
 import type { SqlMode, SqlValue, TemporalValue } from '../src/index.ts';
 import { Buffer } from 'node:buffer';
 import { assert, describe, it } from 'poku';
-import { escape, expand, format, raw, toPositional } from '../src/index.ts';
+import { escape, expand, raw, toPositional } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
+import { format } from './__utils__/format.ts';
 import { notBoolean } from './__utils__/notBoolean.ts';
 
 const noBackslashEscapes: SqlMode = { noBackslashEscapes: true };

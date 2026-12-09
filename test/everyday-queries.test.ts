@@ -3,15 +3,9 @@ import type { NonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { Buffer } from 'node:buffer';
 import vm from 'node:vm';
 import { assert, describe, it } from 'poku';
-import {
-  createOptions,
-  escape,
-  escapeId,
-  expand,
-  format,
-  raw,
-} from '../src/index.ts';
+import { createOptions, escape, escapeId, expand, raw } from '../src/index.ts';
 import { callWith } from './__utils__/callWith.ts';
+import { format } from './__utils__/format.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { notObject } from './__utils__/notObject.ts';

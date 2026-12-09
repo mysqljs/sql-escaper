@@ -1,5 +1,5 @@
 import { assert, describe, it } from 'poku';
-import { format } from '../src/index.ts';
+import { format } from './__utils__/format.ts';
 
 describe('Literals and comments: a placeholder inside them is never bound', () => {
   const values = [7, 'bob'];
