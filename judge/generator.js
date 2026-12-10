@@ -1,4 +1,4 @@
-import { canaries } from './canaries.js';
+import { dollarCanary } from './canaries.js';
 import { createRandom } from './random.js';
 
 const words = [
@@ -228,8 +228,8 @@ export const createRoutineGenerator = (seed) => {
   const valueOf = (tag, slot) => {
     const roll = random() % 100;
 
-    if (roll < 65) return canaries.dollar(tag, slot);
-    if (roll < 75) return canaries.dollar(pick(tags), slot);
+    if (roll < 65) return dollarCanary(tag, slot);
+    if (roll < 75) return dollarCanary(pick(tags), slot);
     if (roll < 85) return `plain ${slot}`;
     if (roll < 93) return pick([1, 15]);
 

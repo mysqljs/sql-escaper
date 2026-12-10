@@ -66,7 +66,7 @@ export const closeSessions = (sessions) => {
   for (const { connection } of sessions) connection.destroy();
 };
 
-const isRejectedQuery = (error) =>
+export const isRejectedQuery = (error) =>
   typeof error.sqlState === 'string' && error.fatal !== true;
 
 export const firstRowOf = async ({ name, connection }, sql) => {

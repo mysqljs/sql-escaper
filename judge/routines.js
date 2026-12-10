@@ -1,14 +1,19 @@
 import { escape } from '../lib/index.mjs';
 import { createRoutineGenerator } from './generator.js';
 import { createPlanCheck, createPlanTally } from './plans.js';
-import { closeSessions, openSessions, servers } from './servers.js';
+import {
+  closeSessions,
+  isRejectedQuery,
+  openSessions,
+  servers,
+} from './servers.js';
 
 const database = 'judge_routines';
 const statementsPerDatabase = 1000;
 const findingsKept = 10;
 const routineName = 'routine()';
 
-// The probe writes a string literal for each value, so the server itself shows which placeholders sit inside the body
+// Written at each placeholder of the probe: the body the server stores holds the token of each placeholder inside it
 const tokenOf = (slot) => `'Token${slot}'`;
 
 const tryFormat = (formatWithPlan, values) => {
@@ -64,7 +69,7 @@ const createRoutine = async ({ connection }, sql, name) => {
   try {
     await connection.query(sql.replace(routineName, `${name}()`));
   } catch (error) {
-    if (typeof error.sqlState === 'string') return null;
+    if (isRejectedQuery(error)) return null;
 
     throw error;
   }

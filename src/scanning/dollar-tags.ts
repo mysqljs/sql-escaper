@@ -94,25 +94,38 @@ export const findTextEnd = (
   return -1;
 };
 
-/** Whether the text from `start` to `end` holds what servers without dollar-quoted text read as the start or the end of a string, an identifier, or a comment. */
+// At a character of DELIMITER_STARTS, where a quote, a backtick, or a hash is a delimiter on its own
+const formsDelimiterAt = (
+  sql: string,
+  position: number,
+  code: number
+): boolean => {
+  const nextCode = sql.charCodeAt(position + 1);
+
+  if (code === charCode.dash)
+    return formsDashComment(code, nextCode, sql.charCodeAt(position + 2));
+  if (code === charCode.slash || code === charCode.asterisk)
+    return formsCommentDelimiter(code, nextCode);
+
+  return true;
+};
+
+/** Whether the body of the dollar-quoted text that starts at `opener` and ends at `textEnd` holds what servers without dollar-quoted text read as the start or the end of a string, an identifier, or a comment. */
 export const holdsContextDelimiter = (
   sql: string,
-  start: number,
-  end: number
+  opener: number,
+  tagEnd: number,
+  textEnd: number
 ): boolean => {
-  for (let position = start; position < end; position++) {
+  const bodyEnd = textEnd - (tagEnd - opener) - 1;
+
+  for (let position = tagEnd + 1; position < bodyEnd; position++) {
     const code = sql.charCodeAt(position);
 
-    if (code >= 128 || DELIMITER_STARTS[code] === 0) continue;
-
-    const nextCode = sql.charCodeAt(position + 1);
-
     if (
-      code === charCode.dash
-        ? formsDashComment(code, nextCode, sql.charCodeAt(position + 2))
-        : code === charCode.slash || code === charCode.asterisk
-          ? formsCommentDelimiter(code, nextCode)
-          : true
+      code < 128 &&
+      DELIMITER_STARTS[code] === 1 &&
+      formsDelimiterAt(sql, position, code)
     )
       return true;
   }

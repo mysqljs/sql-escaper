@@ -27,8 +27,7 @@ import {
 // Counts the executable comment and optimizer hint openers that a scan reads as SQL: a */* or /*/ can only hide a placeholder after one
 export let executableOpenersScanned = 0;
 
-/** Counts the `$` that a scan reads as SQL where it may start dollar-quoted text, or with only name characters between it and a `?`, or a dot right before it and only name characters between that dot and a `?`: MySQL 8.1 and later may read a value differently only after or next to one. */
-// A property and not a module variable: reading a module variable before and after a call cost format about 17 more CPU instructions per call on Node, and this property none measurable
+// Counts the $ that a scan reads as SQL where MySQL 8.1 and later may read a value after or next to it differently. A property and not a module variable: reading a module variable before and after a call cost format about 17 more CPU instructions per call on Node, and this property none measurable
 export const dollarSignsScanned = { count: 0 };
 
 // Returns the end of the name that holds the $, which a placeholder search reads past
@@ -62,8 +61,7 @@ const skipDollarQuotedText = (sql: string, dollar: number): number => {
     const textEnd = findTextEnd(sql, opener, tagEnd);
 
     if (textEnd === -1) return sql.length;
-    if (holdsContextDelimiter(sql, tagEnd + 1, textEnd - (tagEnd - opener) - 1))
-      return ~opener;
+    if (holdsContextDelimiter(sql, opener, tagEnd, textEnd)) return ~opener;
 
     opener = textEnd;
     tagEnd =

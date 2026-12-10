@@ -50,7 +50,7 @@ const readDollarSign = (reader: DollarQuoteReader, dollar: number): number => {
 
   reader.textEnd = textEnd;
 
-  if (holdsContextDelimiter(sql, tagEnd + 1, textEnd - (tagEnd - dollar) - 1))
+  if (holdsContextDelimiter(sql, dollar, tagEnd, textEnd))
     diverge(reader, textEnd, dollarQuotedTextLocation.afterText);
 
   return textEnd;
