@@ -36,7 +36,7 @@ const findValueAt = (reader: DollarQuoteReader, valueCount: number): number => {
   let valuesIndex = 0;
   let placeholderPosition = findNextPlaceholder(sql, 0, scanFlags);
 
-  while (valuesIndex < valueCount && placeholderPosition !== -1) {
+  while (placeholderPosition !== -1) {
     let placeholderEnd = placeholderPosition + 1;
 
     while (sql.charCodeAt(placeholderEnd) === charCode.questionMark)
@@ -51,6 +51,8 @@ const findValueAt = (reader: DollarQuoteReader, valueCount: number): number => {
         return placeholderPosition;
 
       valuesIndex++;
+
+      if (valuesIndex === valueCount) return -1;
     }
 
     placeholderPosition = findNextPlaceholder(sql, placeholderEnd, scanFlags);

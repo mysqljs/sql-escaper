@@ -2,9 +2,15 @@ import {
   charCode,
   isDigit,
   joinsFollowingDollar,
+  MAY_OPEN_QUOTE_OR_COMMENT,
   skipNameCharacters,
 } from './characters.js';
 import { formsCommentDelimiter, formsDashComment } from './comment-syntax.js';
+
+// The characters that start a quote, a comment, or the end of a comment
+const DELIMITER_STARTS = MAY_OPEN_QUOTE_OR_COMMENT.slice();
+
+DELIMITER_STARTS[charCode.asterisk] = 1;
 
 export const dollarSign = {
   inName: -1,
@@ -96,15 +102,17 @@ export const holdsContextDelimiter = (
 ): boolean => {
   for (let position = start; position < end; position++) {
     const code = sql.charCodeAt(position);
+
+    if (code >= 128 || DELIMITER_STARTS[code] === 0) continue;
+
     const nextCode = sql.charCodeAt(position + 1);
 
     if (
-      code === charCode.singleQuote ||
-      code === charCode.doubleQuote ||
-      code === charCode.backtick ||
-      code === charCode.hash ||
-      formsCommentDelimiter(code, nextCode) ||
-      formsDashComment(code, nextCode, sql.charCodeAt(position + 2))
+      code === charCode.dash
+        ? formsDashComment(code, nextCode, sql.charCodeAt(position + 2))
+        : code === charCode.slash || code === charCode.asterisk
+          ? formsCommentDelimiter(code, nextCode)
+          : true
     )
       return true;
   }

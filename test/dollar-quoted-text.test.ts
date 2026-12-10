@@ -357,6 +357,16 @@ describe('Dollar-quoted text: a value goes where every server reads SQL', () => 
     );
   });
 
+  it('should write the values before text with one left over, but not a value after text that holds a quote', () => {
+    const actual = format('SELECT ?, $$ x $$', [1, 2]);
+
+    assert.strictEqual(actual, 'SELECT 1, $$ x $$');
+    assert.throws(
+      () => format("SELECT ?, $$ 'x' $$, ?", [1, 2, 3]),
+      placeholderAfterDollarQuotedTextAt(21, 10)
+    );
+  });
+
   it('should reject a value inside text only when the values reach it', () => {
     const actual = format('SELECT ?, $$ ? $$', [1]);
 

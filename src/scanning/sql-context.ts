@@ -145,6 +145,11 @@ export const skipSqlContext = (
 ): number => {
   const currentCode = sql.charCodeAt(position);
 
+  if (currentCode === charCode.dollar)
+    return (modeFlags & scanFlag.skipDollarQuotedText) === 0
+      ? skipDollarSign(sql, position)
+      : skipDollarQuotedText(sql, position);
+
   if (
     currentCode === charCode.singleQuote ||
     currentCode === charCode.doubleQuote
@@ -203,11 +208,6 @@ export const skipSqlContext = (
 
     return commentEnd === -1 ? sql.length : commentEnd + 2;
   }
-
-  if (currentCode === charCode.dollar)
-    return (modeFlags & scanFlag.skipDollarQuotedText) === 0
-      ? skipDollarSign(sql, position)
-      : skipDollarQuotedText(sql, position);
 
   return -1;
 };
