@@ -9,10 +9,9 @@ import { NOT_SEARCHED } from '../sentinels.js';
 import { commentConflict } from './conflicts.js';
 import { recordConflict } from './reader-state.js';
 import {
-  endSkippedComment,
+  endComments,
   NESTING_STATES,
-  nestInSkippedComment,
-  SKIPPED_COMMENT_NESTS,
+  nestInSkippedComments,
   SKIPPING_STATES,
   TOKENIZING_STATES,
 } from './reading-states.js';
@@ -33,10 +32,10 @@ const passHiddenDelimiters = (
     const nextCode = sql.charCodeAt(index + 1);
 
     if ((current & NESTING_STATES) !== 0 && opensBlockComment(code, nextCode)) {
-      current = nestInSkippedComment(current);
+      current = nestInSkippedComments(current);
       index++;
     } else if (closesBlockComment(code, nextCode)) {
-      current = endSkippedComment(current);
+      current = endComments(current);
       index++;
 
       if ((current & TOKENIZING_STATES) !== 0) return ~(index + 1);
@@ -128,8 +127,8 @@ export const readSkippedText = (
     skipperNests &&
     indexOfHiddenCommentDelimiter(reader.sql, start, end, false) === -1
   ) {
-    reader.mySqlStates = SKIPPED_COMMENT_NESTS[reader.mySqlStates]!;
-    reader.mariaDbStates = SKIPPED_COMMENT_NESTS[reader.mariaDbStates]!;
+    reader.mySqlStates = nestInSkippedComments(reader.mySqlStates);
+    reader.mariaDbStates = nestInSkippedComments(reader.mariaDbStates);
 
     return;
   }

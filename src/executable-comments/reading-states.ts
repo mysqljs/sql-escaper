@@ -1,140 +1,131 @@
 import { charCode } from '../scanning/characters.js';
 
-/** How one server reads the text at a point. */
+const COMMENT_IN_SHIFT = 1;
+
+const commentIn = (readings: number): number => readings << COMMENT_IN_SHIFT;
+
+const outside = 1;
+
+const running = 4;
+
+const skippedInRunning = 16;
+
+const skipped = 64;
+
+const plain = 256;
+
+const strayComment = commentIn(outside);
+
+const commentInRunning = commentIn(running);
+
+const commentInSkippedInRunning = commentIn(skippedInRunning);
+
+const commentInSkipped = commentIn(skipped);
+
+/** How one server reads the text at a point. A set of them holds a reading for each way the versions of that server may read the query. */
 export const readingState = {
-  outside: 1,
-  strayComment: 2,
-  running: 4,
-  commentInRunning: 8,
-  skippedInRunning: 16,
-  commentInSkippedInRunning: 32,
-  skipped: 64,
-  commentInSkipped: 128,
-  plain: 256,
+  outside,
+  strayComment,
+  running,
+  commentInRunning,
+  skippedInRunning,
+  commentInSkippedInRunning,
+  skipped,
+  commentInSkipped,
+  plain,
 } as const;
 
-const READING_STATE_SETS = 512;
+const READING_STATE_BITS = 9;
 
-export const OUTSIDE_STATES = readingState.outside | readingState.strayComment;
+const READING_STATES = (1 << READING_STATE_BITS) - 1;
 
-export const TOKENIZING_STATES = readingState.outside | readingState.running;
+export const OUTSIDE_STATES = outside | strayComment;
 
-export const NESTING_STATES =
-  readingState.skipped | readingState.skippedInRunning;
+export const TOKENIZING_STATES = outside | running;
+
+export const NESTING_STATES = skipped | skippedInRunning;
 
 export const NON_NESTING_SKIPPING_STATES =
-  readingState.strayComment |
-  readingState.commentInRunning |
-  readingState.commentInSkippedInRunning |
-  readingState.commentInSkipped |
-  readingState.plain;
+  strayComment |
+  commentInRunning |
+  commentInSkippedInRunning |
+  commentInSkipped |
+  plain;
 
-export const COMMENT_IN_SQL_STATES =
-  readingState.strayComment |
-  readingState.commentInRunning |
-  readingState.plain;
+export const COMMENT_IN_SQL_STATES = strayComment | commentInRunning | plain;
 
 export const SKIPPING_STATES = NESTING_STATES | NON_NESTING_SKIPPING_STATES;
 
-export const INSIDE_STATES = (READING_STATE_SETS - 1) & ~OUTSIDE_STATES;
+export const INSIDE_STATES = READING_STATES & ~OUTSIDE_STATES;
 
-const buildTransition = (
-  successorsOf: (state: number) => number
-): Uint16Array => {
-  const table = new Uint16Array(READING_STATE_SETS);
+const COMMENT_IN_STATES = commentIn(TOKENIZING_STATES | NESTING_STATES);
 
-  for (let states = 1; states < READING_STATE_SETS; states++)
-    table[states] =
-      table[states & (states - 1)]! | successorsOf(states & -states);
+const shiftBetween = (from: number, to: number): number =>
+  Math.clz32(to) - Math.clz32(from);
 
-  return table;
-};
+const RUNNING_TO_OUTSIDE = shiftBetween(running, outside);
 
-export const endSkippedComment = (state: number): number => {
-  switch (state) {
-    case readingState.strayComment:
-    case readingState.skipped:
-    case readingState.plain:
-      return readingState.outside;
-    case readingState.commentInRunning:
-    case readingState.skippedInRunning:
-      return readingState.running;
-    case readingState.commentInSkippedInRunning:
-      return readingState.skippedInRunning;
-    case readingState.commentInSkipped:
-      return readingState.skipped;
-    default:
-      return state;
-  }
-};
+const SKIPPED_IN_RUNNING_TO_RUNNING = shiftBetween(skippedInRunning, running);
 
-const endComment = (state: number): number =>
-  state === readingState.running
-    ? readingState.outside
-    : endSkippedComment(state);
+const SKIPPED_TO_OUTSIDE = shiftBetween(skipped, outside);
 
-export const nestInSkippedComment = (state: number): number => {
-  if (state === readingState.skipped) return readingState.commentInSkipped;
-  if (state === readingState.skippedInRunning)
-    return readingState.commentInSkippedInRunning;
+const PLAIN_TO_OUTSIDE = shiftBetween(plain, outside);
 
-  return state;
-};
+const toOpening = (fromOutside: number, fromRunning: number): number =>
+  fromOutside | (fromRunning << READING_STATE_BITS);
 
-const openPlainComment = (state: number): number =>
-  state === readingState.running
-    ? readingState.commentInRunning
-    : nestInSkippedComment(state);
+const PLAIN_COMMENT_OPENING = toOpening(outside, commentInRunning);
 
-const openRunningComment = (state: number): number =>
-  state === readingState.outside
-    ? readingState.running
-    : nestInSkippedComment(state);
+const NON_NESTING_COMMENT_OPENING = toOpening(plain, commentInRunning);
 
-const openVersionedComment = (state: number): number => {
-  if (state === readingState.outside)
-    return readingState.running | readingState.skipped;
-  if (state === readingState.running)
-    return readingState.running | readingState.skippedInRunning;
+const RUNNING_COMMENT_OPENING = toOpening(running, running);
 
-  return nestInSkippedComment(state);
-};
+const VERSIONED_COMMENT_OPENING = toOpening(
+  running | skipped,
+  running | skippedInRunning
+);
 
-const openNonNestingComment = (state: number): number =>
-  state === readingState.outside ? readingState.plain : openPlainComment(state);
+const movedTo = (states: number, from: number, to: number): number =>
+  (states & from) === 0 ? 0 : to;
 
-export const SKIPPED_COMMENT_ENDS = buildTransition(endSkippedComment);
+export const nestInSkippedComments = (states: number): number =>
+  (states & ~NESTING_STATES) | commentIn(states & NESTING_STATES);
 
-export const COMMENT_ENDS = buildTransition(endComment);
+export const endComments = (states: number): number =>
+  (states & outside) |
+  ((states & COMMENT_IN_STATES) >>> COMMENT_IN_SHIFT) |
+  ((states & running) >>> RUNNING_TO_OUTSIDE) |
+  ((states & skippedInRunning) >>> SKIPPED_IN_RUNNING_TO_RUNNING) |
+  ((states & skipped) >>> SKIPPED_TO_OUTSIDE) |
+  ((states & plain) >>> PLAIN_TO_OUTSIDE);
 
-export const SKIPPED_COMMENT_NESTS = buildTransition(nestInSkippedComment);
+/** The readings of one server after a comment that server reads as `opening` opens. */
+export const openComments = (states: number, opening: number): number =>
+  nestInSkippedComments(states & ~TOKENIZING_STATES) |
+  movedTo(states, outside, opening & READING_STATES) |
+  movedTo(states, running, opening >>> READING_STATE_BITS);
 
-export const PLAIN_COMMENT_OPENS = buildTransition(openPlainComment);
-
-const RUNNING_COMMENT_OPENS = buildTransition(openRunningComment);
-
-const VERSIONED_COMMENT_OPENS = buildTransition(openVersionedComment);
-
-const NON_NESTING_COMMENT_OPENS = buildTransition(openNonNestingComment);
+export const openPlainComments = (states: number): number =>
+  openComments(states, PLAIN_COMMENT_OPENING);
 
 /** How MySQL, or MariaDB when `readsMariaDbMarker`, opens the executable comment or hint at `opener`, where `isVersioned` tells whether MariaDB reads a version in it. */
-export const openingTransitionOf = (
+export const openingOf = (
   sql: string,
   opener: number,
   isVersioned: boolean,
   readsMariaDbMarker: boolean
-): Uint16Array => {
+): number => {
   const marker = sql.charCodeAt(opener + 2);
 
   if (
     marker === charCode.plus ||
     (marker === charCode.uppercaseM && !readsMariaDbMarker)
   )
-    return NON_NESTING_COMMENT_OPENS;
+    return NON_NESTING_COMMENT_OPENING;
 
   // MySQL runs /*!! as an executable comment without a version
   return isVersioned &&
     (readsMariaDbMarker || sql.charCodeAt(opener + 3) !== charCode.exclamation)
-    ? VERSIONED_COMMENT_OPENS
-    : RUNNING_COMMENT_OPENS;
+    ? VERSIONED_COMMENT_OPENING
+    : RUNNING_COMMENT_OPENING;
 };
