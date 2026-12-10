@@ -275,6 +275,21 @@ describe('Dollar-quoted text: a value next to a $ could decide where text starts
       sql: 'SELECT $a$ x $a$$b? FROM t',
       position: 18,
     },
+    {
+      name: 'right before a dot right before a tag',
+      sql: 'SELECT ?.$t$ x $t$',
+      position: 7,
+    },
+    {
+      name: 'before a number that ends in a dot right before a tag',
+      sql: 'SELECT ?1.$t$ x $t$',
+      position: 7,
+    },
+    {
+      name: 'right before a dot right before a $ that starts a name',
+      sql: 'SELECT ?.$t FROM t',
+      position: 7,
+    },
   ];
 
   for (const { name, sql, position } of cases)

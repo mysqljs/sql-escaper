@@ -970,7 +970,7 @@ So that no value lands where one server reads text and another reads SQL, `forma
 - Inside dollar-quoted text. Text that never closes runs to the end of the query.
 - After dollar-quoted text that holds a quote, a backtick, `#`, `--` followed by whitespace, `/*`, or `*/`, since other servers read the rest of the query differently.
 - After a `$tag$` right after a digit, a dot, or a character outside ASCII, or with a character outside ASCII in its tag, since servers may disagree on whether it starts dollar-quoted text.
-- Next to a `$`, or next to a name that holds one, since its value could decide whether dollar-quoted text starts there.
+- Next to a `$`, next to a name that holds one, or before a dot right before a `$`, since its value could decide whether dollar-quoted text starts there: `1.$t$` starts text, and `` `a`.$t$ `` does not.
 
 **MySQL** also accepts a routine body written as a string, so the whole body can be a value, as in `CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT AS ?`.
 

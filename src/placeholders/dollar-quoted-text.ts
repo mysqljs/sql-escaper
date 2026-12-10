@@ -12,15 +12,22 @@ import {
 } from '../scanning/dollar-quoted-text.js';
 import { findNextPlaceholder } from './positional.js';
 
-// Only name characters stand between the placeholder and a $, on either side
+// Only name characters stand between the placeholder and a $, on either side, or before a dot right before a $ after it
 const touchesDollarSign = (
   sql: string,
   placeholderPosition: number,
   placeholderEnd: number
-): boolean =>
-  sql.charCodeAt(skipNameCharactersBefore(sql, placeholderPosition)) ===
-    charCode.dollar ||
-  sql.charCodeAt(skipNameCharacters(sql, placeholderEnd)) === charCode.dollar;
+): boolean => {
+  const after = skipNameCharacters(sql, placeholderEnd);
+  const nextCode = sql.charCodeAt(after);
+
+  return (
+    sql.charCodeAt(skipNameCharactersBefore(sql, placeholderPosition)) ===
+      charCode.dollar ||
+    nextCode === charCode.dollar ||
+    (nextCode === charCode.dot && sql.charCodeAt(after + 1) === charCode.dollar)
+  );
+};
 
 // Returns the position of the first placeholder that takes one of the first valueCount values where servers would read it differently, or -1
 const findValueAt = (reader: DollarQuoteReader, valueCount: number): number => {
@@ -79,7 +86,7 @@ export const rejectValueAt = (
     default:
       throw ambiguousSql(
         new TypeError(
-          `argument sql has a placeholder at position ${placeholderPosition} next to a $ or to a name that holds one, so its value could decide whether MySQL 8.1 and later start dollar-quoted text there: separate them with a space or parentheses`
+          `argument sql has a placeholder at position ${placeholderPosition} next to a $, to a name that holds one, or to a dot right before one, so its value could decide whether MySQL 8.1 and later start dollar-quoted text there: separate them with a space or parentheses`
         )
       );
   }

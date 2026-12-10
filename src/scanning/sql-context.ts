@@ -27,7 +27,7 @@ import {
 // Counts the executable comment and optimizer hint openers that a scan reads as SQL: a */* or /*/ can only hide a placeholder after one
 export let executableOpenersScanned = 0;
 
-/** Counts the `$` that a scan reads as SQL where it may start dollar-quoted text, or with only name characters between it and a `?`: MySQL 8.1 and later may read a value differently only after or next to one. */
+/** Counts the `$` that a scan reads as SQL where it may start dollar-quoted text, or with only name characters between it and a `?`, or a dot right before it and only name characters between that dot and a `?`: MySQL 8.1 and later may read a value differently only after or next to one. */
 // A property and not a module variable: reading a module variable before and after a call cost format about 17 more CPU instructions per call on Node, and this property none measurable
 export const dollarSignsScanned = { count: 0 };
 
@@ -35,13 +35,18 @@ export const dollarSignsScanned = { count: 0 };
 const skipDollarSign = (sql: string, dollar: number): number => {
   const startsToken = !joinsFollowingDollar(sql.charCodeAt(dollar - 1));
   const before = skipNameCharactersBefore(sql, dollar);
+  const previousCode = sql.charCodeAt(before);
   const after = skipNameCharacters(sql, dollar + 1);
   const nextCode = sql.charCodeAt(after);
 
   if (
-    sql.charCodeAt(before) === charCode.questionMark ||
+    previousCode === charCode.questionMark ||
     nextCode === charCode.questionMark ||
-    (startsToken && nextCode === charCode.dollar)
+    (startsToken && nextCode === charCode.dollar) ||
+    (before === dollar - 1 &&
+      previousCode === charCode.dot &&
+      sql.charCodeAt(skipNameCharactersBefore(sql, before)) ===
+        charCode.questionMark)
   )
     dollarSignsScanned.count = (dollarSignsScanned.count + 1) | 0;
 
