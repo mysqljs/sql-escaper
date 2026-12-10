@@ -14,7 +14,7 @@ import { NOT_SEARCHED } from '../sentinels.js';
 import {
   followsLetterOrComma,
   mayBeColumnValue,
-  mayFollowEquals,
+  mayFollowColumnEquals,
   mayStartAssignment,
 } from './set-assignment.js';
 
@@ -23,7 +23,7 @@ export const placeholderKind = {
   mayStartAssignment: 2,
   followsLetterOrComma: 4,
   mayBeColumnValue: 8,
-  mayFollowEquals: 16,
+  mayFollowColumnEquals: 16,
 } as const;
 
 export const SURROUNDINGS_PER_PLACEHOLDER = 4;
@@ -151,7 +151,9 @@ export const readQuery = (sql: string, modeFlags: number): SegmentMap => {
       (mayBeColumnValue(sql, start, end, firstExecutableCommentOpener)
         ? placeholderKind.mayBeColumnValue
         : 0) |
-      (mayFollowEquals(sql, start) ? placeholderKind.mayFollowEquals : 0);
+      (mayFollowColumnEquals(sql, start)
+        ? placeholderKind.mayFollowColumnEquals
+        : 0);
     surroundings[offset] =
       index === 0 || start - 1 > chunkStart
         ? sql.charCodeAt(start - 2)

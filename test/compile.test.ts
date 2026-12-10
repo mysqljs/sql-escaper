@@ -173,8 +173,54 @@ describe('compile: a plan reads and calls on each value what format does, as oft
       valuesOf: (log) => [logReads(new Set(['a']), 'set', log)],
     },
     {
+      name: 'an array of one raw value',
+      valuesOf: (log) => [logReads([raw('NOW()')], 'list', log)],
+    },
+    {
       name: 'an object written as text',
       valuesOf: (log) => [logReads({ a: 1 }, 'object', log)],
+    },
+    {
+      name: 'an object whose reading writes a SQL string elsewhere',
+      valuesOf: (log) => [
+        logReads(
+          Object.defineProperty({}, Symbol.toStringTag, {
+            get: () => {
+              now.format([{ toSqlString: () => 'NOW()' }]);
+            },
+          }),
+          'object',
+          log
+        ),
+      ],
+    },
+    {
+      name: 'an array whose only value throws on its second read',
+      valuesOf: () => {
+        const list: SqlValue[] = [];
+        let reads = 0;
+
+        Object.defineProperty(list, 0, {
+          get: () => {
+            if (reads++ === 1) throw new Error('read twice');
+
+            return 'a';
+          },
+          enumerable: true,
+        });
+
+        return [list];
+      },
+    },
+    {
+      name: 'a Set whose values method throws',
+      valuesOf: () => [
+        Object.defineProperty(new Set<SqlValue>(['a']), 'values', {
+          value: () => {
+            throw new Error('values called');
+          },
+        }),
+      ],
     },
   ];
 
@@ -210,20 +256,27 @@ describe('compile: a plan reads and calls on each value what format does, as oft
       name: 'an assignment that goes on after the value',
       sql: 'UPDATE t SET a = ? + 1 WHERE b = 2',
     },
+    { name: 'the whole value of a column', sql: 'UPDATE t SET a = ?' },
+    { name: 'a row compared with =', sql: 'SELECT * FROM t WHERE (a, b) = ?' },
     {
       name: 'a row compared with two spaces before =',
       sql: 'SELECT * FROM t WHERE (a, b)  = ?',
     },
+    { name: 'a list in IN (?)', sql: 'SELECT * FROM t WHERE a IN (?)' },
     {
       name: 'a list on a line of its own',
       sql: 'SELECT * FROM t WHERE a IN (\n  ?\n)',
+    },
+    {
+      name: 'a value right after a comma',
+      sql: 'SELECT * FROM t WHERE a IN (1,?)',
     },
     {
       name: 'an assignment in an executable comment',
       sql: '/*!40101 UPDATE t SET a = ? */',
     },
   ])
-    it(`should read each value as format does where it reads the shape of a list that is no column's whole value: ${name}`, () => {
+    it(`should read each value as format does, and write or throw what it does: ${name}`, () => {
       for (const kind of kinds)
         for (const options of [undefined, expandObjects]) {
           const { planned, formatted } = readsOf(sql, kind.valuesOf, options);
@@ -231,97 +284,6 @@ describe('compile: a plan reads and calls on each value what format does, as oft
           assert.deepStrictEqual(planned, formatted, kind.name);
         }
     });
-
-  for (const { name, sql } of [
-    { name: 'a list in IN (?)', sql: 'SELECT * FROM t WHERE a IN (?)' },
-    { name: 'a row compared with =', sql: 'SELECT * FROM t WHERE (a, b) = ?' },
-    {
-      name: 'a value right after a comma',
-      sql: 'SELECT * FROM t WHERE a IN (1,?)',
-    },
-  ])
-    it(`should read each value as format does where it reads no shape of a list: ${name}`, () => {
-      for (const kind of kinds)
-        for (const options of [undefined, expandObjects]) {
-          const { planned, formatted } = readsOf(sql, kind.valuesOf, options);
-
-          assert.deepStrictEqual(planned, formatted, kind.name);
-        }
-    });
-
-  it('should read a list of raw SQL bound to column = ? as format does, which writes it without reading its shape', () => {
-    const rawList: ValuesOf = (log) => [logReads([raw('NOW()')], 'list', log)];
-
-    for (const options of [undefined, expandObjects]) {
-      const { planned, formatted } = readsOf(
-        'UPDATE t SET a = ?',
-        rawList,
-        options
-      );
-
-      assert.deepStrictEqual(planned, formatted);
-    }
-  });
-
-  it('should read an object written as text as format does, even when reading it writes a SQL string elsewhere', () => {
-    const writesSqlStringWhenRead = (log: string[]): SqlValue[] => [
-      logReads(
-        Object.defineProperty({}, Symbol.toStringTag, {
-          get: () => {
-            now.format([{ toSqlString: () => 'NOW()' }]);
-          },
-        }),
-        'object',
-        log
-      ),
-    ];
-    const { planned, formatted } = readsOf(
-      'UPDATE t SET a = ?',
-      writesSqlStringWhenRead
-    );
-
-    assert.deepStrictEqual(planned, formatted);
-  });
-
-  it('should throw what format throws when the only value of a list throws on its second read', () => {
-    const sql = 'SELECT * FROM t WHERE a = ? + 1';
-    const plan = compile(sql);
-    const throwsOnSecondRead = (): SqlValue[] => {
-      const list: SqlValue[] = [];
-      let reads = 0;
-
-      Object.defineProperty(list, 0, {
-        get: () => {
-          if (reads++ === 1) throw new Error('read twice');
-
-          return 'a';
-        },
-        enumerable: true,
-      });
-
-      return [list];
-    };
-    const planned = thrownBy(() => plan.format(throwsOnSecondRead()));
-    const formatted = thrownBy(() => format(sql, throwsOnSecondRead()));
-
-    assert.deepStrictEqual(planned, formatted);
-  });
-
-  it('should throw what format throws when a Set throws from its values method', () => {
-    const sql = 'UPDATE t SET a = ? + 1 WHERE b = 2';
-    const plan = compile(sql);
-    const throwsFromValues = (): SqlValue[] => [
-      Object.defineProperty(new Set<SqlValue>(['a']), 'values', {
-        value: () => {
-          throw new Error('values called');
-        },
-      }),
-    ];
-    const planned = thrownBy(() => plan.format(throwsFromValues()));
-    const formatted = thrownBy(() => format(sql, throwsFromValues()));
-
-    assert.deepStrictEqual(planned, formatted);
-  });
 });
 
 describe('compile: it throws only what format throws whatever the values', () => {

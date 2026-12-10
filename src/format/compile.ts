@@ -182,7 +182,7 @@ const writeObjectWithoutExpansion = (
 
   if (
     !isDateValue &&
-    (kind & placeholderKind.mayFollowEquals) !== 0 &&
+    (kind & placeholderKind.mayFollowColumnEquals) !== 0 &&
     writesOnlyValues &&
     isList(value) &&
     isListNotOneValue(value) &&
@@ -226,7 +226,7 @@ const writeObjectNotExpandable = (
     rejectListBufferOrDateToSet();
 
   if (
-    (kind & placeholderKind.mayFollowEquals) !== 0 &&
+    (kind & placeholderKind.mayFollowColumnEquals) !== 0 &&
     sqlStringsWritten === sqlStringsBefore &&
     isList(value) &&
     isListNotOneValue(value) &&

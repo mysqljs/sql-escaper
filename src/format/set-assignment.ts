@@ -98,7 +98,7 @@ export const closesBeforeEquals = (
 };
 
 /** Whether the character before the placeholder, past at most one space, is an `=` with no `)` right before it, or whitespace: the test `format` runs before it reads the shape of a list bound to the placeholder. */
-export const mayFollowEquals = (
+export const mayFollowColumnEquals = (
   sql: string,
   placeholderPosition: number
 ): boolean => {
