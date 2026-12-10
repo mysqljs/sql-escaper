@@ -52,7 +52,8 @@ const findValueAt = (reader: DollarQuoteReader, valueCount: number): number => {
   return -1;
 };
 
-const rejectValueAt = (
+/** Throws the error for the placeholder at `placeholderPosition`, whose value servers would read differently around the dollar-quoted text that `reader` read. */
+export const rejectValueAt = (
   reader: DollarQuoteReader,
   placeholderPosition: number
 ): never => {

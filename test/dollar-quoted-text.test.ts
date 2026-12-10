@@ -353,6 +353,82 @@ describe('Dollar-quoted text: a value goes where every server reads SQL', () => 
   });
 });
 
+describe('Dollar-quoted text: toPositional rejects a placeholder after text or a $ that servers read differently', () => {
+  const values = { 0: 'first', a: 'a', b: 'b', c: 'c', id: 1 };
+  const afterText: Omit<Rejection, 'values'>[] = [
+    {
+      name: 'a name after text that holds a quote',
+      sql: "SELECT $$ 'a' $$, :c",
+      position: 18,
+      start: 7,
+    },
+    {
+      name: 'a question mark after text that holds a quote',
+      sql: "SELECT $$ 'a' $$, ?",
+      position: 18,
+      start: 7,
+    },
+    {
+      name: 'a name after text that holds a quote, with a question mark inside earlier text',
+      sql: "SELECT $t$, ? , $t$, $u$ ' $u$, :a, ' FROM vt",
+      position: 32,
+      start: 21,
+    },
+    {
+      name: 'a name after text that holds the end of the executable comment around it',
+      sql: 'SELECT /*!99999 $$ */ :a $$ */, :b',
+      position: 32,
+      start: 16,
+    },
+  ];
+  const afterDollarSign: Omit<Rejection, 'values'>[] = [
+    {
+      name: 'a name after a $ right after a digit',
+      sql: 'SELECT c1$t$ FROM t WHERE id = :id',
+      position: 31,
+      start: 9,
+    },
+    {
+      name: 'a name inside text that may start after a decimal number',
+      sql: 'SELECT 1.5$t$ :a $t$',
+      position: 14,
+      start: 10,
+    },
+    {
+      name: 'a name after text with a tag outside ASCII, right where other text closes',
+      sql: 'SELECT $a$ x $a$$é$ y $é$, :a',
+      position: 27,
+      start: 16,
+    },
+  ];
+
+  for (const { name, sql, position, start } of afterText)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values),
+        placeholderAfterDollarQuotedTextAt(position, start)
+      );
+    });
+
+  for (const { name, sql, position, start } of afterDollarSign)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values),
+        placeholderAfterDollarSignAt(position, start)
+      );
+    });
+
+  it('should convert the names before text that holds a quote, but reject one after it', () => {
+    const actual = toPositional("SELECT :a, $$ ' $$", values);
+
+    assert.deepStrictEqual(actual, { sql: "SELECT ?, $$ ' $$", values: ['a'] });
+    assert.throws(
+      () => toPositional("SELECT :a, $$ ' $$, :b", values),
+      placeholderAfterDollarQuotedTextAt(20, 11)
+    );
+  });
+});
+
 describe('Dollar-quoted text: toPositional leaves the placeholders inside it as written', () => {
   const cases: {
     name: string;

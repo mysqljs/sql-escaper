@@ -974,7 +974,7 @@ So that no value lands where one server reads text and another reads SQL, `forma
 
 **MySQL** also accepts a routine body written as a string, so the whole body can be a value, as in `CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT AS ?`.
 
-`toPositional` leaves the placeholders inside dollar-quoted text as written.
+`toPositional` leaves the placeholders inside dollar-quoted text as written, and throws the same `TypeError` as `format` for a placeholder after text or a `$` that servers read differently.
 
 ---
 

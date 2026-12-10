@@ -20,6 +20,7 @@ import { listNotOneValue } from './__utils__/listNotOneValue.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { noOwnName } from './__utils__/noOwnName.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
+import { placeholderAfterDollarQuotedTextAt } from './__utils__/placeholderAfterDollarQuotedTextAt.ts';
 import { placeholderInDollarQuotedTextAt } from './__utils__/placeholderInDollarQuotedTextAt.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
 import { sqlStringResultNotSql } from './__utils__/sqlStringResultNotSql.ts';
@@ -172,6 +173,17 @@ describe('Migrating from 1.x: a value inside dollar-quoted text throws, and a ro
           'hello',
         ]),
       placeholderInDollarQuotedTextAt(57, 48)
+    );
+  });
+
+  it('should throw for a name after text that servers read differently, which toPositional converted', () => {
+    assert.throws(
+      () =>
+        toPositional(
+          "CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT AS $$return 'hello'$$; SELECT :note",
+          { note: 'hello' }
+        ),
+      placeholderAfterDollarQuotedTextAt(75, 48)
     );
   });
 

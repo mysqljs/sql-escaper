@@ -4,6 +4,7 @@ import {
   joinsFollowingDollar,
   skipNameCharacters,
 } from './characters.js';
+import { formsCommentDelimiter, formsDashComment } from './comment-syntax.js';
 
 export const dollarSign = {
   inName: -1,
@@ -85,4 +86,28 @@ export const findTextEnd = (
   }
 
   return -1;
+};
+
+/** Whether the text from `start` to `end` holds what servers without dollar-quoted text read as the start or the end of a string, an identifier, or a comment. */
+export const holdsContextDelimiter = (
+  sql: string,
+  start: number,
+  end: number
+): boolean => {
+  for (let position = start; position < end; position++) {
+    const code = sql.charCodeAt(position);
+    const nextCode = sql.charCodeAt(position + 1);
+
+    if (
+      code === charCode.singleQuote ||
+      code === charCode.doubleQuote ||
+      code === charCode.backtick ||
+      code === charCode.hash ||
+      formsCommentDelimiter(code, nextCode) ||
+      formsDashComment(code, nextCode, sql.charCodeAt(position + 2))
+    )
+      return true;
+  }
+
+  return false;
 };

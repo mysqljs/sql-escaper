@@ -17,7 +17,12 @@ import {
   opensDashComment,
   versionStartOf,
 } from './comment-syntax.js';
-import { findOpenedTagEnd, findTextEnd } from './dollar-tags.js';
+import {
+  dollarSign,
+  findOpenedTagEnd,
+  findTextEnd,
+  holdsContextDelimiter,
+} from './dollar-tags.js';
 
 // Counts the executable comment and optimizer hint openers that a scan reads as SQL: a */* or /*/ can only hide a placeholder after one
 export let executableOpenersScanned = 0;
@@ -43,23 +48,28 @@ const skipDollarSign = (sql: string, dollar: number): number => {
   return after;
 };
 
-// Returns the end of the dollar-quoted text that starts at the $, and of any that starts right after it, or of the name that holds the $
+// Returns the end of the dollar-quoted text that starts at the $, and of any that starts right after it, or of the name that holds the $, or the bitwise NOT of the $ from which servers read the rest of the query differently
 const skipDollarQuotedText = (sql: string, dollar: number): number => {
-  let end = dollar;
-  let tagEnd = findOpenedTagEnd(sql, end, false);
+  let opener = dollar;
+  let tagEnd = findOpenedTagEnd(sql, opener, false);
 
   while (tagEnd >= 0) {
-    end = findTextEnd(sql, end, tagEnd);
+    const textEnd = findTextEnd(sql, opener, tagEnd);
 
-    if (end === -1) return sql.length;
+    if (textEnd === -1) return sql.length;
+    if (holdsContextDelimiter(sql, tagEnd + 1, textEnd - (tagEnd - opener) - 1))
+      return ~opener;
 
+    opener = textEnd;
     tagEnd =
-      sql.charCodeAt(end) === charCode.dollar
-        ? findOpenedTagEnd(sql, end, true)
-        : -1;
+      sql.charCodeAt(textEnd) === charCode.dollar
+        ? findOpenedTagEnd(sql, textEnd, true)
+        : dollarSign.inName;
   }
 
-  return end === dollar ? skipDollarSign(sql, dollar) : end;
+  if (tagEnd === dollarSign.divergent) return ~opener;
+
+  return opener === dollar ? skipDollarSign(sql, dollar) : opener;
 };
 
 const skipLineComment = (sql: string, start: number): number => {

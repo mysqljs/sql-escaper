@@ -5,7 +5,7 @@ export const sqlModeFlag = {
   noBackslashEscapes: 2,
 } as const;
 
-/** Not SQL modes: what a scan does at an ambiguous quote instead of throwing. `reportAmbiguousQuote` returns the bitwise NOT of its position, `reportAmbiguousCommentEnd` returns the bitwise NOT of the opener of a MariaDB comment that holds one and ends right before `*` only when that quote is read in the given mode, and `readAmbiguousQuoteInMode`, which takes precedence, reads on as a server in the given mode does. `skipDollarQuotedText` has a placeholder search read past dollar-quoted text as MySQL 8.1 and later do. */
+/** Not SQL modes: what a scan does at an ambiguous quote instead of throwing. `reportAmbiguousQuote` returns the bitwise NOT of its position, `reportAmbiguousCommentEnd` returns the bitwise NOT of the opener of a MariaDB comment that holds one and ends right before `*` only when that quote is read in the given mode, and `readAmbiguousQuoteInMode`, which takes precedence, reads on as a server in the given mode does. `skipDollarQuotedText` has a placeholder search read past dollar-quoted text as MySQL 8.1 and later do, and return the bitwise NOT of the `$` from which servers read the rest of the query differently. */
 export const scanFlag = {
   reportAmbiguousQuote: 4,
   readAmbiguousQuoteInMode: 8,

@@ -1,11 +1,11 @@
 import type { DollarQuoteReader } from '../types.js';
 import { scanFlag } from '../mode-flags.js';
-import { charCode, MAY_OPEN_QUOTE_OR_COMMENT } from './characters.js';
-import { formsCommentDelimiter, formsDashComment } from './comment-syntax.js';
+import { MAY_OPEN_QUOTE_OR_COMMENT } from './characters.js';
 import {
   dollarSign,
   findOpenedTagEnd,
   findTextEnd,
+  holdsContextDelimiter,
   indexOfDollarTag,
 } from './dollar-tags.js';
 import { skipSqlContext } from './sql-context.js';
@@ -16,30 +16,6 @@ export const dollarQuotedTextLocation = {
   afterText: 2,
   afterDollarSign: 3,
 } as const;
-
-// Servers without dollar-quoted text read these as the start or the end of a string, an identifier, or a comment
-const holdsContextDelimiter = (
-  sql: string,
-  start: number,
-  end: number
-): boolean => {
-  for (let position = start; position < end; position++) {
-    const code = sql.charCodeAt(position);
-    const nextCode = sql.charCodeAt(position + 1);
-
-    if (
-      code === charCode.singleQuote ||
-      code === charCode.doubleQuote ||
-      code === charCode.backtick ||
-      code === charCode.hash ||
-      formsCommentDelimiter(code, nextCode) ||
-      formsDashComment(code, nextCode, sql.charCodeAt(position + 2))
-    )
-      return true;
-  }
-
-  return false;
-};
 
 const diverge = (
   reader: DollarQuoteReader,
@@ -142,4 +118,16 @@ export const locateInDollarQuotedText = (
     return dollarQuotedTextLocation.outside;
 
   return reader.divergenceLocation;
+};
+
+/** Reads the query through the `$` at `dollar`, from which servers read the rest of it differently, and returns where that rest starts: after the text the `$` opens, or right after the `$`. */
+export const readThroughDivergence = (
+  reader: DollarQuoteReader,
+  dollar: number
+): number => {
+  readDollarQuotedTextBefore(reader, dollar + 1);
+
+  return reader.divergenceLocation === dollarQuotedTextLocation.afterText
+    ? reader.divergence
+    : dollar + 1;
 };

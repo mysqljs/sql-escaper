@@ -9,10 +9,15 @@ import {
   MAY_OPEN_TEXT_OR_COMMENT,
 } from '../scanning/characters.js';
 import {
+  createDollarQuoteReader,
+  readThroughDivergence,
+} from '../scanning/dollar-quoted-text.js';
+import {
   rejectAmbiguousQuote,
   skipQuotedWithoutEscapes,
   skipSqlContext,
 } from '../scanning/sql-context.js';
+import { rejectValueAt } from './dollar-quoted-text.js';
 
 const findNextQuestionMarkOrColon = (
   sql: string,
@@ -149,6 +154,34 @@ const rejectPlaceholderAfterAmbiguousQuote = (
     rejectAmbiguousQuote(quotePosition);
 };
 
+// Past a $ from which servers read the rest of the query differently, any placeholder throws as it does in format
+const rejectPlaceholderPastDollarSign = (
+  checks: AmbiguousQuoteChecks,
+  dollar: number
+): void => {
+  const sql = checks.sql;
+  const reader = createDollarQuoteReader(sql, checks.modeFlags);
+  const placeholderPosition = findNextNamedOrPositional(
+    sql,
+    readThroughDivergence(reader, dollar),
+    (checks.modeFlags & ~scanFlag.skipDollarQuotedText) |
+      scanFlag.readAmbiguousQuoteInMode
+  );
+
+  if (placeholderPosition >= 0) rejectValueAt(reader, placeholderPosition);
+};
+
+// A scan stops at an ambiguous quote, or under skipDollarQuotedText at a $ from which servers read the query differently
+const rejectPlaceholderPastStop = (
+  checks: AmbiguousQuoteChecks,
+  stop: number,
+  searchStart: number
+): void => {
+  if (checks.sql.charCodeAt(stop) === charCode.dollar)
+    rejectPlaceholderPastDollarSign(checks, stop);
+  else rejectPlaceholderAfterAmbiguousQuote(checks, stop, searchStart);
+};
+
 // A MariaDB comment that only the declared mode ends right before *: its names stay as written, and its ambiguous quote rejects as it would were the comment read as SQL
 const skipCommentWithAmbiguousQuote = (
   checks: AmbiguousQuoteChecks,
@@ -164,7 +197,7 @@ const skipCommentWithAmbiguousQuote = (
     placeholder = findNextNamedOrPositional(sql, searchStart, modeFlags);
   }
 
-  rejectPlaceholderAfterAmbiguousQuote(checks, ~placeholder, searchStart);
+  rejectPlaceholderPastStop(checks, ~placeholder, searchStart);
 
   return skipSqlContext(
     sql,
@@ -216,7 +249,7 @@ export const findNextConvertiblePastAmbiguousQuotes = (
 
   if (position >= -1) return position;
 
-  rejectPlaceholderAfterAmbiguousQuote(checks, ~position, searchStart);
+  rejectPlaceholderPastStop(checks, ~position, searchStart);
 
   return -1;
 };
