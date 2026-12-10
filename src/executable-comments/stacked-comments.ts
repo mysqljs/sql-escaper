@@ -1,21 +1,14 @@
 import type { CommentReader } from '../types.js';
-import { charCode, skipDigits } from '../scanning/characters.js';
-import {
-  COMMENT_VERSION_DIGITS,
-  versionStartOf,
-} from '../scanning/comment-syntax.js';
+import { charCode } from '../scanning/characters.js';
 
 export const enterStackedComment = (
   reader: CommentReader,
-  opener: number
+  opener: number,
+  isVersioned: boolean
 ): void => {
-  const sql = reader.sql;
-  const marker = sql.charCodeAt(opener + 2);
+  const marker = reader.sql.charCodeAt(opener + 2);
   const isHint = marker === charCode.plus;
   const isMariaDb = marker === charCode.uppercaseM;
-  const versionStart = versionStartOf(sql, opener);
-  const digitsEnd = isHint ? versionStart : skipDigits(sql, versionStart);
-  const isVersioned = digitsEnd - versionStart >= COMMENT_VERSION_DIGITS;
 
   if (
     reader.stackedMariaDbDepth !== 0 ||
@@ -25,7 +18,6 @@ export const enterStackedComment = (
 
   reader.stackedDepth++;
   reader.stackedVersioned[reader.stackedDepth] = isVersioned;
-  reader.stackedVersionEnd = isHint ? -1 : digitsEnd;
 
   if (isHint) reader.stackedHintDepth = reader.stackedDepth;
   if (isMariaDb && reader.stackedMariaDbDepth === 0)

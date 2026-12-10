@@ -1,8 +1,4 @@
-import { charCode, skipDigits } from '../scanning/characters.js';
-import {
-  COMMENT_VERSION_DIGITS,
-  versionStartOf,
-} from '../scanning/comment-syntax.js';
+import { charCode } from '../scanning/characters.js';
 
 /** How one server reads the text at a point. */
 export const readingState = {
@@ -121,9 +117,11 @@ const VERSIONED_COMMENT_OPENS = buildTransition(openVersionedComment);
 
 const NON_NESTING_COMMENT_OPENS = buildTransition(openNonNestingComment);
 
+/** How MySQL, or MariaDB when `readsMariaDbMarker`, opens the executable comment or hint at `opener`, where `isVersioned` tells whether MariaDB reads a version in it. */
 export const openingTransitionOf = (
   sql: string,
   opener: number,
+  isVersioned: boolean,
   readsMariaDbMarker: boolean
 ): Uint16Array => {
   const marker = sql.charCodeAt(opener + 2);
@@ -135,11 +133,8 @@ export const openingTransitionOf = (
     return NON_NESTING_COMMENT_OPENS;
 
   // MySQL runs /*!! as an executable comment without a version
-  const versionStart = readsMariaDbMarker
-    ? versionStartOf(sql, opener)
-    : opener + 3;
-
-  return skipDigits(sql, versionStart) - versionStart >= COMMENT_VERSION_DIGITS
+  return isVersioned &&
+    (readsMariaDbMarker || sql.charCodeAt(opener + 3) !== charCode.exclamation)
     ? VERSIONED_COMMENT_OPENS
     : RUNNING_COMMENT_OPENS;
 };

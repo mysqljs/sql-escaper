@@ -107,10 +107,7 @@ export const locateInComments = (
   )
     rejectCommentConflict(reader.sql, reader.conflict, reader.conflictPosition);
 
-  if (
-    placeholderPosition === reader.versionEnd ||
-    placeholderPosition === reader.stackedVersionEnd
-  )
+  if (placeholderPosition === reader.versionEnd)
     rejectPlaceholderInVersion(placeholderPosition);
 
   if (
@@ -145,10 +142,7 @@ export const placeInComments = (
   )
     return executableCommentLocation.pastConflict;
 
-  if (
-    placeholderPosition === reader.versionEnd ||
-    placeholderPosition === reader.stackedVersionEnd
-  )
+  if (placeholderPosition === reader.versionEnd)
     return executableCommentLocation.inVersion;
 
   if (

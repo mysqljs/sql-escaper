@@ -1,6 +1,6 @@
 import { charCode, skipDigits } from './characters.js';
 
-export const COMMENT_VERSION_DIGITS = 5;
+const COMMENT_VERSION_DIGITS = 5;
 
 export const hasExecutableCommentMarker = (
   sql: string,
@@ -92,7 +92,14 @@ export const versionStartOf = (sql: string, opener: number): number => {
     : markerEnd;
 };
 
-export const versionEndOf = (sql: string, opener: number): number =>
+export const versionEndOf = (
+  sql: string,
+  opener: number,
+  versionStart: number
+): number =>
   sql.charCodeAt(opener + 2) === charCode.plus
     ? -1
-    : skipDigits(sql, versionStartOf(sql, opener));
+    : skipDigits(sql, versionStart);
+
+export const isVersion = (versionStart: number, versionEnd: number): boolean =>
+  versionEnd - versionStart >= COMMENT_VERSION_DIGITS;
