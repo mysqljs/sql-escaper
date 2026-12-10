@@ -963,9 +963,9 @@ The first and last characters of `raw` and `toSqlString` text count too, but a c
 
 ### Dollar-quoted text
 
-**MySQL** 8.1 and later read `$tag$ ... $tag$` as quoted text, as in `$$ ... $$` or `$js$ ... $js$`, and accept it as the body of a stored routine written in a language such as JavaScript. **MySQL** 8.0 and **MariaDB** read the same characters as SQL, with `$` as part of a name. A `$` inside a string, a backtick identifier, or a comment, as in the JSON path `'$.name'`, starts no such text, and neither does a `$` right after a letter, `_`, `$`, or `@`, as in the name `price$usd`.
+**MySQL** 8.1 and later read `$tag$ ... $tag$` as quoted text, as in `$$ ... $$` or `$js$ ... $js$`, and accept it as the body of a stored routine written in a language such as JavaScript. **MySQL** 8.0 and **MariaDB** read the same characters as SQL, with `$` as part of a name. A `$` inside a string, a backtick identifier, or a comment that no server runs, as in the JSON path `'$.name'`, starts no such text, and neither does a `$` right after a letter, `_`, `@`, or another `$`, as in the name `price$usd`, unless that `$` closes text: in `$a$ x $a$$b$ y $b$`, a second text starts right after the first. Inside an executable comment that a server runs, the text can hold the `*/`, as in `/*! $$ */ $$ */`.
 
-So that no value lands where one server reads text and another reads SQL, `format` throws a `TypeError` for a placeholder that would take a value:
+So that no value lands where one server reads text and another reads SQL, `format` and plans from [`compile`](#compile) throw a `TypeError` for a placeholder that would take a value:
 
 - Inside dollar-quoted text. Text that never closes runs to the end of the query.
 - After dollar-quoted text that holds a quote, a backtick, `#`, `--` followed by whitespace, `/*`, or `*/`, since other servers read the rest of the query differently.
