@@ -42,7 +42,7 @@ const rejectMissingValues = (
   );
 };
 
-/** Turns `:name` into `?` and `::name` into `??`, with the values in placeholder order and nothing escaped. A placeholder inside a string, an identifier, or a comment is left as written. */
+/** Turns `:name` into `?` and `::name` into `??`, with the values in placeholder order and nothing escaped. A placeholder inside a string, an identifier, a comment, or dollar-quoted text is left as written. */
 export const toPositional = (
   sql: string,
   values?: object,
@@ -60,7 +60,8 @@ export const toPositional = (
   const modeFlags =
     (options === undefined ? 0 : readOptions(options, sqlModeOptions)) |
     scanFlag.reportAmbiguousQuote |
-    scanFlag.reportAmbiguousCommentEnd;
+    scanFlag.reportAmbiguousCommentEnd |
+    scanFlag.skipDollarQuotedText;
   const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
   const openersBefore = executableOpenersScanned;
   let ambiguousQuoteChecks: AmbiguousQuoteChecks | undefined;

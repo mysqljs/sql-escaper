@@ -40,12 +40,14 @@ import {
   readOptions,
   rejectArgumentAfterOptions,
 } from '../options.js';
+import { rejectValuesAtDollarQuotedText } from '../placeholders/dollar-quoted-text.js';
 import {
   findNextPlaceholder,
   rejectAmbiguousStringsAfter,
 } from '../placeholders/positional.js';
 import { charCode, toLower } from '../scanning/characters.js';
 import { indexOfExecutableCommentOpener } from '../scanning/comment-syntax.js';
+import { dollarSignsScanned } from '../scanning/sql-context.js';
 import { NOT_SEARCHED } from '../sentinels.js';
 import {
   isDate,
@@ -457,6 +459,14 @@ export const format: (
   if (!Array.isArray(values)) return rejectValuesNotArray(values);
   if (values.length === 0) return queryAsWritten(sql, options);
 
-  return writeQuery(sql, values, readOptions(options, escapeOptions));
+  const modeFlags = readOptions(options, escapeOptions);
+  const valueCount = values.length;
+  const dollarSignsBefore = dollarSignsScanned.count;
+  const query = writeQuery(sql, values, modeFlags);
+
+  if (dollarSignsScanned.count !== dollarSignsBefore)
+    rejectValuesAtDollarQuotedText(sql, modeFlags, valueCount);
+
+  return query;
 };
 // biome-ignore-end lint/complexity/useMaxParams: the last two parameters catch an argument given after the options

@@ -41,6 +41,7 @@ import {
   readOptions,
   rejectArgumentAfterOptions,
 } from '../options.js';
+import { rejectValuesAtDollarQuotedText } from '../placeholders/dollar-quoted-text.js';
 import { rejectAmbiguousQuote } from '../scanning/sql-context.js';
 import { NOT_SEARCHED } from '../sentinels.js';
 import {
@@ -395,9 +396,23 @@ const writeQuery = (map: SegmentMap, valuesArray: SqlValue[]): string => {
   return result + map.sql.slice(endOf(map, count - 1));
 };
 
+// Checked once every value is written, as format does: the check inside writeQuery cost a plan with 100 strings 0.4% more CPU instructions on Node
+const writeQueryAroundDollarQuotedText = (
+  map: SegmentMap,
+  valuesArray: SqlValue[]
+): string => {
+  const length = valuesArray.length;
+  const query = writeQuery(map, valuesArray);
+
+  if (length > map.firstValueAtDollarQuotedText)
+    rejectValuesAtDollarQuotedText(map.sql, map.modeFlags, length);
+
+  return query;
+};
+
 // Returned unnamed: a transpiler that keeps function names would name each plan's function through a descriptor that a get or a set on Object.prototype breaks
 const createPlanFormat =
-  (map: SegmentMap) =>
+  (map: SegmentMap, write: typeof writeQuery) =>
   (
     values?: SqlValue[],
     afterValues?: unknown,
@@ -409,7 +424,7 @@ const createPlanFormat =
     if (!Array.isArray(values)) return rejectValuesNotArray(values);
     if (values.length === 0) return map.sql;
 
-    return writeQuery(map, values);
+    return write(map, values);
   };
 
 /**
@@ -432,5 +447,14 @@ export const compile: (sql: string, options?: EscapeOptions) => QueryPlan = (
 
   if (typeof sql !== 'string') return rejectSqlNotString();
 
-  return Object.freeze({ format: createPlanFormat(readQuery(sql, modeFlags)) });
+  const map = readQuery(sql, modeFlags);
+
+  return Object.freeze({
+    format: createPlanFormat(
+      map,
+      map.firstValueAtDollarQuotedText === map.placeholderCount
+        ? writeQuery
+        : writeQueryAroundDollarQuotedText
+    ),
+  });
 };

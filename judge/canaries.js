@@ -9,6 +9,9 @@ export const canaries = {
   backslash: (slot) => `\\' , ${canaryOffset + slot} -- `,
 };
 
+// Ends the dollar-quoted text of its tag: a routine whose body it ends stores a shorter one
+export const dollarCanary = (tag, slot) => `$${tag}$ -- ${canaryOffset + slot}`;
+
 const isCanaryNumber = (value) =>
   (typeof value === 'number' || typeof value === 'bigint') &&
   value > canaryOffset &&

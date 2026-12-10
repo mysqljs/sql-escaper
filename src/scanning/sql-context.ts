@@ -2,8 +2,11 @@ import { ambiguousSql } from '../errors.js';
 import { scanFlag, sqlModeFlag } from '../mode-flags.js';
 import {
   charCode,
+  joinsFollowingDollar,
   MAY_OPEN_QUOTE_OR_COMMENT,
   skipDigits,
+  skipNameCharacters,
+  skipNameCharactersBefore,
 } from './characters.js';
 import {
   closesBlockComment,
@@ -14,9 +17,63 @@ import {
   opensDashComment,
   versionStartOf,
 } from './comment-syntax.js';
+import {
+  dollarSign,
+  findOpenedTagEnd,
+  findTextEnd,
+  holdsContextDelimiter,
+} from './dollar-tags.js';
 
 // Counts the executable comment and optimizer hint openers that a scan reads as SQL: a */* or /*/ can only hide a placeholder after one
 export let executableOpenersScanned = 0;
+
+// Counts the $ that a scan reads as SQL where MySQL 8.1 and later may read a value after or next to it differently. A property and not a module variable: reading a module variable before and after a call cost format about 17 more CPU instructions per call on Node, and this property none measurable
+export const dollarSignsScanned = { count: 0 };
+
+// Returns the end of the name that holds the $, which a placeholder search reads past
+const skipDollarSign = (sql: string, dollar: number): number => {
+  const startsToken = !joinsFollowingDollar(sql.charCodeAt(dollar - 1));
+  const before = skipNameCharactersBefore(sql, dollar);
+  const previousCode = sql.charCodeAt(before);
+  const after = skipNameCharacters(sql, dollar + 1);
+  const nextCode = sql.charCodeAt(after);
+
+  if (
+    previousCode === charCode.questionMark ||
+    nextCode === charCode.questionMark ||
+    (startsToken && nextCode === charCode.dollar) ||
+    (before === dollar - 1 &&
+      previousCode === charCode.dot &&
+      sql.charCodeAt(skipNameCharactersBefore(sql, before)) ===
+        charCode.questionMark)
+  )
+    dollarSignsScanned.count = (dollarSignsScanned.count + 1) | 0;
+
+  return after;
+};
+
+// Returns the end of the dollar-quoted text that starts at the $, and of any that starts right after it, or of the name that holds the $, or the bitwise NOT of the $ from which servers read the rest of the query differently
+const skipDollarQuotedText = (sql: string, dollar: number): number => {
+  let opener = dollar;
+  let tagEnd = findOpenedTagEnd(sql, opener, false);
+
+  while (tagEnd >= 0) {
+    const textEnd = findTextEnd(sql, opener, tagEnd);
+
+    if (textEnd === -1) return sql.length;
+    if (holdsContextDelimiter(sql, opener, tagEnd, textEnd)) return ~opener;
+
+    opener = textEnd;
+    tagEnd =
+      sql.charCodeAt(textEnd) === charCode.dollar
+        ? findOpenedTagEnd(sql, textEnd, true)
+        : dollarSign.inName;
+  }
+
+  if (tagEnd === dollarSign.divergent) return ~opener;
+
+  return opener === dollar ? skipDollarSign(sql, dollar) : opener;
+};
 
 const skipLineComment = (sql: string, start: number): number => {
   const lineBreak = sql.indexOf('\n', start);
@@ -85,6 +142,11 @@ export const skipSqlContext = (
   modeFlags: number
 ): number => {
   const currentCode = sql.charCodeAt(position);
+
+  if (currentCode === charCode.dollar)
+    return (modeFlags & scanFlag.skipDollarQuotedText) === 0
+      ? skipDollarSign(sql, position)
+      : skipDollarQuotedText(sql, position);
 
   if (
     currentCode === charCode.singleQuote ||

@@ -1,3 +1,4 @@
+import { dollarCanary } from './canaries.js';
 import { createRandom } from './random.js';
 
 const words = [
@@ -119,5 +120,143 @@ export const createTextGenerator = (
       ' 0 ' +
       segments.join(chance(10) ? '' : ' ')
     );
+  };
+};
+
+const tags = ['', '', 't', 't', 'T', '1', 'é', '_', 'tt'];
+const pairedQuestionMark = /\?(?=\?)/g;
+// Text, quotes, comment markers, placeholders in several places, and $ that mostly does not close the text
+const bodyWords = [
+  'a',
+  'x y',
+  'return 1;',
+  '15',
+  '1.5',
+  "'",
+  '"',
+  '`',
+  "'q'",
+  '"q"',
+  '`q`',
+  "''",
+  '#',
+  '-- ',
+  '--',
+  '/*',
+  '*/',
+  '/* c */',
+  '*/*',
+  '?',
+  '?',
+  '?',
+  '?',
+  '?',
+  '$?',
+  '?$',
+  '$?$',
+  '15?',
+  '1.5?',
+  '?15',
+  '$',
+  '$a$',
+  '$ $',
+];
+const routineHeads = [
+  'CREATE PROCEDURE routine() LANGUAGE JAVASCRIPT',
+  'CREATE PROCEDURE routine() LANGUAGE JAVASCRIPT',
+  'CREATE PROCEDURE routine() LANGUAGE JAVASCRIPT',
+  'CREATE PROCEDURE routine() LANGUAGE JAVASCRIPT',
+  'CREATE PROCEDURE routine() COMMENT ? LANGUAGE JAVASCRIPT',
+  'CREATE PROCEDURE routine() LANGUAGE JAVASCRIPT COMMENT ?',
+];
+const routineTails = [
+  '',
+  '',
+  '',
+  '',
+  '',
+  ' -- end',
+  ' # end',
+  ' /* end */',
+  ' -- ?',
+  ' /* ? */',
+  ' # ?',
+  ' ?',
+  '?',
+  ' 15?',
+  ' 1.5?',
+];
+
+const swapCase = (tag) =>
+  tag.toUpperCase() === tag ? tag.toLowerCase() : tag.toUpperCase();
+
+// Near closers of the tag, which MySQL does not take as the end of the text
+const tagWordsOf = (tag) => {
+  if (tag === '') return ['$1$', '$t$', '$x$'];
+
+  const tagWords = [
+    `$$${tag}$`,
+    `$${tag}`,
+    `${tag}$`,
+    `$${tag}x$`,
+    `$${tag}?`,
+    `?$${tag}`,
+  ];
+
+  if (swapCase(tag) !== tag) tagWords.push(`$${swapCase(tag)}$`);
+  if (tag === 'tt') tagWords.push('$t$tt$', '$t$');
+
+  return tagWords;
+};
+
+/** Creates a generator of `CREATE PROCEDURE` texts whose body is dollar-quoted text, which MySQL 8.1 and later accept for a routine in a language other than SQL, each with a value for every placeholder and one more: mostly a canary that holds the tag of the body. */
+export const createRoutineGenerator = (seed) => {
+  const { random, pick, chance } = createRandom(seed);
+  const textOf = (tag) => {
+    const textWords = bodyWords.concat(tagWordsOf(tag));
+    const count = 1 + (random() % 6);
+    const parts = Array.from({ length: count }, () => pick(textWords));
+
+    if (chance(3)) parts.push(`$${tag}$`);
+    if (!parts.some((part) => part.includes('?')) && chance(85))
+      parts.splice(random() % (parts.length + 1), 0, '?');
+
+    const body = parts.join(chance(15) ? '' : ' ');
+
+    return `$${tag}$${chance(80) ? ' ' : ''}${body}${chance(80) ? ' ' : ''}$${tag}$`;
+  };
+  const valueOf = (tag, slot) => {
+    const roll = random() % 100;
+
+    if (roll < 65) return dollarCanary(tag, slot);
+    if (roll < 75) return dollarCanary(pick(tags), slot);
+    if (roll < 85) return `plain ${slot}`;
+    if (roll < 93) return pick([1, 15]);
+
+    return 1.5;
+  };
+
+  return () => {
+    const tag = pick(tags);
+    const roll = random() % 100;
+    let text = textOf(tag);
+
+    if (roll < 12) text = `/*! ${text} */`;
+    else if (roll < 17) text = `/*!80000 ${text} */`;
+    else if (roll < 30) text = `/*!999999 ${textOf(pick(tags))} */ ${text}`;
+
+    // Two question marks take a name, which the values here are not
+    const template =
+      `${pick(routineHeads)} AS ${text}${pick(routineTails)}`.replace(
+        pairedQuestionMark,
+        '? '
+      );
+    // One value more than the placeholders: format runs stricter checks when values are left over
+    const valueCount = template.split('?').length;
+    const values = Array.from({ length: valueCount }, (_, index) =>
+      valueOf(tag, index + 1)
+    );
+
+    return { template, values };
   };
 };
