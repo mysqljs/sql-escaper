@@ -23,17 +23,7 @@ const commentInSkippedInRunning = commentIn(skippedInRunning);
 const commentInSkipped = commentIn(skipped);
 
 /** How one server reads the text at a point. A set of them holds a reading for each way the versions of that server may read the query. */
-export const readingState = {
-  outside,
-  strayComment,
-  running,
-  commentInRunning,
-  skippedInRunning,
-  commentInSkippedInRunning,
-  skipped,
-  commentInSkipped,
-  plain,
-} as const;
+export const readingState = { outside, strayComment } as const;
 
 const READING_STATE_BITS = 9;
 
