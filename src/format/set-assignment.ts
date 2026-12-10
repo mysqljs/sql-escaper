@@ -78,6 +78,41 @@ export const mayStartAssignment = (
   );
 };
 
+/** Whether a closing parenthesis comes right before the `=` that comes right before the placeholder, with at most one space after each. */
+export const closesBeforeEquals = (
+  sql: string,
+  placeholderPosition: number,
+  before: number
+): boolean => {
+  const equals =
+    before === charCode.space
+      ? placeholderPosition - 2
+      : placeholderPosition - 1;
+  const beforeEquals = sql.charCodeAt(equals - 1);
+
+  return (
+    (beforeEquals === charCode.space
+      ? sql.charCodeAt(equals - 2)
+      : beforeEquals) === charCode.closeParenthesis
+  );
+};
+
+/** Whether the character before the placeholder, past at most one space, is an `=` with no `)` right before it, or whitespace: the test `format` runs before it reads the shape of a list bound to the placeholder. */
+export const mayFollowColumnEquals = (
+  sql: string,
+  placeholderPosition: number
+): boolean => {
+  const before = sql.charCodeAt(placeholderPosition - 1);
+  const previousCode =
+    before === charCode.space
+      ? sql.charCodeAt(placeholderPosition - 2)
+      : before;
+
+  return previousCode === charCode.equals
+    ? !closesBeforeEquals(sql, placeholderPosition, before)
+    : previousCode <= charCode.space;
+};
+
 export const createSetListSearch = <Reader = SetListReader>(
   sql: string,
   modeFlags: number

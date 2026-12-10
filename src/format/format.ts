@@ -65,6 +65,7 @@ import {
   rejectJoinedComment,
 } from './joined-comment.js';
 import {
+  closesBeforeEquals,
   createSetAssignmentTest,
   createSetListSearch,
   followsLetterOrComma,
@@ -74,25 +75,6 @@ import {
   rejectListAsColumnValue,
   rejectUnmarkedObjectToSet,
 } from './set-assignment.js';
-
-/** Whether a closing parenthesis comes right before the `=` that comes right before the placeholder, with at most one space after each. */
-const closesBeforeEquals = (
-  sql: string,
-  placeholderPosition: number,
-  before: number
-): boolean => {
-  const equals =
-    before === charCode.space
-      ? placeholderPosition - 2
-      : placeholderPosition - 1;
-  const beforeEquals = sql.charCodeAt(equals - 1);
-
-  return (
-    (beforeEquals === charCode.space
-      ? sql.charCodeAt(equals - 2)
-      : beforeEquals) === charCode.closeParenthesis
-  );
-};
 
 export const rejectSqlNotString = (): never => {
   throw invalidArgument(new TypeError('argument sql must be a string'));

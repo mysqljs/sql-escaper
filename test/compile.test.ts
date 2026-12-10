@@ -1,15 +1,17 @@
-import type { SqlValue } from '../src/index.ts';
+import type { EscapeOptions, SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
-import { compile, createOptions } from '../src/index.ts';
+import { compile, createOptions, format, raw } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { argumentAfterOptions } from './__utils__/argumentAfterOptions.ts';
 import { callWith } from './__utils__/callWith.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
+import { logReads } from './__utils__/logReads.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
 import { notObject } from './__utils__/notObject.ts';
 import { placeholderInVersionAt } from './__utils__/placeholderInVersionAt.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
+import { thrownBy } from './__utils__/thrownBy.ts';
 import { unknownOption } from './__utils__/unknownOption.ts';
 import { unmarkedObjectToSet } from './__utils__/unmarkedObjectToSet.ts';
 import { valuesNotArray } from './__utils__/valuesNotArray.ts';
@@ -150,6 +152,138 @@ describe('compile: a plan runs the checks that depend on the value at each place
 
     assert.throws(callWith(plan.format, values), listBufferOrDateToSet);
   });
+});
+
+describe('compile: a plan reads and calls on each value what format does, as often and in the same order', () => {
+  type ValuesOf = (log: string[]) => SqlValue[];
+
+  const expandObjects: EscapeOptions = { unsafe: { expandObjects: true } };
+  const now = compile('?', { unsafe: { toSqlString: true } });
+  const kinds: { name: string; valuesOf: ValuesOf }[] = [
+    {
+      name: 'an array of one value',
+      valuesOf: (log) => [logReads(['a'], 'list', log)],
+    },
+    {
+      name: 'an array holding only an array of one value',
+      valuesOf: (log) => [logReads([logReads([1], 'inner', log)], 'list', log)],
+    },
+    {
+      name: 'a Set of one value',
+      valuesOf: (log) => [logReads(new Set(['a']), 'set', log)],
+    },
+    {
+      name: 'an array of one raw value',
+      valuesOf: (log) => [logReads([raw('NOW()')], 'list', log)],
+    },
+    {
+      name: 'an object written as text',
+      valuesOf: (log) => [logReads({ a: 1 }, 'object', log)],
+    },
+    {
+      name: 'an object whose reading writes a SQL string elsewhere',
+      valuesOf: (log) => [
+        logReads(
+          Object.defineProperty({}, Symbol.toStringTag, {
+            get: () => {
+              now.format([{ toSqlString: () => 'NOW()' }]);
+            },
+          }),
+          'object',
+          log
+        ),
+      ],
+    },
+    {
+      name: 'an array whose only value throws on its second read',
+      valuesOf: () => {
+        const list: SqlValue[] = [];
+        let reads = 0;
+
+        Object.defineProperty(list, 0, {
+          get: () => {
+            if (reads++ === 1) throw new Error('read twice');
+
+            return 'a';
+          },
+          enumerable: true,
+        });
+
+        return [list];
+      },
+    },
+    {
+      name: 'a Set whose values method throws',
+      valuesOf: () => [
+        Object.defineProperty(new Set<SqlValue>(['a']), 'values', {
+          value: () => {
+            throw new Error('values called');
+          },
+        }),
+      ],
+    },
+  ];
+
+  const readsThrough = (
+    write: (values: SqlValue[]) => string,
+    valuesOf: ValuesOf
+  ): { log: string[]; outcome: unknown } => {
+    const log: string[] = [];
+    const outcome = thrownBy(() => write(valuesOf(log)));
+
+    return { log, outcome };
+  };
+
+  const readsOf = (
+    sql: string,
+    valuesOf: ValuesOf,
+    options?: EscapeOptions
+  ) => {
+    const plan = compile(sql, options);
+
+    return {
+      planned: readsThrough(plan.format, valuesOf),
+      formatted: readsThrough(
+        (valuesArray) => format(sql, valuesArray, options),
+        valuesOf
+      ),
+    };
+  };
+
+  for (const { name, sql } of [
+    { name: 'an expression after =', sql: 'SELECT * FROM t WHERE a = ? + 1' },
+    {
+      name: 'an assignment that goes on after the value',
+      sql: 'UPDATE t SET a = ? + 1 WHERE b = 2',
+    },
+    { name: 'the whole value of a column', sql: 'UPDATE t SET a = ?' },
+    { name: 'a row compared with =', sql: 'SELECT * FROM t WHERE (a, b) = ?' },
+    {
+      name: 'a row compared with two spaces before =',
+      sql: 'SELECT * FROM t WHERE (a, b)  = ?',
+    },
+    { name: 'a list in IN (?)', sql: 'SELECT * FROM t WHERE a IN (?)' },
+    {
+      name: 'a list on a line of its own',
+      sql: 'SELECT * FROM t WHERE a IN (\n  ?\n)',
+    },
+    {
+      name: 'a value right after a comma',
+      sql: 'SELECT * FROM t WHERE a IN (1,?)',
+    },
+    {
+      name: 'an assignment in an executable comment',
+      sql: '/*!40101 UPDATE t SET a = ? */',
+    },
+  ])
+    it(`should read each value as format does, and write or throw what it does: ${name}`, () => {
+      for (const kind of kinds)
+        for (const options of [undefined, expandObjects]) {
+          const { planned, formatted } = readsOf(sql, kind.valuesOf, options);
+
+          assert.deepStrictEqual(planned, formatted, kind.name);
+        }
+    });
 });
 
 describe('compile: it throws only what format throws whatever the values', () => {

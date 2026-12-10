@@ -157,17 +157,20 @@ const writeObjectWithoutExpansion = (
   sqlStringsBefore: number
 ): string => {
   const modeFlags = map.modeFlags;
+  const kind = map.kinds[index]!;
   const assignmentsBefore = assignmentsWritten;
   const isDateValue = isDate(value);
   const written = isDateValue
     ? writeDate(value, modeFlags)
     : writeObjectUnlessText(value, true, modeFlags);
+  const writesOnlyValues =
+    written === undefined ||
+    (sqlStringsWritten === sqlStringsBefore &&
+      assignmentsWritten === assignmentsBefore);
 
   if (
-    (written === undefined ||
-      (sqlStringsWritten === sqlStringsBefore &&
-        assignmentsWritten === assignmentsBefore)) &&
-    (map.kinds[index]! & placeholderKind.mayStartAssignment) !== 0 &&
+    writesOnlyValues &&
+    (kind & placeholderKind.mayStartAssignment) !== 0 &&
     followsSetKeyword(map, index) &&
     (written !== undefined || isExpandable(value)) &&
     isInSetListAt(map, index, false)
@@ -179,11 +182,11 @@ const writeObjectWithoutExpansion = (
 
   if (
     !isDateValue &&
-    (map.kinds[index]! & placeholderKind.mayBeColumnValue) !== 0 &&
-    sqlStringsWritten === sqlStringsBefore &&
-    assignmentsWritten === assignmentsBefore &&
+    (kind & placeholderKind.mayFollowColumnEquals) !== 0 &&
+    writesOnlyValues &&
     isList(value) &&
     isListNotOneValue(value) &&
+    (kind & placeholderKind.mayBeColumnValue) !== 0 &&
     followsSetKeyword(map, index) &&
     isColumnValueAt(map, index)
   )
@@ -223,10 +226,11 @@ const writeObjectNotExpandable = (
     rejectListBufferOrDateToSet();
 
   if (
-    (kind & placeholderKind.mayBeColumnValue) !== 0 &&
+    (kind & placeholderKind.mayFollowColumnEquals) !== 0 &&
     sqlStringsWritten === sqlStringsBefore &&
     isList(value) &&
     isListNotOneValue(value) &&
+    (kind & placeholderKind.mayBeColumnValue) !== 0 &&
     followsSetKeyword(map, index) &&
     isColumnValueAt(map, index)
   )
