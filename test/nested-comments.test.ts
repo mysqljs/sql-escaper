@@ -134,6 +134,18 @@ describe('Nested comments: a value after a */ that servers read as the end of di
       position: 26,
     },
     {
+      name: 'a value after a plain comment in a versioned comment nested in a running one, which a server that skips the versioned comment nests one level deeper',
+      sql: 'SELECT /*! /*!50700 /* c */ 1 */, ?',
+      values: ['x'],
+      position: 30,
+    },
+    {
+      name: 'a value after a versioned comment that */* opens where a MariaDB executable comment holding a plain one ends, since MySQL ended it at the first */',
+      sql: 'SELECT 1 /*M! /* c */*/*!50700 "*/ ?',
+      values: ['x'],
+      position: 19,
+    },
+    {
       name: 'an empty array under noBackslashEscapes',
       sql: 'SELECT /*!40101 1 /*!40101 2 */ 3 */?*2 WHERE id = ?',
       values: [[], injection],
@@ -239,6 +251,18 @@ describe('Nested comments: an optimizer hint ends at its first */', () => {
       sql: "SELECT /*+ /* x */ '*/', ?",
       values: ['x'],
       expected: "SELECT /*+ /* x */ '*/', 'x'",
+    },
+    {
+      name: 'a value right after /*! inside the hint, which no server reads as a version',
+      sql: 'SELECT 1 /*+ BKA(t) /*!? */',
+      values: [5],
+      expected: 'SELECT 1 /*+ BKA(t) /*!5 */',
+    },
+    {
+      name: 'a value right after /*! inside a hint that an executable comment holds, which no server reads as a version',
+      sql: 'SELECT /*!40101 /*+ /*!? */ 1 */',
+      values: [5],
+      expected: 'SELECT /*!40101 /*+ /*!5 */ 1 */',
     },
     {
       name: 'a value after a plain comment that ends the hint right before *',

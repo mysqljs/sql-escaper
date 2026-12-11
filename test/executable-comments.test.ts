@@ -494,6 +494,12 @@ describe('Executable comments: a placeholder in the version is rejected', () => 
       position: 28,
     },
     {
+      name: 'a number that writes the whole version of a comment after a plain comment',
+      sql: 'SELECT * FROM users /* note */ WHERE id > 0 /*!? AND id = 1 */',
+      values: [99999],
+      position: 47,
+    },
+    {
       name: 'a number written before the version digits',
       sql: 'SELECT 1 /*!?0000 + 1 */',
       values: [1],
@@ -911,6 +917,13 @@ describe('Executable comments: a placeholder that a server reads as SQL after a 
       position: 24,
     },
     {
+      name: 'a value left for a placeholder after */* ends a reversed comment whose hash comment holds /*, which a server that skips the comment nests on',
+      sql: 'SELECT 1 /*!!99999 # /*\n */*/* ?',
+      values: ['x'],
+      delimiter: '/*',
+      position: 21,
+    },
+    {
       name: 'a value left for a placeholder in a string under noBackslashEscapes',
       sql: "SELECT 1 /*!99999 '*/, ? -- ' */",
       values: ['x'],
@@ -951,6 +964,24 @@ describe('Executable comments: a placeholder that a server reads as SQL after a 
       sql: "SELECT 1 /*!99999 '*/???' */",
       values: ['x'],
       expected: "SELECT 1 /*!99999 '*/???' */",
+    },
+    {
+      name: 'a placeholder in a hash comment of a reversed comment, since MySQL runs /*!! without reading its digits as a version',
+      sql: 'SELECT 1 /*!!80000 # */ /*M! /*/ ?',
+      values: ['x'],
+      expected: 'SELECT 1 /*!!80000 # */ /*M! /*/ ?',
+    },
+    {
+      name: 'a placeholder in a string of a reversed comment with four digits, which every server runs',
+      sql: "SELECT 1 /*!!1234 '*/?' */",
+      values: ['x'],
+      expected: "SELECT 1 /*!!1234 '*/?' */",
+    },
+    {
+      name: 'a placeholder in a comment after an executable comment that */* opens where a MariaDB one ends, which every server opens outside any comment',
+      sql: 'SELECT /*M! /* c */*/*!05000 */*/* ?',
+      values: ['x'],
+      expected: 'SELECT /*M! /* c */*/*!05000 */*/* ?',
     },
     {
       name: 'a value left over when no question mark follows the end of the comment',
@@ -1305,6 +1336,12 @@ describe('MariaDB executable comments: a delimiter hidden in the query rejects t
       position: 20,
     },
     {
+      name: '/* in a string inside a comment that */* ends after a version of five digits, which MariaDB nests when it skips the comment',
+      sql: "SELECT /*M!12345 '/*' */* ?",
+      delimiter: '/*',
+      position: 18,
+    },
+    {
       name: '*/ in a string under noBackslashEscapes',
       sql: "SELECT 1 /*M! '*/', ? */",
       sqlMode: noBackslashEscapes,
@@ -1353,6 +1390,12 @@ describe('MariaDB executable comments: delimiters that every server reads the sa
       sql: 'SELECT 1 /*+ /*M! x */ + ?',
       values: ['*/'],
       expected: "SELECT 1 /*+ /*M! x */ + '*/'",
+    },
+    {
+      name: 'a value after a comment that */* ends and that holds a /* string after four digits, which are no version',
+      sql: "SELECT /*M!1234 '/*' */* ?",
+      values: [1],
+      expected: "SELECT /*M!1234 '/*' */* 1",
     },
   ];
 
@@ -1450,6 +1493,12 @@ describe('MariaDB executable comments: a comment that */* ends stays the plain c
       sql: "SELECT /*M! '/*' */* FROM t WHERE id = ?",
       values: [7],
       expected: "SELECT /*M! '/*' */* FROM t WHERE id = 7",
+    },
+    {
+      name: 'a value in a comment that */* ends but in which a hint opens right after the marker',
+      sql: 'SELECT 1 /*M!/*+ ? */*',
+      values: [5],
+      expected: 'SELECT 1 /*M!/*+ 5 */*',
     },
     {
       name: 'a value when a space separates the end of the comment and *',

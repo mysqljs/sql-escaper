@@ -3,21 +3,23 @@ import { charCode } from '../scanning/characters.js';
 import {
   closesBlockComment,
   hasExecutableCommentMarker,
+  isVersion,
   opensExecutableComment,
   versionEndOf,
+  versionStartOf,
 } from '../scanning/comment-syntax.js';
 import { commentConflict } from './conflicts.js';
 import { recordConflict } from './reader-state.js';
 import {
-  COMMENT_ENDS,
   COMMENT_IN_SQL_STATES,
+  endComments,
   INSIDE_STATES,
   NON_NESTING_SKIPPING_STATES,
-  openingTransitionOf,
+  openComments,
+  openingOf,
+  openPlainComments,
   OUTSIDE_STATES,
-  PLAIN_COMMENT_OPENS,
   readingState,
-  SKIPPED_COMMENT_ENDS,
   TOKENIZING_STATES,
 } from './reading-states.js';
 import {
@@ -42,15 +44,11 @@ const settleEnd = (
     recordConflict(reader, end, commentConflict.divergentEnd);
 };
 
-const endCommentsAt = (
-  reader: CommentReader,
-  end: number,
-  transition: Uint16Array
-): void => {
+const endCommentsAt = (reader: CommentReader, end: number): void => {
   const statesBefore = reader.mySqlStates | reader.mariaDbStates;
 
-  reader.mySqlStates = transition[reader.mySqlStates]!;
-  reader.mariaDbStates = transition[reader.mariaDbStates]!;
+  reader.mySqlStates = endComments(reader.mySqlStates);
+  reader.mariaDbStates = endComments(reader.mariaDbStates);
 
   settleEnd(reader, end, statesBefore);
 };
@@ -60,10 +58,20 @@ const openStrayComment = (
   opener: number,
   readsMariaDbMarker: boolean
 ): number => {
-  if (opensExecutableComment(reader.sql, opener))
-    return openingTransitionOf(reader.sql, opener, readsMariaDbMarker)[
-      readingState.outside
-    ]!;
+  const sql = reader.sql;
+
+  if (opensExecutableComment(sql, opener)) {
+    const versionStart = versionStartOf(sql, opener);
+    const isVersioned = isVersion(
+      versionStart,
+      versionEndOf(sql, opener, versionStart)
+    );
+
+    return openComments(
+      readingState.outside,
+      openingOf(sql, opener, isVersioned, readsMariaDbMarker)
+    );
+  }
 
   reader.strayCommentStart = opener + 2;
 
@@ -76,7 +84,7 @@ const endWalkedComments = (
   strayStates: number
 ): number => {
   const ended =
-    COMMENT_ENDS[states & enders]! | (states & ~enders & ~readingState.outside);
+    endComments(states & enders) | (states & ~enders & ~readingState.outside);
 
   return (states & readingState.outside) === 0 ? ended : ended | strayStates;
 };
@@ -121,25 +129,32 @@ export const readCommentEnd = (reader: CommentReader, end: number): number => {
   return end + 2;
 };
 
-const openComment = (reader: CommentReader, opener: number): void => {
+const openComment = (
+  reader: CommentReader,
+  opener: number,
+  stacks: boolean
+): void => {
   const sql = reader.sql;
+  const versionStart = versionStartOf(sql, opener);
+  const versionEnd = versionEndOf(sql, opener, versionStart);
+  const isVersioned = isVersion(versionStart, versionEnd);
 
+  if (stacks) enterStackedComment(reader, opener, isVersioned);
   if (((reader.mySqlStates | reader.mariaDbStates) & TOKENIZING_STATES) !== 0)
-    reader.versionEnd = versionEndOf(sql, opener);
+    reader.versionEnd = versionEnd;
 
-  reader.mySqlStates = openingTransitionOf(sql, opener, false)[
-    reader.mySqlStates
-  ]!;
-  reader.mariaDbStates = openingTransitionOf(sql, opener, true)[
-    reader.mariaDbStates
-  ]!;
+  reader.mySqlStates = openComments(
+    reader.mySqlStates,
+    openingOf(sql, opener, isVersioned, false)
+  );
+  reader.mariaDbStates = openComments(
+    reader.mariaDbStates,
+    openingOf(sql, opener, isVersioned, true)
+  );
 };
 
-export const readOpener = (reader: CommentReader, opener: number): void => {
-  if (reader.stackedHintDepth === 0) enterStackedComment(reader, opener);
-
-  openComment(reader, opener);
-};
+export const readOpener = (reader: CommentReader, opener: number): void =>
+  openComment(reader, opener, reader.stackedHintDepth === 0);
 
 export const readBlockComment = (
   reader: CommentReader,
@@ -157,8 +172,8 @@ export const readBlockComment = (
   if (reader.stackedHintDepth !== 0) leaveStackedComment(reader, end);
 
   if (isMariaDbFallback) {
-    openComment(reader, start);
-    endCommentsAt(reader, end - 2, COMMENT_ENDS);
+    openComment(reader, start, false);
+    endCommentsAt(reader, end - 2);
 
     return;
   }
@@ -178,12 +193,12 @@ export const readBlockComment = (
     reader.mariaDbStates &= ~NON_NESTING_SKIPPING_STATES;
   }
 
-  reader.mySqlStates = PLAIN_COMMENT_OPENS[reader.mySqlStates]!;
-  reader.mariaDbStates = PLAIN_COMMENT_OPENS[reader.mariaDbStates]!;
+  reader.mySqlStates = openPlainComments(reader.mySqlStates);
+  reader.mariaDbStates = openPlainComments(reader.mariaDbStates);
 
   if (
     end - 2 > start + 1 &&
     closesBlockComment(sql.charCodeAt(end - 2), sql.charCodeAt(end - 1))
   )
-    endCommentsAt(reader, end - 2, SKIPPED_COMMENT_ENDS);
+    endCommentsAt(reader, end - 2);
 };

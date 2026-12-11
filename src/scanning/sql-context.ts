@@ -10,9 +10,9 @@ import {
 } from './characters.js';
 import {
   closesBlockComment,
-  COMMENT_VERSION_DIGITS,
   hasExecutableCommentMarker,
   indexOfHiddenCommentDelimiter,
+  isVersion,
   opensBlockComment,
   opensDashComment,
   versionStartOf,
@@ -217,12 +217,12 @@ const plainMariaDbCommentEnd = (
   modeFlags: number
 ): number => {
   const versionStart = versionStartOf(sql, opener);
-  const isVersioned =
-    skipDigits(sql, versionStart) - versionStart >= COMMENT_VERSION_DIGITS;
+  const versionEnd = skipDigits(sql, versionStart);
+  const isVersioned = isVersion(versionStart, versionEnd);
   const length = sql.length;
   let holdsAmbiguousQuote = false;
 
-  for (let position = versionStart; position < length; position++) {
+  for (let position = versionEnd; position < length; position++) {
     const code = sql.charCodeAt(position);
     const nextCode = sql.charCodeAt(position + 1);
 

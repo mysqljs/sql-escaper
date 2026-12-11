@@ -27,7 +27,6 @@ export const createCommentReader = (
   stackedHintDepth: 0,
   stackedMariaDbDepth: 0,
   stacksWithMariaDbComment: false,
-  stackedVersionEnd: -1,
   stackedEnd: -1,
   exposedPlaceholder: NOT_SEARCHED,
 });

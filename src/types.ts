@@ -298,7 +298,6 @@ export type CommentReader = {
   stackedHintDepth: number;
   stackedMariaDbDepth: number;
   stacksWithMariaDbComment: boolean;
-  stackedVersionEnd: number;
   stackedEnd: number;
   exposedPlaceholder: number;
 };
