@@ -119,7 +119,7 @@ type EscapeOptions = {
 
 `escapeId` takes only `unsafe: { qualifiedNames }`, and `toPositional` only `sqlMode`.
 
-Each call reads only the object's own properties, as they are at that call, unless the object came from [`createOptions`](#createoptions). A value of the wrong type throws a `TypeError`, and so does an unknown name, inside `sqlMode` and `unsafe` too. The exceptions are `format` with no values or an empty array, and `toPositional` on a query without a placeholder, which only check that the options are an object, without reading them.
+Each call reads only the object's own properties, as they are at that call, unless the object came from [`createOptions`](#createoptions). A value of the wrong type throws a `TypeError`, and so does an unknown name, inside `sqlMode` and `unsafe` too, without its value being read. The exceptions are `format` with no values or an empty array, and `toPositional` on a query without a placeholder, which only check that the options are an object, without reading them.
 
 > [!NOTE]
 >

@@ -213,9 +213,77 @@ describe('createOptions: the options are read once, when it is called, as strict
     { value: [], received: 'array' },
   ];
 
+  const rejectedWithGetter = [
+    {
+      name: 'an unknown option',
+      optionsOf: (read: () => unknown) =>
+        Object.defineProperty({}, 'timezon', { get: read, enumerable: true }),
+      error: unknownOption('timezon', escapeOptions),
+    },
+    {
+      name: 'an unknown SQL mode',
+      optionsOf: (read: () => unknown) => ({
+        sqlMode: Object.defineProperty({}, 'strict', { get: read }),
+      }),
+      error: unknownSqlMode('strict'),
+    },
+    {
+      name: 'an unknown name inside unsafe',
+      optionsOf: (read: () => unknown) => ({
+        unsafe: Object.defineProperty({}, 'allColumns', {
+          get: read,
+          enumerable: true,
+        }),
+      }),
+      error: unknownUnsafeUse('allColumns', escapeUses),
+    },
+    {
+      name: 'an option named after a method that every object inherits',
+      optionsOf: (read: () => unknown) =>
+        Object.defineProperty({}, 'toString', { get: read, enumerable: true }),
+      error: unknownOption('toString', escapeOptions),
+    },
+    {
+      name: 'a SQL mode named after a method that every object inherits',
+      optionsOf: (read: () => unknown) => ({
+        sqlMode: Object.defineProperty({}, 'hasOwnProperty', { get: read }),
+      }),
+      error: unknownSqlMode('hasOwnProperty'),
+    },
+    {
+      name: 'an unsafe use named after a method that every object inherits',
+      optionsOf: (read: () => unknown) => ({
+        unsafe: Object.defineProperty({}, 'valueOf', { get: read }),
+      }),
+      error: unknownUnsafeUse('valueOf', escapeUses),
+    },
+    {
+      name: 'an invalid timezone before an unknown option',
+      optionsOf: (read: () => unknown) =>
+        Object.defineProperty({ timezone: 2 }, 'timezon', {
+          get: read,
+          enumerable: true,
+        }),
+      error: timezoneNotString('number'),
+    },
+  ];
+
   for (const { name, options, error } of rejected)
     it(`should reject ${name}`, () => {
       assert.throws(callWith(createOptions, options), error);
+    });
+
+  for (const { name, optionsOf, error } of rejectedWithGetter)
+    it(`should reject ${name} without running the getter of the unknown name`, () => {
+      let reads = 0;
+      const options = optionsOf(() => {
+        reads++;
+
+        return 'Z';
+      });
+
+      assert.throws(callWith(createOptions, options), error);
+      assert.strictEqual(reads, 0);
     });
 
   for (const { value, received } of notObjects)
@@ -304,6 +372,69 @@ describe('createOptions: the options are read once, when it is called, as strict
       '`app.users`',
       "SELECT `app.users` FROM t WHERE a = '[object Object]'",
     ]);
+  });
+
+  it('should prepare the same object whatever Object.prototype holds under the names of a property descriptor', () => {
+    let reads = 0;
+    const descriptorNames = [
+      'get',
+      'set',
+      'value',
+      'enumerable',
+      'writable',
+      'configurable',
+    ];
+    const preparedWhileInherited = (
+      name: string,
+      inherited: PropertyDescriptor
+    ): EscapeOptions => {
+      // biome-ignore lint/nursery/noExtendNative: testing what a property set on Object.prototype changes, removed right after the call
+      Object.defineProperty(Object.prototype, name, inherited);
+
+      try {
+        return createOptions({
+          timezone: 'Z',
+          sqlMode: { noBackslashEscapes: true },
+          unsafe: { expandObjects: true },
+        });
+      } finally {
+        Reflect.deleteProperty(Object.prototype, name);
+      }
+    };
+    const writtenWith = (prepared: EscapeOptions): unknown[] => [
+      escape("it's", prepared),
+      escape(date, prepared),
+      escape({ id: 1 }, prepared),
+      Reflect.ownKeys({ ...prepared }),
+    ];
+    const outcomes = descriptorNames.flatMap((name) =>
+      [
+        {
+          get: () => {
+            reads++;
+
+            return name === 'get' || name === 'set' ? () => 'Z' : true;
+          },
+          configurable: true,
+        },
+        { value: true, writable: true, configurable: true },
+      ].map((inherited) =>
+        outcomeOf(() => writtenWith(preparedWhileInherited(name, inherited)))
+      )
+    );
+
+    assert.strictEqual(reads, 0);
+    assert.deepStrictEqual(
+      outcomes,
+      Array.from({ length: descriptorNames.length * 2 }, () => ({
+        written: [
+          "'it''s'",
+          "'2026-01-02 03:04:05.000'",
+          '`id` = 1',
+          ['timezone', 'sqlMode', 'unsafe'],
+        ],
+      }))
+    );
   });
 
   it('should hold the value it accepted from a getter that changes on each read', () => {

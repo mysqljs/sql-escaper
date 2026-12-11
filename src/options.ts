@@ -10,6 +10,7 @@ import type {
 import { invalidArgument, typeOf } from './errors.js';
 import { optionFlag, sqlModeFlag, utcOffsetFlags } from './mode-flags.js';
 import { charCode, isDigit } from './scanning/characters.js';
+import { hasOwnProperty } from './value-kinds.js';
 
 const optionName = {
   timezone: 1,
@@ -480,9 +481,10 @@ export const readExpandOptions = (
 
 const keepSetting = (_name: string, value: unknown): unknown => value;
 
-// Object.defineProperty keeps a name such as __proto__ an own property, where assignment would set the prototype
+/** Copies the own settings, each read once, apart from the value of an unknown name, which is never read: the name alone keeps its place, for the readers to reject. */
 const copyOwnSettings = (
   settings: OptionsObject,
+  knownNames: Readonly<Record<string, number>>,
   copySetting: (name: string, value: unknown) => unknown
 ): Record<string, unknown> => {
   const copy: Record<string, unknown> = {};
@@ -491,20 +493,30 @@ const copyOwnSettings = (
 
   for (let index = 0; index < length; index++) {
     const name = names[index]!;
+    const value = hasOwnProperty.call(knownNames, name)
+      ? copySetting(name, settings[name])
+      : undefined;
 
-    Object.defineProperty(copy, name, {
-      value: copySetting(name, settings[name]),
-      enumerable: true,
-    });
+    // Object.defineProperty keeps a name such as __proto__ an own property, where assignment would set the prototype, and a descriptor that inherits nothing keeps a get, a set, or an enumerable on Object.prototype out of it
+    Object.defineProperty(
+      copy,
+      name,
+      Object.assign(Object.create(null), { value, enumerable: true })
+    );
   }
 
   return copy;
 };
 
-const copyOption = (name: string, value: unknown): unknown =>
-  (name === 'sqlMode' || name === 'unsafe') && isOptionsObject(value)
-    ? Object.freeze(copyOwnSettings(value, keepSetting))
-    : value;
+const copyOption = (name: string, value: unknown): unknown => {
+  if (!isOptionsObject(value)) return value;
+  if (name === 'sqlMode')
+    return Object.freeze(copyOwnSettings(value, sqlModeFlag, keepSetting));
+  if (name === 'unsafe')
+    return Object.freeze(copyOwnSettings(value, unsafeUseNameOf, keepSetting));
+
+  return value;
+};
 
 const namesIn = (
   settings: OptionsObject,
@@ -546,13 +558,17 @@ export const createOptions: CreateOptions = <
   if (!isOptionsObject(source))
     return rejectNotObject('argument options', source);
 
-  const prepared = copyOwnSettings(source, copyOption);
+  const prepared = copyOwnSettings(source, optionNameOf, copyOption);
   const resolved: ResolvedOptions = {
     flags: readOwnOptions(prepared, escapeOptions),
     names: namesGiven(prepared),
   };
 
-  Object.defineProperty(prepared, preparedMark, { value: true });
+  Object.defineProperty(
+    prepared,
+    preparedMark,
+    Object.assign(Object.create(null), { value: true })
+  );
   resolvedOptions.set(Object.freeze(prepared), resolved);
 
   return prepared as PreparedOptions<Options>;
