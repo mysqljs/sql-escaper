@@ -1,4 +1,5 @@
 import { optionFlag, timezoneOffsetOf } from '../mode-flags.js';
+import { imitations } from '../value-kinds.js';
 import { escapeText } from './string.js';
 
 const pad2 = (value: number): string => (value < 10 ? '0' + value : '' + value);
@@ -16,7 +17,7 @@ const pad4 = (value: number): string =>
         : '' + value;
 
 export const writeDate = (date: Date, modeFlags: number): string => {
-  if (Number.isNaN(date.getTime())) return 'NULL';
+  if (Number.isNaN(imitations.timeOfDate(date))) return 'NULL';
 
   let year: number;
   let month: number;

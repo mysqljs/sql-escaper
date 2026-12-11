@@ -847,7 +847,9 @@ try {
 }
 ```
 
-An error thrown while the package reads what it was given passes through as it is, with no code, whether it comes from your own code (a `toString`, `toSqlString`, or getter), a proxy, an object that only imitates a built-in type, or the runtime's stack limit. In **TypeScript**, `ErrorCode` is the union of the three codes.
+As a value, an object that passes for a built-in type without being one throws a `TypeError` with the code `ERR_SQL_ESCAPER_INVALID_VALUE`: a `Date` that holds no date, such as an object that names `Date` in `Symbol.toStringTag`; a `Buffer` or a `Uint8Array` that is not one, a proxy of one included; and a `Set` or a `Map` where `Set.prototype` or `Map.prototype` itself refuses it, such as an object that only inherits from it. Where `expand` reads such a `Map`, it throws `ERR_SQL_ESCAPER_INVALID_ARGUMENT` instead.
+
+Any other error that your own code throws while the package reads what it was given, from a `toString`, a `toSqlString`, a getter, an iterator, or the handler of a proxy, passes through as it is, with no code, and so does the runtime's error at its stack limit. In **TypeScript**, `ErrorCode` is the union of the three codes.
 
 ---
 

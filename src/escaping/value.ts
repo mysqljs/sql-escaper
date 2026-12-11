@@ -10,6 +10,7 @@ import {
 import {
   hasOwnProperty,
   hasSqlString,
+  imitations,
   isDate,
   isDefaultText,
   isExpandable,
@@ -48,16 +49,30 @@ const writeAssignments = (
   let sql = '';
 
   if (object instanceof Map) {
-    for (const [key, value] of object) {
-      if (typeof value === 'function') continue;
+    let writingEntry = false;
 
-      if (sql.length > 0) sql += ', ';
-      sql += quoteIdentifier(
-        typeof key === 'string' ? key : toIdentifier(key),
-        modeFlags
-      );
-      sql += ' = ';
-      sql += escapeValue(value, false, modeFlags, true);
+    try {
+      for (const [key, value] of object) {
+        if (typeof value === 'function') continue;
+
+        writingEntry = true;
+
+        if (sql.length > 0) sql += ', ';
+        sql += quoteIdentifier(
+          typeof key === 'string' ? key : toIdentifier(key),
+          modeFlags
+        );
+        sql += ' = ';
+        sql += escapeValue(value, false, modeFlags, true);
+
+        writingEntry = false;
+      }
+    } catch (error) {
+      // An error while writing an entry comes from code of the entry's own, even with the text of a refusal, which every refusal of Map.prototype shares on Bun
+      if (!writingEntry && imitations.isRefusedAsMap(error, object))
+        imitations.reject('Map');
+
+      throw error;
     }
 
     return sql;
@@ -251,7 +266,7 @@ const writeList = (array: SqlValue[], modeFlags: number): string => {
 
     if (Array.isArray(value)) sql += `(${writeList(value, modeFlags)})`;
     else if (value instanceof Set)
-      sql += `(${writeList(Array.from(value), modeFlags)})`;
+      sql += `(${writeList(imitations.valuesOf(value), modeFlags)})`;
     else sql += escapeValue(value, false, modeFlags);
   }
 
@@ -265,7 +280,7 @@ const writeOnlyValue = (list: SqlValue[], modeFlags: number): string => {
 
   if (Array.isArray(value)) return `(${writeOnlyValue(value, modeFlags)})`;
   if (value instanceof Set)
-    return `(${writeOnlyValue(Array.from(value), modeFlags)})`;
+    return `(${writeOnlyValue(imitations.valuesOf(value), modeFlags)})`;
 
   return escapeValue(value, false, modeFlags);
 };
@@ -281,7 +296,8 @@ export const writeObjectUnlessText = (
 ): string | undefined => {
   if (isTemporal(value)) return writeTemporal(value, modeFlags);
   if (Array.isArray(value)) return writeList(value, modeFlags);
-  if (value instanceof Set) return writeList(Array.from(value), modeFlags);
+  if (value instanceof Set)
+    return writeList(imitations.valuesOf(value), modeFlags);
   if (Buffer.isBuffer(value)) return writeBytes(value);
   if (value instanceof Uint8Array) return writeBytes(value);
 
@@ -306,7 +322,8 @@ const writeColumnObject = (
 ): string => {
   if (isTemporal(value)) return writeTemporal(value, modeFlags);
   if (Array.isArray(value)) return writeOnlyValue(value, modeFlags);
-  if (value instanceof Set) return writeOnlyValue(Array.from(value), modeFlags);
+  if (value instanceof Set)
+    return writeOnlyValue(imitations.valuesOf(value), modeFlags);
   if (Buffer.isBuffer(value)) return writeBytes(value);
   if (value instanceof Uint8Array) return writeBytes(value);
 

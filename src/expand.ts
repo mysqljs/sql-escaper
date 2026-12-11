@@ -4,6 +4,7 @@ import { EXPAND_SYMBOL } from './expand-symbol.js';
 import { readExpandOptions } from './options.js';
 import {
   hasOwnProperty,
+  imitations,
   isExpandable,
   isMark,
   isMarkable,
@@ -17,8 +18,17 @@ const pickColumns = (
   const picked = new Map<string, SqlValue>();
 
   if (value instanceof Map) {
-    for (const column of columns)
-      if (value.has(column)) picked.set(column, value.get(column));
+    try {
+      for (const column of columns)
+        if (value.has(column)) picked.set(column, value.get(column));
+    } catch (error) {
+      if (imitations.isRefusedAsMap(error, value))
+        throw invalidArgument(
+          new TypeError(imitations.passesFor('argument value', 'Map'))
+        );
+
+      throw error;
+    }
 
     return picked;
   }

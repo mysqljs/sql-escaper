@@ -20,6 +20,7 @@ import { listNotOneValue } from './__utils__/listNotOneValue.ts';
 import { nonFiniteNumber } from './__utils__/nonFiniteNumber.ts';
 import { noOwnName } from './__utils__/noOwnName.ts';
 import { noTextToWrite } from './__utils__/noTextToWrite.ts';
+import { passesFor } from './__utils__/passesFor.ts';
 import { placeholderAfterDollarQuotedTextAt } from './__utils__/placeholderAfterDollarQuotedTextAt.ts';
 import { placeholderInDollarQuotedTextAt } from './__utils__/placeholderInDollarQuotedTextAt.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
@@ -449,6 +450,24 @@ describe('Migrating from 1.x: an object with no toString method throws a TypeErr
     assert.strictEqual(converted, "SELECT * FROM t WHERE a = '{}'");
     assert.throws(() => format('SELECT * FROM t WHERE a = ?', [filters]), {
       ...noTextToWrite,
+      code: 'ERR_SQL_ESCAPER_INVALID_VALUE',
+    });
+  });
+});
+
+describe('Migrating from 1.x: an object that passes for a built-in type throws a TypeError of its own', () => {
+  it('should throw a TypeError with a code for an object tagged as a Date, where 1.x threw the runtime error, and write the Date it gives', () => {
+    const tagged = {
+      [Symbol.toStringTag]: 'Date',
+      toJSON: () => '2026-01-02T03:04:05.000Z',
+    };
+    const converted = format('SELECT ?', [new Date(tagged.toJSON())], {
+      timezone: 'Z',
+    });
+
+    assert.strictEqual(converted, "SELECT '2026-01-02 03:04:05.000'");
+    assert.throws(() => format('SELECT ?', [tagged]), {
+      ...passesFor('Date'),
       code: 'ERR_SQL_ESCAPER_INVALID_VALUE',
     });
   });
