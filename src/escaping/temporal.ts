@@ -16,9 +16,9 @@ export const writeTemporal = (
     );
 
   if (value[Symbol.toStringTag] === 'Temporal.PlainDateTime')
-    return escapeText(value.toString().replace('T', ' '), modeFlags);
+    return escapeText(`${value.toString()}`.replace('T', ' '), modeFlags);
 
-  return escapeText(value.toString(), modeFlags);
+  return escapeText(`${value.toString()}`, modeFlags);
 };
 
 export const temporalToString = (
