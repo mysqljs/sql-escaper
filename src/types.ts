@@ -162,28 +162,6 @@ export type ErrorCode =
 /** Any object received as options, before its settings are read. */
 export type OptionsObject = Readonly<Record<PropertyKey, unknown>>;
 
-/** The built-ins that tell a Date, a Set, or a Map from a value that only passes for one, and the checks that refuse such a value. */
-export type ImitationChecks = {
-  readonly dateGetTime: (this: Date) => number;
-  readonly setSize: (this: object) => number;
-  readonly setValues: (this: object) => unknown;
-  readonly mapEntries: (this: object) => unknown;
-  readonly mapHas: (this: object, key?: unknown) => boolean;
-  readonly mapGet: (this: object, key?: unknown) => unknown;
-  readonly passesFor: (subject: string, builtIn: string) => string;
-  readonly reject: (builtIn: string) => never;
-  readonly isRefusalBy: (
-    error: unknown,
-    method: (this: object, key?: unknown) => unknown,
-    value: object
-  ) => boolean;
-  readonly isRefusedAsSet: (error: unknown, set: object) => boolean;
-  readonly isRefusedAsMap: (error: unknown, map: object) => boolean;
-  readonly timeOfDate: (date: Date) => number;
-  readonly valuesOf: (set: Set<SqlValue>) => SqlValue[];
-  readonly isSetNotOneValue: (set: Set<SqlValue>) => boolean;
-};
-
 /** Which options and unsafe uses a function takes, and how its errors list them. */
 export type AcceptedOptions = {
   readonly names: number;
@@ -228,6 +206,28 @@ export type StringConversions = {
   readonly [Symbol.toPrimitive]?: unknown;
   readonly toString?: unknown;
   readonly valueOf?: unknown;
+};
+
+/** The built-ins that tell a Date, a Set, or a Map from a value that only passes for one, and the checks that refuse such a value. */
+export type ImitationChecks = {
+  readonly dateGetTime: (this: Date) => number;
+  readonly setSize: (this: object) => number;
+  readonly setValues: (this: object) => unknown;
+  readonly mapEntries: (this: object) => unknown;
+  readonly mapHas: (this: object, key?: unknown) => boolean;
+  readonly mapGet: (this: object, key?: unknown) => unknown;
+  readonly passesFor: (subject: string, builtIn: string) => string;
+  readonly reject: (builtIn: string) => never;
+  readonly isRefusalBy: (
+    error: unknown,
+    method: (this: object, key?: unknown) => unknown,
+    value: object
+  ) => boolean;
+  readonly isRefusedAsSet: (error: unknown, set: object) => boolean;
+  readonly isRefusedAsMap: (error: unknown, map: object) => boolean;
+  readonly timeOfDate: (date: Date) => number;
+  readonly valuesOf: (set: Set<SqlValue>) => SqlValue[];
+  readonly isSetNotOneValue: (set: Set<SqlValue>) => boolean;
 };
 
 /**

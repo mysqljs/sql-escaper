@@ -72,23 +72,25 @@ export const imitations: ImitationChecks = {
     imitations.isRefusalBy(error, imitations.mapEntries, map) ||
     imitations.isRefusalBy(error, imitations.mapHas, map) ||
     imitations.isRefusalBy(error, imitations.mapGet, map),
-  // Date.prototype.getTime refuses a value without a date as it reads the time, so only a getTime of the value's own needs the check
   timeOfDate: (date) => {
-    if (date.getTime !== imitations.dateGetTime) {
+    // Read once: a getter may give the built-in on one read and code of its own on the next
+    const getTime = date.getTime;
+
+    if (getTime === imitations.dateGetTime) {
       try {
-        imitations.dateGetTime.call(date);
+        return getTime.call(date);
       } catch {
         return imitations.reject('Date');
       }
-
-      return date.getTime();
     }
 
     try {
-      return date.getTime();
+      imitations.dateGetTime.call(date);
     } catch {
       return imitations.reject('Date');
     }
+
+    return date.getTime();
   },
   valuesOf: (set) => {
     try {
