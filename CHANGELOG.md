@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.4](https://github.com/mysqljs/sql-escaper/compare/v1.10.3...v1.10.4) (2026-12-12)
+
+
+### Bug Fixes
+
+* **security:** write Buffers from their bytes and read Temporal text once ([#152](https://github.com/mysqljs/sql-escaper/issues/152)) ([87bcf28](https://github.com/mysqljs/sql-escaper/commit/87bcf28454b201cc2977fe916fcad7bacac21dd0))
+
 ## [1.10.3](https://github.com/mysqljs/sql-escaper/compare/v1.10.2...v1.10.3) (2026-12-03)
 
 
