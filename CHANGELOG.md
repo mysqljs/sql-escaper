@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.10.5](https://github.com/mysqljs/sql-escaper/compare/v1.10.4...v1.10.5) (2026-12-12)
+
+
+### Bug Fixes
+
+* **security:** write Buffers and Uint8Arrays from their own bytes ([#155](https://github.com/mysqljs/sql-escaper/issues/155)) ([979ab38](https://github.com/mysqljs/sql-escaper/commit/979ab382c47973747987bf3a15e36aca90d9eb9c))
+* write Buffers and Uint8Arrays from their own bytes ([979ab38](https://github.com/mysqljs/sql-escaper/commit/979ab382c47973747987bf3a15e36aca90d9eb9c))
+
 ## [1.10.4](https://github.com/mysqljs/sql-escaper/compare/v1.10.3...v1.10.4) (2026-12-12)
 
 
