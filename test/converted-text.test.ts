@@ -1,4 +1,4 @@
-import type { SqlMode } from '../src/index.ts';
+import type { SqlMode, SqlValue } from '../src/index.ts';
 import { Buffer } from 'node:buffer';
 import { Temporal as TemporalPolyfill } from '@js-temporal/polyfill';
 import { assert, describe, it } from 'poku';
@@ -62,6 +62,56 @@ describe('Converted text: a Temporal whose toString returns an object is escaped
 
     assert.strictEqual(actual, "'2026-11-29'");
   });
+});
+
+describe('Converted text: a Temporal whose toString returns a symbol is written as the escaped text of the symbol', () => {
+  const values = [
+    {
+      name: 'a Temporal.PlainDate',
+      make: () =>
+        convertingTo(Temporal.PlainDate.from('2026-11-29'), Symbol('x')),
+    },
+    {
+      name: 'a Temporal.PlainDateTime',
+      make: () =>
+        convertingTo(
+          Temporal.PlainDateTime.from('2026-11-29T10:20:30'),
+          Symbol('x')
+        ),
+    },
+  ];
+  const writes = [
+    {
+      name: 'through escape',
+      write: (value: SqlValue) => escape(value),
+      expected: "'Symbol(x)'",
+    },
+    {
+      name: 'through escape when backslashes are not escapes',
+      write: (value: SqlValue) =>
+        escape(value, undefined, undefined, noBackslashEscapes),
+      expected: "'Symbol(x)'",
+    },
+    {
+      name: 'through format',
+      write: (value: SqlValue) => format('SELECT ?', [value]),
+      expected: "SELECT 'Symbol(x)'",
+    },
+    {
+      name: 'through format when backslashes are not escapes',
+      write: (value: SqlValue) =>
+        format('SELECT ?', [value], undefined, undefined, noBackslashEscapes),
+      expected: "SELECT 'Symbol(x)'",
+    },
+  ];
+
+  for (const value of values)
+    for (const { name, write, expected } of writes)
+      it(`should write ${value.name} whose toString returns a symbol as the text of the symbol, ${name}`, () => {
+        const actual = write(value.make());
+
+        assert.strictEqual(actual, expected);
+      });
 });
 
 describe('Converted text: a Buffer is written as the hex of its bytes, whatever its own toString returns', () => {
