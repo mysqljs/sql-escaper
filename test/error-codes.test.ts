@@ -33,6 +33,10 @@ const invalidArguments: CodedCall[] = [
     name: 'a value given to expand that is not an object or a Map',
     call: callWith(expand, 'id = 1', { columns: ['id'] }),
   },
+  {
+    name: 'a value given to expand that passes for a Map without being one',
+    call: callWith(expand, Object.create(Map.prototype), { columns: ['id'] }),
+  },
   { name: 'a number given to raw', call: callWith(raw, 42) },
   {
     name: 'a number given to toPositional as the query',
@@ -158,6 +162,19 @@ const invalidValues: CodedCall[] = [
     call: () => format('UPDATE t SET ?', [{ id: 1 }]),
   },
   { name: 'the number NaN', call: () => escape(Number.NaN) },
+  {
+    name: 'a value that passes for a Date without being one',
+    call: () => escape({ [Symbol.toStringTag]: 'Date' }),
+  },
+  {
+    name: 'a value that passes for a Set without being one',
+    call: () => escape(Object.create(Set.prototype)),
+  },
+  {
+    name: 'a value that passes for a Map without being one',
+    call: () =>
+      escape(Object.create(Map.prototype), { unsafe: { expandObjects: true } }),
+  },
   {
     name: 'a toSqlString method that returns undefined',
     call: () => escape({ toSqlString: () => undefined }, sqlStrings),

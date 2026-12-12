@@ -517,6 +517,25 @@ format('SELECT * FROM t WHERE a = ?', [JSON.stringify(filters)]);
 // => "SELECT * FROM t WHERE a = '{}'"
 ```
 
+### An object that passes for a Date, a Set, or a Map
+
+An object that passes for a `Date` without holding a date, such as one that names `Date` in `Symbol.toStringTag`, has no date to write. **1.x** failed on it with the runtime's own `TypeError`, or wrote a date from the methods it found on it, and **2.0** throws a `TypeError` of its own, with the code `ERR_SQL_ESCAPER_INVALID_VALUE`. So does an object that passes for a `Set` or a `Map` where `Set.prototype` or `Map.prototype` refuses it, such as one that only inherits from it, where **1.x** threw the runtime's error. Pass a value of the type itself:
+
+```js
+const seen = {
+  [Symbol.toStringTag]: 'Date',
+  toJSON: () => '2026-01-02T03:04:05.000Z',
+};
+
+// 1.x
+format('SELECT ?', [seen]); // throws TypeError
+
+// 2.0
+format('SELECT ?', [new Date(seen.toJSON())], { timezone: 'Z' });
+
+// => "SELECT '2026-01-02 03:04:05.000'"
+```
+
 ---
 
 ## Names
