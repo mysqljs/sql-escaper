@@ -198,8 +198,10 @@ export const writeBoundAssignments = (
   return sql;
 };
 
+const builtInBufferToString = Buffer.prototype.toString;
+
 const writeBuffer = (buffer: Buffer): string =>
-  `X${escapeString(buffer.toString('hex'))}`;
+  `X${escapeString(builtInBufferToString.call(buffer, 'hex'))}`;
 
 const writeList = (array: SqlValue[], modeFlags: number): string => {
   const length = array.length;
