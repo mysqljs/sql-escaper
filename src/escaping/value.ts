@@ -80,8 +80,10 @@ export const objectToValues = (
   sqlMode?: SqlMode
 ): string => writeAssignments(object, timezone, toModeFlags(sqlMode));
 
+const builtInBufferToString = Buffer.prototype.toString;
+
 export const bufferToString = (buffer: Buffer): string =>
-  `X${escapeString(buffer.toString('hex'))}`;
+  `X${escapeString(builtInBufferToString.call(buffer, 'hex'))}`;
 
 const writeList = (
   array: SqlValue[],

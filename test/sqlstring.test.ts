@@ -310,7 +310,7 @@ test('buffers object cannot inject SQL', () => {
 
   const string = escape(buffer);
 
-  assert.strictEqual(string, "X'00\\' OR \\'1\\'=\\'1'");
+  assert.strictEqual(string, "X'0001feff'");
 });
 
 test('NaN -> NaN', () => {

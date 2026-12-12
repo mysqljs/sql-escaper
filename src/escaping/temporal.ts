@@ -3,6 +3,12 @@ import { toModeFlags } from '../mode-flags.js';
 import { writeDate } from './date.js';
 import { escapeText } from './string.js';
 
+const readText = (value: TemporalValue): string => {
+  const text: unknown = value.toString();
+
+  return typeof text === 'string' ? text : String(text);
+};
+
 export const writeTemporal = (
   value: TemporalValue,
   timezone: Timezone | undefined,
@@ -16,9 +22,9 @@ export const writeTemporal = (
     );
 
   if (value[Symbol.toStringTag] === 'Temporal.PlainDateTime')
-    return escapeText(value.toString().replace('T', ' '), modeFlags);
+    return escapeText(readText(value).replace('T', ' '), modeFlags);
 
-  return escapeText(value.toString(), modeFlags);
+  return escapeText(readText(value), modeFlags);
 };
 
 export const temporalToString = (
