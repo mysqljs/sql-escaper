@@ -11,7 +11,7 @@ import {
 } from '../value-kinds.js';
 import { writeDate } from './date.js';
 import { escapeId } from './identifier.js';
-import { escapeString, escapeText } from './string.js';
+import { escapeText } from './string.js';
 import { writeTemporal } from './temporal.js';
 
 /** Counts the texts returned by `toSqlString`: any other value writes text that is empty or cannot form a comment with the characters around it. */
@@ -80,10 +80,47 @@ export const objectToValues = (
   sqlMode?: SqlMode
 ): string => writeAssignments(object, timezone, toModeFlags(sqlMode));
 
-const builtInBufferToString = Buffer.prototype.toString;
+const typedArrayPrototype: object = Object.getPrototypeOf(Uint8Array.prototype);
 
-export const bufferToString = (buffer: Buffer): string =>
-  `X${escapeString(builtInBufferToString.call(buffer, 'hex'))}`;
+const getterOf = (key: PropertyKey) =>
+  Object.getOwnPropertyDescriptor(typedArrayPrototype, key)!.get!;
+
+const typedArrayNameOf: (this: unknown) => string | undefined = getterOf(
+  Symbol.toStringTag
+);
+const arrayBufferOf: (this: Uint8Array) => ArrayBuffer = getterOf('buffer');
+const byteOffsetOf: (this: Uint8Array) => number = getterOf('byteOffset');
+const byteLengthOf: (this: Uint8Array) => number = getterOf('byteLength');
+
+const rejectNonUint8Array = (): never => {
+  throw new TypeError(
+    'a value that passes for a Buffer or a Uint8Array is not one, such as a proxy or an object that only inherits from its prototype: pass a real Buffer or Uint8Array'
+  );
+};
+
+// Buffer.prototype.toString reads an own hexSlice and length on Node 12 to 22 and an own length on Deno 2.9.8, where hexSlice reads neither
+const builtInHexSlice:
+  ((this: Uint8Array, start: number, end: number) => string) | undefined =
+  Reflect.get(Buffer.prototype, 'hexSlice');
+
+const sliceHex: (this: Uint8Array, start: number, end: number) => string =
+  typeof builtInHexSlice === 'function'
+    ? builtInHexSlice
+    : function (this: Uint8Array, start: number, end: number): string {
+        return Buffer.from(
+          arrayBufferOf.call(this),
+          byteOffsetOf.call(this) + start,
+          end - start
+        ).toString('hex');
+      };
+
+const writeBytes = (bytes: Uint8Array): string => {
+  if (typedArrayNameOf.call(bytes) !== 'Uint8Array') rejectNonUint8Array();
+
+  return `X'${sliceHex.call(bytes, 0, byteLengthOf.call(bytes))}'`;
+};
+
+export const bufferToString: (buffer: Buffer) => string = writeBytes;
 
 const writeList = (
   array: SqlValue[],
@@ -127,7 +164,7 @@ export const escapeNonDateObject = (
   if (value instanceof Set)
     return writeList(Array.from(value), timezone, modeFlags);
   if (Buffer.isBuffer(value)) return bufferToString(value);
-  if (value instanceof Uint8Array) return bufferToString(Buffer.from(value));
+  if (value instanceof Uint8Array) return writeBytes(value);
   if (hasSqlString(value)) {
     sqlStringsWritten = (sqlStringsWritten + 1) | 0;
 

@@ -5,7 +5,7 @@ const regex = {
   charactersToEscape: /[\0\b\t\n\r\x1a"'\\]/g,
 } as const;
 
-export const escapeString = (value: string): string => {
+const escapeString = (value: string): string => {
   const charactersToEscape = regex.charactersToEscape;
 
   charactersToEscape.lastIndex = 0;
