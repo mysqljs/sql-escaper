@@ -26,7 +26,7 @@ export const toText = (value: unknown, noStringFormMessage: string): string => {
   }
 };
 
-export const escapeString = (value: string): string => {
+const escapeString = (value: string): string => {
   const charactersToEscape = regex.charactersToEscape;
 
   charactersToEscape.lastIndex = 0;
