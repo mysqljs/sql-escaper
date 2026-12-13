@@ -5,7 +5,12 @@ import type {
   SqlValue,
 } from './types.js';
 import { invalidArgument } from './errors.js';
-import { maskForPositional } from './executable-comments/placeholder-exposure.js';
+import {
+  blankOverlappingSlashes,
+  createPositionalQuoteChecks,
+  readPositionalComments,
+  rejectPlaceholderReadDifferently,
+} from './executable-comments/placeholder-exposure.js';
 import { scanFlag } from './mode-flags.js';
 import {
   checkOptionsArgument,
@@ -13,7 +18,6 @@ import {
   sqlModeOptions,
 } from './options.js';
 import {
-  createAmbiguousQuoteChecks,
   endsWithBareColon,
   findNextConvertiblePastAmbiguousQuotes,
   findNextNamedOrPositional,
@@ -68,7 +72,7 @@ export const toPositional = (
   let placeholderPosition = findNextNamedOrPositional(sql, 0, modeFlags);
 
   if (placeholderPosition < -1) {
-    ambiguousQuoteChecks = createAmbiguousQuoteChecks(sql, modeFlags);
+    ambiguousQuoteChecks = createPositionalQuoteChecks(sql, modeFlags);
     placeholderPosition = findNextConvertiblePastAmbiguousQuotes(
       ambiguousQuoteChecks,
       0,
@@ -77,12 +81,21 @@ export const toPositional = (
   }
 
   let readsOverlaps = executableOpenersScanned === openersBefore;
-  let maskedSql = readsOverlaps ? sql : maskForPositional(sql, inModeFlags);
+  let commentReader = readsOverlaps
+    ? undefined
+    : readPositionalComments(sql, inModeFlags);
+  let maskedSql =
+    commentReader === undefined ? sql : blankOverlappingSlashes(commentReader);
   let swallowedPosition =
     maskedSql === sql ? -1 : findNextSwallowed(maskedSql, 0, inModeFlags);
   let position = nearestPosition(placeholderPosition, swallowedPosition);
 
-  if (position === -1) return { sql, values: [] };
+  if (position === -1) {
+    if (commentReader !== undefined)
+      rejectPlaceholderReadDifferently(commentReader, 0);
+
+    return { sql, values: [] };
+  }
 
   if (values === undefined || values === null)
     return rejectMissingValues(position, values);
@@ -121,7 +134,7 @@ export const toPositional = (
 
     if (placeholderPosition < -1) {
       if (ambiguousQuoteChecks === undefined)
-        ambiguousQuoteChecks = createAmbiguousQuoteChecks(sql, modeFlags);
+        ambiguousQuoteChecks = createPositionalQuoteChecks(sql, modeFlags);
 
       placeholderPosition = findNextConvertiblePastAmbiguousQuotes(
         ambiguousQuoteChecks,
@@ -139,7 +152,10 @@ export const toPositional = (
 
     if (readsOverlaps && executableOpenersScanned !== openersBefore) {
       readsOverlaps = false;
-      maskedSql = maskForPositional(sql, inModeFlags);
+      commentReader = readPositionalComments(sql, inModeFlags);
+
+      if (commentReader !== undefined)
+        maskedSql = blankOverlappingSlashes(commentReader);
 
       if (maskedSql !== sql)
         swallowedPosition = findNextSwallowed(
@@ -151,6 +167,9 @@ export const toPositional = (
 
     position = nearestPosition(placeholderPosition, swallowedPosition);
   } while (position !== -1);
+
+  if (commentReader !== undefined)
+    rejectPlaceholderReadDifferently(commentReader, chunkStart);
 
   const length = sql.length;
 

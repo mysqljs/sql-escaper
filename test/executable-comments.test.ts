@@ -2,7 +2,9 @@ import type { PositionalQuery, SqlMode, SqlValue } from '../src/index.ts';
 import type { CommentDelimiter } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { assert, describe, it } from 'poku';
 import { expand, raw, toPositional } from '../src/index.ts';
+import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { commentDelimiterAt } from './__utils__/commentDelimiterAt.ts';
+import { divergentCommentEndAt } from './__utils__/divergentCommentEndAt.ts';
 import { format } from './__utils__/format.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { overlappingCommentEndAt } from './__utils__/overlappingCommentEndAt.ts';
@@ -990,18 +992,21 @@ describe('Executable comments: a placeholder that a server reads as SQL after a 
       expected: "SELECT 'x' /*!99999 'a' */",
     },
   ];
-  const keptAsWritten = [
+  const rejectedNames = [
     {
       name: 'a string after the */ it holds',
       sql: "SELECT 1 /*!99999 '*/, :id -- ' */",
+      position: 19,
     },
     {
       name: 'a hash comment after the */ it holds',
       sql: 'SELECT 1 /*!99999 # */, :id\n */',
+      position: 20,
     },
     {
       name: 'a string inside an optimizer hint',
       sql: "SELECT /*+ QB_NAME('*/:id') */ 1",
+      position: 20,
     },
   ];
 
@@ -1020,11 +1025,120 @@ describe('Executable comments: a placeholder that a server reads as SQL after a 
       assert.strictEqual(actual, expected);
     });
 
-  for (const { name, sql } of keptAsWritten)
-    it(`should keep the name as written in ${name}`, () => {
-      const actual = toPositional(sql, { id: 1 });
+  for (const { name, sql, position } of rejectedNames)
+    it(`should reject in toPositional a name in ${name}, which a server that ends the comment there reads as SQL`, () => {
+      assert.throws(
+        () => toPositional(sql, { id: 1 }),
+        hiddenCommentDelimiterAt('*/', position)
+      );
+    });
+});
 
-      assert.deepStrictEqual(actual, { sql, values: [] });
+describe('Executable comments: toPositional rejects the placeholders that servers read differently, as format does', () => {
+  const rejected: {
+    name: string;
+    sql: string;
+    sqlMode?: SqlMode;
+    error: { name: string; message: string };
+  }[] = [
+    {
+      name: 'a name after the comment, when a string in it holds */',
+      sql: "SELECT /*!40101 '*/:a' */ :b",
+      error: hiddenCommentDelimiterAt('*/', 17),
+    },
+    {
+      name: 'a name after a quote in an optimizer hint, which every server ends at its first */',
+      sql: "SELECT 0 /*+ ' */ , :id",
+      error: hiddenCommentDelimiterAt('*/', 15),
+    },
+    {
+      name: 'a name after a backtick in an optimizer hint',
+      sql: 'SELECT /*+ `x */ 0, :id',
+      error: hiddenCommentDelimiterAt('*/', 14),
+    },
+    {
+      name: 'a name after -- in an optimizer hint',
+      sql: 'SELECT /*+ -- */ 0, :id',
+      error: hiddenCommentDelimiterAt('*/', 14),
+    },
+    {
+      name: 'a name after a double quote in an optimizer hint under ansiQuotes',
+      sql: 'SELECT /*+ " */ 0, :id',
+      sqlMode: { ansiQuotes: true },
+      error: hiddenCommentDelimiterAt('*/', 13),
+    },
+    {
+      name: 'a name after a string that holds */* in a MariaDB comment, which MySQL ends there',
+      sql: "SELECT 0 /*M! '*/* :a /* *' */, :b",
+      error: hiddenCommentDelimiterAt('*/', 15),
+    },
+    {
+      name: 'a name after a quote in a reversed comment',
+      sql: "SELECT 0 /*!!50000 ' */ , :id",
+      error: hiddenCommentDelimiterAt('*/', 21),
+    },
+    {
+      name: 'a name after a */ that servers read as the end of different comments',
+      sql: 'SELECT /*!99999 /*! c */ :a */, :b',
+      error: divergentCommentEndAt(22),
+    },
+    {
+      name: 'a name after a */* that ends a comment for a server that runs it, but only the nested one for a server that skips it',
+      sql: 'SELECT 0 /*!99999 /*! 1 */* :a */ , :b',
+      error: divergentCommentEndAt(24),
+    },
+    {
+      name: 'a name after a hidden */, when a */* that toPositional reads past comes before it',
+      sql: "SELECT /*+ BKA(t) */* FROM t /*!99999 '*/' */ WHERE id = :id",
+      error: hiddenCommentDelimiterAt('*/', 39),
+    },
+    {
+      name: 'three question marks after a hidden */, each one a placeholder to toPositional',
+      sql: "SELECT 1 /*!99999 '*/???' */",
+      error: hiddenCommentDelimiterAt('*/', 19),
+    },
+    {
+      name: 'a name after a hidden */ in a string that ends in a backslash under noBackslashEscapes',
+      sql: "SELECT 1 /*!99999 '*/, :a -- \\' */",
+      sqlMode: noBackslashEscapes,
+      error: hiddenCommentDelimiterAt('*/', 19),
+    },
+  ];
+  const converted: {
+    name: string;
+    sql: string;
+    expected: PositionalQuery;
+  }[] = [
+    {
+      name: 'a name before a comment whose hidden */ leaves no placeholder after it',
+      sql: "SELECT :a /*!99999 '*/' */",
+      expected: { sql: "SELECT ? /*!99999 '*/' */", values: [1] },
+    },
+    {
+      name: 'no name after a hidden */ that ends only the nested level, since the skipped comment still holds it',
+      sql: "SELECT 1 /*!99999 /*! '*/:a' */ */",
+      expected: { sql: "SELECT 1 /*!99999 /*! '*/:a' */ */", values: [] },
+    },
+    {
+      name: 'a name after a */ that ends different comments, when every server reads on as SQL',
+      sql: 'SELECT 1 /*M! /*+ a */ , :b',
+      expected: { sql: 'SELECT 1 /*M! /*+ a */ , ?', values: [2] },
+    },
+  ];
+
+  for (const { name, sql, sqlMode, error } of rejected)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, { a: 1, b: 2, id: 7 }, { sqlMode }),
+        error
+      );
+    });
+
+  for (const { name, sql, expected } of converted)
+    it(`should convert ${name}`, () => {
+      const actual = toPositional(sql, { a: 1, b: 2 });
+
+      assert.deepStrictEqual(actual, expected);
     });
 });
 
@@ -1100,9 +1214,33 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
 
       assert.deepStrictEqual(actual, expected);
     });
+
+  it('should reject in toPositional a quote after a backslash that a name follows past the */* at which a server reading backslash escapes ends the comment', () => {
+    assert.throws(
+      () =>
+        toPositional(
+          'SELECT /*! "a\\" , "*/* /*! :id */',
+          { id: 1 },
+          { sqlMode: noBackslashEscapes }
+        ),
+      ambiguousQuoteAt(14)
+    );
+  });
+
+  it('should reject in toPositional a quote after a backslash that a name follows, as before, when a name before it already follows a hidden */', () => {
+    assert.throws(
+      () =>
+        toPositional(
+          "SELECT /*!99999 '*/' */ :a , 'b\\' , :x",
+          { a: 1, x: 2 },
+          { sqlMode: noBackslashEscapes }
+        ),
+      ambiguousQuoteAt(32)
+    );
+  });
 });
 
-describe('Executable comments: toPositional writes no value, so it rejects none', () => {
+describe('Executable comments: toPositional writes no value, so it rejects no value', () => {
   it('should keep the values of placeholders inside an optimizer hint and an executable comment', () => {
     const actual = toPositional(
       'SELECT /*+ MAX_EXECUTION_TIME(:limit) */ /*!99999 :note */ 1',

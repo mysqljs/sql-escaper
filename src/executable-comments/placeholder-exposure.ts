@@ -1,12 +1,34 @@
-import type { CommentReader } from '../types.js';
-import { scanFlag } from '../mode-flags.js';
+import type { AmbiguousQuoteChecks, CommentReader } from '../types.js';
+import { scanFlag, sqlModeFlag } from '../mode-flags.js';
+import { createAmbiguousQuoteChecks } from '../placeholders/named.js';
 import { findSwallowedPlaceholder } from '../placeholders/swallowed.js';
 import { indexOfExecutableCommentOpener } from '../scanning/comment-syntax.js';
+import { mayReadCommentsDifferently } from '../scanning/sql-context.js';
 import { rejectCommentConflict } from './conflicts.js';
 import { createCommentReader } from './reader-state.js';
 import { advanceReader, locateInComments } from './reader.js';
 
-// Blanks the / of each */* and /*/ at which a server ends a comment and goes on reading SQL
+// Blanks the / of each */* and /*/ at which a server ends a comment and goes on reading SQL, once the reader has read the whole query
+export const blankOverlappingSlashes = (reader: CommentReader): string => {
+  const sql = reader.sql;
+  const slashes = reader.overlappingSlashes;
+  const count = slashes.length;
+
+  if (count === 0) return sql;
+
+  let masked = '';
+  let chunkStart = 0;
+
+  for (let index = 0; index < count; index++) {
+    const slash = slashes[index]!;
+
+    masked += sql.slice(chunkStart, slash) + ' ';
+    chunkStart = slash + 1;
+  }
+
+  return masked + sql.slice(chunkStart);
+};
+
 export const maskOverlappingSlashes = (
   sql: string,
   modeFlags: number,
@@ -27,22 +49,7 @@ export const maskOverlappingSlashes = (
 
   advanceReader(reader, sql.length, false);
 
-  const slashes = reader.overlappingSlashes;
-  const count = slashes.length;
-
-  if (count === 0) return sql;
-
-  let masked = '';
-  let chunkStart = 0;
-
-  for (let index = 0; index < count; index++) {
-    const slash = slashes[index]!;
-
-    masked += sql.slice(chunkStart, slash) + ' ';
-    chunkStart = slash + 1;
-  }
-
-  return masked + sql.slice(chunkStart);
+  return blankOverlappingSlashes(reader);
 };
 
 export const rejectSwallowedPlaceholder = (
@@ -65,7 +72,13 @@ export const rejectExposedPlaceholder = (
 ): void => {
   const firstEnd = sql.indexOf('*/', start);
 
-  if (firstEnd === -1 || sql.indexOf('?', firstEnd + 2) === -1) return;
+  if (
+    firstEnd === -1 ||
+    (sql.indexOf('?', firstEnd + 2) === -1 &&
+      ((modeFlags & scanFlag.positionalReading) === 0 ||
+        sql.indexOf(':', firstEnd + 2) === -1))
+  )
+    return;
 
   const reader = createCommentReader(
     sql,
@@ -96,9 +109,57 @@ export const rejectPlaceholderPastAmbiguousQuotes = (
   rejectExposedPlaceholder(sql, scanFlags, firstOpener, start);
 };
 
-export const maskForPositional = (sql: string, modeFlags: number): string =>
-  maskOverlappingSlashes(
+export const createPositionalQuoteChecks = (
+  sql: string,
+  modeFlags: number
+): AmbiguousQuoteChecks =>
+  createAmbiguousQuoteChecks(
     sql,
     modeFlags,
-    indexOfExecutableCommentOpener(sql, 0)
+    maskOverlappingSlashes(
+      sql,
+      modeFlags & ~sqlModeFlag.noBackslashEscapes,
+      indexOfExecutableCommentOpener(sql, 0)
+    )
   );
+
+// Reads the whole query as toPositional does, unless every server ends each comment at its first */ and reads on as SQL
+export const readPositionalComments = (
+  sql: string,
+  modeFlags: number
+): CommentReader | undefined => {
+  const firstOpener = indexOfExecutableCommentOpener(sql, 0);
+
+  if (!mayReadCommentsDifferently(sql, firstOpener, modeFlags))
+    return undefined;
+
+  const reader = createCommentReader(
+    sql,
+    (modeFlags & ~scanFlag.skipDollarQuotedText) | scanFlag.positionalReading,
+    firstOpener
+  );
+
+  advanceReader(reader, sql.length, false);
+
+  return reader;
+};
+
+// Rejects, once toPositional has converted every placeholder up to `end`, one after a conflict it cannot read past, as format rejects one it fills, or one that it leaves as written but that a server reads as SQL past a hidden */, as format does when a value is left over
+export const rejectPlaceholderReadDifferently = (
+  reader: CommentReader,
+  end: number
+): void => {
+  const sql = reader.sql;
+  const conflictPosition = reader.conflictPosition;
+
+  if (conflictPosition === -1) return;
+  if (conflictPosition < end)
+    rejectCommentConflict(sql, reader.conflict, conflictPosition);
+
+  rejectExposedPlaceholder(
+    sql,
+    reader.modeFlags,
+    indexOfExecutableCommentOpener(sql, 0),
+    end
+  );
+};

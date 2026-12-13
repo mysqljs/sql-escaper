@@ -136,6 +136,7 @@ const rejectPlaceholderAfterAmbiguousQuote = (
 ): void => {
   const sql = checks.sql;
   const modeFlags = checks.modeFlags;
+  const masked = checks.maskedWithBackslashEscapes;
 
   if (
     reachesPlaceholder(
@@ -149,7 +150,14 @@ const rejectPlaceholderAfterAmbiguousQuote = (
       searchStart,
       modeFlags & ~sqlModeFlag.noBackslashEscapes,
       checks.readWithBackslashEscapes
-    )
+    ) ||
+    (masked !== sql &&
+      reachesPlaceholder(
+        masked,
+        searchStart,
+        modeFlags & ~sqlModeFlag.noBackslashEscapes,
+        checks.readMaskedWithBackslashEscapes
+      ))
   )
     rejectAmbiguousQuote(quotePosition);
 };
@@ -225,12 +233,17 @@ export const endsWithBareColon = (
 
 export const createAmbiguousQuoteChecks = (
   sql: string,
-  modeFlags: number
+  modeFlags: number,
+  maskedWithBackslashEscapes: string
 ): AmbiguousQuoteChecks => ({
   sql,
   modeFlags,
+  maskedWithBackslashEscapes,
   readWithCommentsAsSql: new Uint8Array(sql.length),
   readWithBackslashEscapes: new Uint8Array(sql.length),
+  readMaskedWithBackslashEscapes: new Uint8Array(
+    maskedWithBackslashEscapes === sql ? 0 : sql.length
+  ),
 });
 
 export const findNextConvertiblePastAmbiguousQuotes = (

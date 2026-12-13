@@ -13,6 +13,7 @@ import {
 } from '../src/index.ts';
 import { columnsNotGiven } from './__utils__/columnsNotGiven.ts';
 import { format } from './__utils__/format.ts';
+import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { invalidTimezone } from './__utils__/invalidTimezone.ts';
 import { listAsColumnValue } from './__utils__/listAsColumnValue.ts';
 import { listBufferOrDateToSet } from './__utils__/listBufferOrDateToSet.ts';
@@ -197,6 +198,31 @@ describe('Migrating from 1.x: a value inside dollar-quoted text throws, and a ro
     assert.deepStrictEqual(actual, {
       sql: 'CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT COMMENT ? AS $$return a ? 1 : 2$$',
       values: ['hello'],
+    });
+  });
+});
+
+describe('Migrating from 1.x: toPositional throws where servers read a placeholder differently around an executable comment', () => {
+  it('should throw for a name after a line comment that holds the */ of the comment, which toPositional dropped', () => {
+    assert.throws(
+      () =>
+        toPositional(
+          'SELECT * FROM posts /*!80000 FORCE INDEX (created) -- 8.0 and later */ WHERE author_id = :id',
+          { id: 1 }
+        ),
+      hiddenCommentDelimiterAt('*/', 68)
+    );
+  });
+
+  it('should convert the name once the line comment leaves the comment', () => {
+    const actual = toPositional(
+      'SELECT * FROM posts /*!80000 FORCE INDEX (created) */ WHERE author_id = :id -- 8.0 and later',
+      { id: 1 }
+    );
+
+    assert.deepStrictEqual(actual, {
+      sql: 'SELECT * FROM posts /*!80000 FORCE INDEX (created) */ WHERE author_id = ? -- 8.0 and later',
+      values: [1],
     });
   });
 });

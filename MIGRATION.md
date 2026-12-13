@@ -171,6 +171,28 @@ Both store the body `return 'hello'`.
 
 ---
 
+## Executable comments
+
+`toPositional` throws a `TypeError` where `format` does for a placeholder that servers read differently around an executable comment or optimizer hint, as [Executable comments](https://github.com/mysqljs/sql-escaper#executable-comments) details: after `*/` or `/*` in a string, identifier, or line comment inside the comment, or after a `*/` that servers read as the end of different comments. It is removed on purpose: **1.x** converted such a query as if every server ran the comment, so the values it returned could miss a placeholder that a server reads, or hold one that a server does not. Keep `*/` out of the strings, identifiers, and line comments inside the comment:
+
+```js
+// 1.x
+toPositional(
+  'SELECT * FROM posts /*!80000 FORCE INDEX (created) -- 8.0 and later */ WHERE author_id = :id',
+  { id: 1 }
+);
+// => { sql: 'SELECT * FROM posts /*!80000 FORCE INDEX (created) -- 8.0 and later */ WHERE author_id = :id', values: [] }
+
+// 2.0
+toPositional(
+  'SELECT * FROM posts /*!80000 FORCE INDEX (created) */ WHERE author_id = :id -- 8.0 and later',
+  { id: 1 }
+);
+// => { sql: 'SELECT * FROM posts /*!80000 FORCE INDEX (created) */ WHERE author_id = ? -- 8.0 and later', values: [1] }
+```
+
+---
+
 ## Values
 
 `format` takes its values in an array, or `undefined` for none. A single value, which **1.x** wrapped in an array, throws a `TypeError`:

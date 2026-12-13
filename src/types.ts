@@ -336,10 +336,12 @@ export type DollarQuoteReader = {
   divergenceLocation: number;
 };
 
-/** What the checks for the ambiguous quotes of one query read as SQL, one array per reading they follow: from each position marked 1, that reading reaches the end of the query without a placeholder. */
+/** What the checks for the ambiguous quotes of one query read as SQL, one array per reading they follow: from each position marked 1, that reading reaches the end of the query without a placeholder. `maskedWithBackslashEscapes` holds the query as a server that reads backslash escapes reads it past the end of a comment right before `*` or `/`, with that slash blanked. */
 export type AmbiguousQuoteChecks = {
   readonly sql: string;
   readonly modeFlags: number;
+  readonly maskedWithBackslashEscapes: string;
   readonly readWithCommentsAsSql: Uint8Array;
   readonly readWithBackslashEscapes: Uint8Array;
+  readonly readMaskedWithBackslashEscapes: Uint8Array;
 };
