@@ -259,7 +259,9 @@ const bytesWithOwnMembers = [
   bytesWithOwn(Buffer.from([1, 2]), 'hexSlice', () => 'abcd'),
   bytesWithOwn(Buffer.from([1, 2]), 'length', 1),
   bytesWithOwn(Buffer.from([1, 2]), 'length', 4),
+  bytesWithOwn(Buffer.from([1, 2]), 'byteLength', 1),
   bytesWithOwn(new Uint8Array([1, 2]), 'length', 1),
+  bytesWithOwn(new Uint8Array([1, 2]), 'byteLength', 1),
   bytesWithOwn(new Uint8Array([1, 2]), 'valueOf', () => 'custom'),
 ];
 
