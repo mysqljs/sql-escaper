@@ -148,7 +148,7 @@
       "Asia/Kolkata": "a479e1427b8bc640a0a274c27bb1000a0fdc1031af843aaa263e856e03d81133",
       "America/St_Johns": "a479e1427b8bc640a0a274c27bb1000a0fdc1031af843aaa263e856e03d81133"
     },
-    "format on buffers, byte arrays, and Temporal values with members of their own, and on values that pass for bytes, alone and in a list, with every setting": {
+    "format on Buffers, Uint8Arrays, and Temporal values with members of their own, and on values that only pass for one, alone and in a list, with every setting": {
       "UTC": "93ec181edc513f7e83b92124587600a06400310fc35a0746bccfee36411c9995",
       "Asia/Kolkata": "93ec181edc513f7e83b92124587600a06400310fc35a0746bccfee36411c9995",
       "America/St_Johns": "93ec181edc513f7e83b92124587600a06400310fc35a0746bccfee36411c9995"

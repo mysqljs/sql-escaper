@@ -47,13 +47,16 @@ const temporal = (kind, text) =>
     `Temporal.${kind}.from(${JSON.stringify(text)})`
   );
 
-const temporalWithOwnText = (kind, text, toString) =>
-  constant(
-    Object.assign(Temporal[kind].from(text), { toString }),
-    `Object.assign(Temporal.${kind}.from(${JSON.stringify(text)}), { toString: ${sourceOf(toString)} })`
-  );
+const temporalWithOwnText = (kind, text, toString) => {
+  const plain = temporal(kind, text);
 
-const bytesWithOwn = (bytes, key, member) => {
+  return constant(
+    Object.assign(plain.build(), { toString }),
+    `Object.assign(${plain.source()}, { toString: ${sourceOf(toString)} })`
+  );
+};
+
+const bytesWithOwnMember = (bytes, key, member) => {
   const source = `Object.defineProperty(${sourceOf(bytes)}, ${sourceOf(key)}, { value: ${sourceOf(member)} })`;
 
   return constant(Object.defineProperty(bytes, key, { value: member }), source);
@@ -255,14 +258,14 @@ const temporalLookalike = constant(
 );
 
 const bytesWithOwnMembers = [
-  bytesWithOwn(Buffer.from([1, 2]), 'toString', () => 'custom'),
-  bytesWithOwn(Buffer.from([1, 2]), 'hexSlice', () => 'abcd'),
-  bytesWithOwn(Buffer.from([1, 2]), 'length', 1),
-  bytesWithOwn(Buffer.from([1, 2]), 'length', 4),
-  bytesWithOwn(Buffer.from([1, 2]), 'byteLength', 1),
-  bytesWithOwn(new Uint8Array([1, 2]), 'length', 1),
-  bytesWithOwn(new Uint8Array([1, 2]), 'byteLength', 1),
-  bytesWithOwn(new Uint8Array([1, 2]), 'valueOf', () => 'custom'),
+  bytesWithOwnMember(Buffer.from([1, 2]), 'toString', () => 'custom'),
+  bytesWithOwnMember(Buffer.from([1, 2]), 'hexSlice', () => 'abcd'),
+  bytesWithOwnMember(Buffer.from([1, 2]), 'length', 1),
+  bytesWithOwnMember(Buffer.from([1, 2]), 'length', 4),
+  bytesWithOwnMember(Buffer.from([1, 2]), 'byteLength', 1),
+  bytesWithOwnMember(new Uint8Array([1, 2]), 'length', 1),
+  bytesWithOwnMember(new Uint8Array([1, 2]), 'byteLength', 1),
+  bytesWithOwnMember(new Uint8Array([1, 2]), 'valueOf', () => 'custom'),
 ];
 
 const bytesLookalikes = [

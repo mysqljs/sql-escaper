@@ -172,29 +172,23 @@ const forEachSetting = (visit, withStringifyObjects) => {
   );
 };
 
+const formatWithEverySetting = (visit, sql, values) =>
+  forEachSetting(
+    (stringifyObjects, timezone, sqlMode) =>
+      visit({ sql, values, stringifyObjects, timezone, sqlMode }),
+    true
+  );
+
 const formatBenchmarkQueries = {
   title: "format on the benchmark's realistic queries, with every setting",
   shape: shapes.format,
   run: (visit) => {
-    for (const { label, sql, values } of cases) {
-      const query = constant(sql, `/* ${label} */ ${JSON.stringify(sql)}`);
-      const queryValues = constant(
-        values,
-        `/* the values of ${label} */ ${sourceOf(values)}`
+    for (const { label, sql, values } of cases)
+      formatWithEverySetting(
+        visit,
+        constant(sql, `/* ${label} */ ${JSON.stringify(sql)}`),
+        constant(values, `/* the values of ${label} */ ${sourceOf(values)}`)
       );
-
-      forEachSetting(
-        (stringifyObjects, timezone, sqlMode) =>
-          visit({
-            sql: query,
-            values: queryValues,
-            stringifyObjects,
-            timezone,
-            sqlMode,
-          }),
-        true
-      );
-    }
   },
 };
 
@@ -213,21 +207,8 @@ const formatMarkLookalikes = {
   run: (visit) =>
     forEachCombination(
       [lookalikeQueries, markLookalikes, [constant(1), constant(Number.NaN)]],
-      ([sql, lookalike, next]) => {
-        const values = listOf([lookalike, next]);
-
-        forEachSetting(
-          (stringifyObjects, timezone, sqlMode) =>
-            visit({
-              sql,
-              values,
-              stringifyObjects,
-              timezone,
-              sqlMode,
-            }),
-          true
-        );
-      }
+      ([sql, lookalike, next]) =>
+        formatWithEverySetting(visit, sql, listOf([lookalike, next]))
     ),
 };
 
@@ -240,7 +221,7 @@ const oneValueQueries = [
 
 const formatConvertedValues = {
   title:
-    'format on buffers, byte arrays, and Temporal values with members of their own, and on values that pass for bytes, alone and in a list, with every setting',
+    'format on Buffers, Uint8Arrays, and Temporal values with members of their own, and on values that only pass for one, alone and in a list, with every setting',
   shape: shapes.format,
   run: (visit) =>
     forEachCombination(
@@ -248,21 +229,7 @@ const formatConvertedValues = {
         oneValueQueries,
         convertedValues.flatMap((item) => [item, listOf([item])]),
       ],
-      ([sql, value]) => {
-        const values = listOf([value]);
-
-        forEachSetting(
-          (stringifyObjects, timezone, sqlMode) =>
-            visit({
-              sql,
-              values,
-              stringifyObjects,
-              timezone,
-              sqlMode,
-            }),
-          true
-        );
-      }
+      ([sql, value]) => formatWithEverySetting(visit, sql, listOf([value]))
     ),
 };
 
