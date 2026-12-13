@@ -86,19 +86,30 @@ export const closeSessions = (sessions) => {
   for (const { connection } of sessions) connection.destroy();
 };
 
-const isRejectedQuery = (error) =>
-  typeof error.sqlState === 'string' && error.fatal !== true;
+// SQLSTATE class 08 is a lost connection and 70100 an interrupted query, as by KILL, while MySQL gives HY000 to these: 3024 a query past max_execution_time, 3169 a killed session, and 4031 a session closed for inactivity
+const endingErrnos = [3024, 3169, 4031];
 
-/** Runs a formatted query, and returns its result, or null when the server rejects it. */
+const endsSession = ({ sqlState, errno }) =>
+  sqlState.startsWith('08') ||
+  sqlState === '70100' ||
+  endingErrnos.includes(errno);
+
+/** Runs a formatted query, and returns its result, or null when the server rejects it: an error that ends the session or interrupts the query is no rejection, but a failure of the server. */
 export const runFormattedQuery = async ({ name, connection }, query) => {
   try {
     return await connection.query(query);
   } catch (error) {
-    if (isRejectedQuery(error)) return null;
+    if (typeof error.sqlState !== 'string' || error.fatal === true)
+      throw new ServerFailure(`${name} stopped answering: ${error.message}`, {
+        cause: error,
+      });
+    if (endsSession(error))
+      throw new ServerFailure(
+        `${name} ended the session or interrupted the query: ${error.message}`,
+        { cause: error }
+      );
 
-    throw new ServerFailure(`${name} stopped answering: ${error.message}`, {
-      cause: error,
-    });
+    return null;
   }
 };
 

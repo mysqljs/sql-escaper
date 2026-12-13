@@ -2,7 +2,6 @@ import { findChanged, isRecordOf, readPins, writePins } from './pins.js';
 
 const countsFile = new URL('./counts.json', import.meta.url);
 export const countsName = 'judge/counts.json';
-
 export const pinCommand = '`bun run judge --write-counts`';
 
 /** Counts and versions of servers, nested by batch, then by server or by what format and the plans did. */
@@ -13,28 +12,29 @@ const isPinned = (value) =>
       Number.isInteger(item) || typeof item === 'string' || isPinned(item)
   );
 
-/** The texts a batch generated, what format and the plans did with them, and the version and counts of each server. */
-export const countsOf = (
-  batch,
-  { formatting, planTally, sessions, tallies }
-) => ({
-  texts: batch.total,
-  format: {
-    refused: formatting.refused,
-    unchanged: formatting.unchanged,
-    written: formatting.written,
-  },
-  plans: {
-    checked: planTally.checked,
-    reused: planTally.reused,
-    disagreed: planTally.disagreed,
-  },
-  ...Object.fromEntries(
+/** The version and the counts of each server, as the judge prints and pins them. */
+export const serverCountsOf = (batch, { sessions, tallies }) =>
+  Object.fromEntries(
     sessions.map(({ name, version }, index) => [
       name,
       { version, ...batch.columnsOf(tallies[index]) },
     ])
-  ),
+  );
+
+/** The texts a batch generated, what format and the plans did with them, and the version and counts of each server. */
+export const countsOf = (batch, report) => ({
+  texts: batch.total,
+  format: {
+    refused: report.formatting.refused,
+    unchanged: report.formatting.unchanged,
+    written: report.formatting.written,
+  },
+  plans: {
+    checked: report.planTally.checked,
+    reused: report.planTally.reused,
+    disagreed: report.planTally.disagreed,
+  },
+  ...serverCountsOf(batch, report),
 });
 
 /** Each count by the names that lead to it, joined by commas: the batch, the server or what format and the plans did, and the count. */

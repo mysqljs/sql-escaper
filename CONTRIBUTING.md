@@ -57,18 +57,18 @@ Also, run `npm run build` to compile the project.
 
 ### Real servers
 
-The judge formats generated queries with fixed seeds and runs them on every supported **MySQL** and **MariaDB** version, to check that each server reads every formatted value as a value, and every name written at `??` as a name, which it reads back from the names of the result's columns. Its batches run the servers in the default mode, with `NO_BACKSLASH_ESCAPES`, with `ANSI_QUOTES`, and with both, and call `format` with the `sqlMode` options it supports for each. **CI** runs it on every pull request and on each push to `main` and `next`. To run it locally, install **Bun** and **Docker** with **Compose**, then run:
+The judge formats generated queries with fixed seeds and runs them on every supported **MySQL** and **MariaDB** version, to check that each server reads every formatted value as a value. Its batches pair the SQL modes of the servers with the `sqlMode` option of `format`: servers in the default mode with no `sqlMode` and with `noBackslashEscapes`, servers with `NO_BACKSLASH_ESCAPES` with `noBackslashEscapes`, servers with `ANSI_QUOTES` with `ansiQuotes`, and servers with both modes with both options. One more batch writes names at `??`, a third of its queries with `unsafe.qualifiedNames`, as the columns of a derived table that the query reads back by those names, and fails unless every server answers each of its queries with every column under the name written and with the value of the column that name gives. A batch also fails when a server answers less than a floor share of the queries it writes, a floor set at least ten points under the lowest share any server answers with the default seeds and numbers of texts. **CI** runs it on every pull request and on each push to `main` and `next`. To run it locally, install **Bun** and **Docker** with **Compose**, then run:
 
 ```sh
 bun --bun run build:esm
 bun run judge
 ```
 
-The judge starts the servers in containers and removes them when it ends, whether it passes, fails, or is stopped, and prints their state and logs first when a server does not start, accept connections, or answer, or rejects a query of the judge's own, such as one that prepares a session. Docker Compose prints its progress only when the judge runs with `--verbose`, and its errors on every run.
+The judge starts the servers in containers and removes them when it ends, whether it passes, fails, or is stopped, and prints their state and logs first when a server does not start, accept connections, or answer, ends a session or interrupts a query, or rejects a query of the judge's own, such as one that prepares a session. Docker Compose prints its progress only when the judge runs with `--verbose`, and its errors on every run.
 
-A call that `format` refuses counts as a refusal only when its error carries a code of the package, and each batch counts its refusals by code. Any other error, such as one the engine throws from a bug, stops the judge with the batch, the template, the values, and the error.
+A call that `format` refuses counts as a refusal only when it throws a `TypeError` whose `code` is one of the codes the `ErrorCode` type of the package declares, and each batch counts its refusals by code. Any other error stops the judge with the batch, the template, the values, and the error, and says whether the error has no code, a code the judge does not list, or a code of the package on an error that is not a `TypeError`. Before it starts the servers, the judge also stops unless its list of codes is the one the package declares.
 
-The judge also pins every count it prints, for each batch and each server, and the version each server reports, and fails when one moves, naming the batch, the server, and the count. When a change moves the counts on purpose, pin them and commit them with it, and say in the pull request why each one moved:
+The judge also pins every count it prints, for each batch and each server, and the version each server reports, and fails when one moves, naming the batch, the server, and the count. When a change moves the counts on purpose, pin them and commit them with it, and say in the pull request why each one moved. The judge pins them only from a run that fails no other check:
 
 ```sh
 bun run judge --write-counts

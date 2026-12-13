@@ -8,9 +8,21 @@ export const canaries = {
   comment: (slot) => ` */ , ${canaryOffset + slot} -- `,
   backslash: (slot) => `\\' , ${canaryOffset + slot} -- `,
   doubleQuote: (slot) => `" , ${canaryOffset + slot} -- `,
-  // Written at `??` as a name: with its backtick not doubled, the name ends before the number
-  name: (slot) => `x\` , ${canaryOffset + slot} -- `,
 };
+
+// Names for `??`, each written wrong where it holds a backtick or a dot: the first ends before its number, which is then read as SQL
+export const undottedNameCanaries = [
+  (slot) => `x\` , ${canaryOffset + slot} -- `,
+  (slot) => `\`x${canaryOffset + slot}`,
+  (slot) => `x${canaryOffset + slot}\``,
+  (slot) => '`'.repeat(slot),
+];
+export const nameCanaries = [
+  ...undottedNameCanaries,
+  (slot) => `x${canaryOffset + slot}.y`,
+  (slot) => `x${canaryOffset + slot}\`.y`,
+  (slot) => `x${canaryOffset + slot}.\`y`,
+];
 
 // Ends the dollar-quoted text of its tag: a routine whose body it ends stores a shorter one
 export const dollarCanary = (tag, slot) => `$${tag}$ -- ${canaryOffset + slot}`;
@@ -40,13 +52,4 @@ export const readRow = (row, kind) => {
   return values;
 };
 
-/** Counts the fields whose name is a canary, as a name written whole at `??` gives it. */
-export const countIntactNames = (fields, kind) =>
-  fields.filter(({ name }) => {
-    const number = name.match(canaryNumber);
-
-    return (
-      number !== null &&
-      name === canaries[kind](Number(number[0]) - canaryOffset)
-    );
-  }).length;
+export const countReadAsSql = (row) => row.filter(isCanaryNumber).length;

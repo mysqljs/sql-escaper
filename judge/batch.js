@@ -1,4 +1,4 @@
-import { canaries, countIntactNames, readRow } from './canaries.js';
+import { canaries, readRow } from './canaries.js';
 import { createPlanCheck, createPlanTally } from './plans.js';
 import { createRefusalTally, formatFirstWritten } from './refusals.js';
 import { closeSessions, openSessions, resultOf } from './servers.js';
@@ -24,7 +24,7 @@ const formatWithCanaries = (batch, planTally, template, kind) =>
     canaryValues[kind]
   );
 
-const tallyResults = (batch, report, query, results) => {
+const tallyResults = (report, query, results) => {
   for (let index = 0; index < results.length; index++) {
     const result = results[index];
     const tally = report.tallies[index];
@@ -40,9 +40,6 @@ const tallyResults = (batch, report, query, results) => {
     tally.intact += values.intact;
     tally.joined += values.joined;
     tally.readAsSql += values.readAsSql;
-
-    if (batch.readsNames)
-      tally.namesIntact += countIntactNames(result.fields, query.kind);
 
     if (values.readAsSql > 0 && report.findings.length < findingsKept)
       report.findings.push({
@@ -64,7 +61,6 @@ export const runBatch = async (batch) => {
       answered: 0,
       rejected: 0,
       intact: 0,
-      namesIntact: 0,
       joined: 0,
       readAsSql: 0,
     })),
@@ -98,7 +94,7 @@ export const runBatch = async (batch) => {
         );
 
         report.formatting.written++;
-        tallyResults(batch, report, { kind, template, sql }, results);
+        tallyResults(report, { kind, template, sql }, results);
       }
     }
   } finally {

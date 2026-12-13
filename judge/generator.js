@@ -1,4 +1,8 @@
-import { dollarCanary } from './canaries.js';
+import {
+  dollarCanary,
+  nameCanaries,
+  undottedNameCanaries,
+} from './canaries.js';
 import { createRandom } from './random.js';
 
 const words = [
@@ -55,17 +59,15 @@ const selectModifiers = [
   '/* ? */',
 ];
 
-const nameWords = words.concat(['??', '???']);
-
-/** Picks up to `maximum` words from the list, leaving out each that holds a banned character. */
+/** Picks up to `maximum` words, leaving out each that holds a banned character. */
 const createWordPicker =
-  ({ random, pick }, list) =>
+  ({ random, pick }) =>
   (banned, maximum) => {
     const count = random() % (maximum + 1);
     let text = '';
 
     for (let index = 0; index < count; index++) {
-      const word = pick(list);
+      const word = pick(words);
 
       if (banned.some((character) => word.includes(character))) continue;
 
@@ -76,9 +78,9 @@ const createWordPicker =
   };
 
 /** Creates a generator of `SELECT` texts made of the segments `createSegment` returns, some of them wrapped in comments that open with one of the openers. */
-const createSelectGenerator = (randomness, openers, list, createSegment) => {
+const createSelectGenerator = (randomness, openers, createSegment) => {
   const { random, pick, chance } = randomness;
-  const segment = createSegment(randomness, createWordPicker(randomness, list));
+  const segment = createSegment(randomness, createWordPicker(randomness));
 
   return () => {
     const count = 2 + (random() % 6);
@@ -140,7 +142,6 @@ export const createTextGenerator = (
   createSelectGenerator(
     createRandom(seed),
     commentOpeners.concat(extraOpeners),
-    words,
     valueSegments(noBackslashEscapes)
   );
 
@@ -203,44 +204,69 @@ export const createAnsiQuotesTextGenerator = (seed, noBackslashEscapes) =>
   createSelectGenerator(
     createRandom(seed),
     commentOpeners,
-    words,
     ansiQuotesSegments(noBackslashEscapes)
   );
 
-// A line break after `??` ends the line comment of a name written wrong before the parenthesis that closes a derived table
-const nameSegments = ({ random, chance }, wordsWithout) => {
-  const placeholder = () => '??' + (chance(50) ? '\n' : '');
+// Comments and strings with question marks that format leaves as they are
+const nameDecoys = [
+  '',
+  '',
+  '',
+  ' /* ?? ? */',
+  ' /* ??? */',
+  ' -- ?? ?\n',
+  ' # ??\n',
+];
+
+/**
+ * Creates a generator of `SELECT` texts that write names at `??`, each with the values for its placeholders, the options of the call, and the columns the query returns, by name and value.
+ *
+ * A derived table names each column with `??` and gives it a value of its own, and the query reads the columns back by those names, so a name written as a string returns its own text, and a name split at a dot reaches another column or is rejected. A third of the texts take `unsafe.qualifiedNames` and read a column through one `??` that holds the table and the column. A line break follows each `??`, where the line comment of a name written wrong ends.
+ */
+export const createNameQueryGenerator = (seed) => {
+  const { random, pick, chance } = createRandom(seed);
 
   return () => {
-    const kind = random() % 10;
+    const qualified = chance(33);
+    const shapes = qualified ? undottedNameCanaries : nameCanaries;
+    const columns = Array.from({ length: 1 + (random() % 4) }, (_, index) => ({
+      name: pick(shapes)(index + 1),
+      value: `value ${index + 1}`,
+    }));
+    const table = chance(60) ? pick(shapes)(columns.length + 1) : undefined;
+    const reads = Array.from({ length: 1 + (random() % 5) }, () =>
+      pick(columns)
+    );
+    const readOf = ({ name }) => {
+      const form = random() % 3;
 
-    if (kind < 3) return ', 1 AS ' + placeholder();
-    if (kind < 4) return ', 1 ' + placeholder();
-    if (kind < 6) return ', ? AS ' + placeholder();
-    if (kind < 7) return ", '" + wordsWithout(["'", '\\'], 3) + "'";
-    if (kind < 8)
-      return ', 1 AS `' + (wordsWithout(['`', '\n'], 2).trim() || 'x') + '`';
-    if (kind < 9)
-      return (chance(50) ? '-- ' : '#') + wordsWithout(['\n'], 3) + '\n';
+      if (form === 0) return { sql: '??', values: [name] };
+      if (qualified) return { sql: '??', values: [`${table ?? 't'}.${name}`] };
+      if (table === undefined) return { sql: 't.??', values: [name] };
 
-    return '/* ' + wordsWithout([], 3) + ' */';
-  };
-};
+      return { sql: '??.??', values: [table, name] };
+    };
+    const outer = reads.map(readOf);
+    const outerDecoy = pick(nameDecoys);
+    const inner = columns.map(({ name, value }) => ({
+      sql: chance(50) ? '? AS ??' : '? ??',
+      values: [value, name],
+    }));
+    const innerDecoy = pick(nameDecoys);
+    const where = chance(30) ? " WHERE '?? ?' = '?? ?'" : '';
+    const listOf = (parts, decoy) =>
+      parts.map(({ sql }) => sql).join(`\n,${decoy} `);
 
-/** Creates a generator of `SELECT` texts with `??` where a name stands, as a column alias, of the query or of a derived table, and every `?` given an alias of its own, so a field is named by a canary only where a name went. */
-export const createNameTextGenerator = (seed) => {
-  const randomness = createRandom(seed);
-  const nextText = createSelectGenerator(
-    randomness,
-    commentOpeners,
-    nameWords,
-    nameSegments
-  );
-
-  return () => {
-    const text = nextText();
-
-    return randomness.chance(30) ? `SELECT * FROM (${text}\n) AS t` : text;
+    return {
+      template: `SELECT ${listOf(outer, outerDecoy)}\n FROM (SELECT ${listOf(inner, innerDecoy)}\n) AS ${table === undefined ? 't' : '??'}\n${where}`,
+      values: [
+        ...outer.flatMap((part) => part.values),
+        ...inner.flatMap((part) => part.values),
+        ...(table === undefined ? [] : [table]),
+      ],
+      options: qualified ? { unsafe: { qualifiedNames: true } } : undefined,
+      columns: reads,
+    };
   };
 };
 

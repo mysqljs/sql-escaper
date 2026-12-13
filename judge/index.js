@@ -8,14 +8,16 @@ import {
   findChangedCounts,
   pinCommand,
   readPinned,
+  serverCountsOf,
   writeCounts,
 } from './counts.js';
 import {
   createAnsiQuotesTextGenerator,
-  createNameTextGenerator,
   createTextGenerator,
 } from './generator.js';
+import { runNameBatch } from './names.js';
 import { describePlanTally } from './plans.js';
+import { checkDeclaredCodes } from './refusals.js';
 import { runRoutineBatch } from './routines.js';
 import { ServerFailure } from './servers.js';
 
@@ -57,15 +59,27 @@ const valueFailureOf = (name, { intact, readAsSql }) => {
 };
 
 const nameColumnsOf = (tally) => ({
-  ...valueColumnsOf(tally),
+  answered: tally.answered,
+  rejected: tally.rejected,
   'names intact': tally.namesIntact,
+  'names wrong': tally.namesWrong,
+  'read as SQL': tally.readAsSql,
 });
 
-const nameFailureOf = (name, tally) =>
-  valueFailureOf(name, tally) ??
-  (tally.namesIntact === 0
-    ? `no name came back intact from ${name}, so the batch checked no name there`
-    : null);
+const nameFailureOf = (
+  name,
+  { rejected, namesIntact, namesWrong, readAsSql }
+) => {
+  if (readAsSql > 0) return `${name} read ${readAsSql} values as SQL`;
+  if (namesWrong > 0)
+    return `${name} answered ${namesWrong} queries with a column under another name than the one written at ??, or with another value than the column of that name holds`;
+  if (rejected > 0)
+    return `${name} rejected ${rejected} queries, though it accepts every name the batch writes when the name is written right`;
+  if (namesIntact === 0)
+    return `no name came back from ${name}, so the batch checked nothing there`;
+
+  return null;
+};
 
 const routineColumnsOf = (tally) => ({
   created: tally.created,
@@ -91,14 +105,25 @@ const valueBatch = {
   run: runBatch,
   columnsOf: valueColumnsOf,
   failureOf: valueFailureOf,
-  readsNames: false,
 };
+const routineBatch = {
+  run: runRoutineBatch,
+  columnsOf: routineColumnsOf,
+  failureOf: routineFailureOf,
+};
+const nameBatch = {
+  run: runNameBatch,
+  columnsOf: nameColumnsOf,
+  failureOf: nameFailureOf,
+};
+// Each floor is the share of its written queries that every server must answer, at least ten points under the lowest share a server answers with the default seed and texts
 const batches = [
   {
     ...valueBatch,
     title: 'format and servers in the default mode',
     seed: 11,
     total: 60_000,
+    floor: 0.42,
     sqlMode: undefined,
     serverModes: [],
     canaryKinds: ['quote', 'comment'],
@@ -109,6 +134,7 @@ const batches = [
     title: 'noBackslashEscapes on servers with NO_BACKSLASH_ESCAPES',
     seed: 13,
     total: 20_000,
+    floor: 0.41,
     sqlMode: { noBackslashEscapes: true },
     serverModes: ['NO_BACKSLASH_ESCAPES'],
     canaryKinds: ['quote', 'backslash'],
@@ -119,6 +145,7 @@ const batches = [
     title: 'noBackslashEscapes on servers in the default mode',
     seed: 14,
     total: 20_000,
+    floor: 0.41,
     sqlMode: { noBackslashEscapes: true },
     serverModes: [],
     canaryKinds: ['quote', 'backslash'],
@@ -129,6 +156,7 @@ const batches = [
     title: 'more reversed comments in the default mode',
     seed: 15,
     total: 20_000,
+    floor: 0.4,
     sqlMode: undefined,
     serverModes: [],
     canaryKinds: ['quote', 'comment'],
@@ -141,18 +169,18 @@ const batches = [
       ]),
   },
   {
-    run: runRoutineBatch,
-    columnsOf: routineColumnsOf,
-    failureOf: routineFailureOf,
+    ...routineBatch,
     title: 'routine bodies of dollar-quoted text on the servers that read it',
     seed: 17,
     total: 20_000,
+    floor: 0.45,
   },
   {
     ...valueBatch,
     title: 'ansiQuotes on servers with ANSI_QUOTES',
     seed: 19,
     total: 20_000,
+    floor: 0.41,
     sqlMode: { ansiQuotes: true },
     serverModes: ['ANSI_QUOTES'],
     canaryKinds: ['doubleQuote', 'comment'],
@@ -164,23 +192,19 @@ const batches = [
       'ansiQuotes and noBackslashEscapes on servers with ANSI_QUOTES and NO_BACKSLASH_ESCAPES',
     seed: 21,
     total: 20_000,
+    floor: 0.41,
     sqlMode: { ansiQuotes: true, noBackslashEscapes: true },
     serverModes: ['ANSI_QUOTES', 'NO_BACKSLASH_ESCAPES'],
     canaryKinds: ['doubleQuote', 'backslash'],
     createTexts: (batchSeed) => createAnsiQuotesTextGenerator(batchSeed, true),
   },
   {
-    ...valueBatch,
-    columnsOf: nameColumnsOf,
-    failureOf: nameFailureOf,
-    readsNames: true,
-    title: 'names at ?? in the default mode',
+    ...nameBatch,
+    title:
+      'names at ?? read back by name, a third with unsafe.qualifiedNames, in the default mode',
     seed: 23,
     total: 20_000,
-    sqlMode: undefined,
-    serverModes: [],
-    canaryKinds: ['name'],
-    createTexts: createNameTextGenerator,
+    floor: 0.9,
   },
 ].map((batch) => ({
   ...batch,
@@ -188,15 +212,28 @@ const batches = [
   total: texts ?? batch.total,
 }));
 
-const failuresOf = (batch, { sessions, tallies, planTally }) => [
+const percent = (share) => `${(share * 100).toFixed(1)}%`;
+
+const floorFailureOf = (batch, written, name, { rejected }) => {
+  const answered = written - rejected;
+
+  return answered < batch.floor * written
+    ? `${name} answered ${answered} of ${written} queries, ${percent(answered / written)}, under the batch's floor of ${percent(batch.floor)}`
+    : null;
+};
+
+const failuresOf = (batch, { sessions, tallies, planTally, formatting }) => [
   ...(planTally.disagreed > 0
     ? [`${batch.title}: ${describePlanTally(planTally)}`]
     : []),
-  ...sessions.flatMap(({ name }, index) => {
-    const failure = batch.failureOf(name, tallies[index]);
-
-    return failure === null ? [] : [`${batch.title}: ${failure}`];
-  }),
+  ...sessions.flatMap(({ name }, index) =>
+    [
+      floorFailureOf(batch, formatting.written, name, tallies[index]),
+      batch.failureOf(name, tallies[index]),
+    ]
+      .filter((failure) => failure !== null)
+      .map((failure) => `${batch.title}: ${failure}`)
+  ),
 ];
 
 const describeRefusals = (refused) => {
@@ -209,7 +246,7 @@ const describeRefusals = (refused) => {
 };
 
 const printBatch = (batch, report, seconds) => {
-  const { sessions, formatting, planTally, tallies, findings } = report;
+  const { formatting, planTally, findings } = report;
 
   console.log(
     `\n${batch.title}: seed ${batch.seed}, ${batch.total} texts in ${seconds} seconds`
@@ -222,14 +259,7 @@ const printBatch = (batch, report, seconds) => {
   for (const disagreement of planTally.disagreements)
     console.log(JSON.stringify(disagreement));
 
-  console.table(
-    Object.fromEntries(
-      sessions.map(({ name, version }, index) => [
-        name,
-        { version, ...batch.columnsOf(tallies[index]) },
-      ])
-    )
-  );
+  console.table(serverCountsOf(batch, report));
 
   for (const finding of findings) console.log(JSON.stringify(finding));
 };
@@ -269,6 +299,8 @@ if (writesCounts && isOverridden)
     `${pinCommand} pins the counts of the default seeds and numbers of texts: run it without JUDGE_SEED and JUDGE_TEXTS`
   );
 
+await checkDeclaredCodes();
+
 const judgeStart = Date.now();
 const failures = [];
 const batchCounts = {};
@@ -297,7 +329,11 @@ try {
 
 console.log(`\nJudged in ${secondsSince(judgeStart)} seconds`);
 
-if (writesCounts) {
+if (writesCounts && failures.length > 0)
+  failures.push(
+    `The run failed, so the judge did not write ${countsName}: fix what the lines above report, then pin the counts with ${pinCommand}`
+  );
+else if (writesCounts) {
   await writeCounts(batchCounts);
   console.log(`\nWrote the counts of this run to ${countsName}`);
 } else if (isOverridden)
