@@ -5,12 +5,7 @@ import type {
   SqlValue,
 } from './types.js';
 import { invalidArgument } from './errors.js';
-import {
-  blankOverlappingSlashes,
-  createPositionalQuoteChecks,
-  readPositionalComments,
-  rejectPlaceholderReadDifferently,
-} from './executable-comments/placeholder-exposure.js';
+import { commentReading } from './executable-comments/placeholder-exposure.js';
 import { scanFlag } from './mode-flags.js';
 import {
   checkOptionsArgument,
@@ -72,7 +67,7 @@ export const toPositional = (
   let placeholderPosition = findNextNamedOrPositional(sql, 0, modeFlags);
 
   if (placeholderPosition < -1) {
-    ambiguousQuoteChecks = createPositionalQuoteChecks(sql, modeFlags);
+    ambiguousQuoteChecks = commentReading.createQuoteChecks(sql, modeFlags);
     placeholderPosition = findNextConvertiblePastAmbiguousQuotes(
       ambiguousQuoteChecks,
       0,
@@ -83,16 +78,18 @@ export const toPositional = (
   let readsOverlaps = executableOpenersScanned === openersBefore;
   let commentReader = readsOverlaps
     ? undefined
-    : readPositionalComments(sql, inModeFlags);
+    : commentReading.read(sql, inModeFlags);
   let maskedSql =
-    commentReader === undefined ? sql : blankOverlappingSlashes(commentReader);
+    commentReader === undefined
+      ? sql
+      : commentReading.blankOverlappingSlashes(commentReader);
   let swallowedPosition =
     maskedSql === sql ? -1 : findNextSwallowed(maskedSql, 0, inModeFlags);
   let position = nearestPosition(placeholderPosition, swallowedPosition);
 
   if (position === -1) {
     if (commentReader !== undefined)
-      rejectPlaceholderReadDifferently(commentReader, 0);
+      commentReading.rejectReadDifferently(commentReader, 0, false);
 
     return { sql, values: [] };
   }
@@ -105,6 +102,9 @@ export const toPositional = (
   let result = '';
   let chunkStart = 0;
   let questionMarks = 0;
+  let firstOverlap =
+    maskedSql === sql ? -1 : commentReader!.overlappingSlashes[0]!;
+  let readsFormatOnly = false;
 
   do {
     const isQuestionMark = sql.charCodeAt(position) === charCode.questionMark;
@@ -134,7 +134,7 @@ export const toPositional = (
 
     if (placeholderPosition < -1) {
       if (ambiguousQuoteChecks === undefined)
-        ambiguousQuoteChecks = createPositionalQuoteChecks(sql, modeFlags);
+        ambiguousQuoteChecks = commentReading.createQuoteChecks(sql, modeFlags);
 
       placeholderPosition = findNextConvertiblePastAmbiguousQuotes(
         ambiguousQuoteChecks,
@@ -143,33 +143,42 @@ export const toPositional = (
       );
     }
 
-    if (position === swallowedPosition)
-      swallowedPosition = findNextSwallowed(
-        maskedSql,
-        placeholderEnd,
-        inModeFlags
-      );
-
-    if (readsOverlaps && executableOpenersScanned !== openersBefore) {
-      readsOverlaps = false;
-      commentReader = readPositionalComments(sql, inModeFlags);
-
-      if (commentReader !== undefined)
-        maskedSql = blankOverlappingSlashes(commentReader);
-
-      if (maskedSql !== sql)
+    if (firstOverlap !== -1) {
+      if (position === swallowedPosition)
         swallowedPosition = findNextSwallowed(
           maskedSql,
           placeholderEnd,
           inModeFlags
         );
+      else if (position > firstOverlap) readsFormatOnly = true;
+    }
+
+    if (readsOverlaps && executableOpenersScanned !== openersBefore) {
+      readsOverlaps = false;
+      commentReader = commentReading.read(sql, inModeFlags);
+
+      if (commentReader !== undefined)
+        maskedSql = commentReading.blankOverlappingSlashes(commentReader);
+
+      if (maskedSql !== sql) {
+        firstOverlap = commentReader!.overlappingSlashes[0]!;
+        swallowedPosition = findNextSwallowed(
+          maskedSql,
+          placeholderEnd,
+          inModeFlags
+        );
+      }
     }
 
     position = nearestPosition(placeholderPosition, swallowedPosition);
   } while (position !== -1);
 
   if (commentReader !== undefined)
-    rejectPlaceholderReadDifferently(commentReader, chunkStart);
+    commentReading.rejectReadDifferently(
+      commentReader,
+      chunkStart,
+      readsFormatOnly
+    );
 
   const length = sql.length;
 

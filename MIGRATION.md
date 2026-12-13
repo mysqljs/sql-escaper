@@ -153,7 +153,7 @@ format(String(query), [42]);
 
 ## Dollar-quoted text
 
-`format` throws a `TypeError` for a placeholder that would take a value inside `$tag$ ... $tag$` text, after such text or a `$` that servers read differently, or next to a `$`, as [Dollar-quoted text](https://github.com/mysqljs/sql-escaper#dollar-quoted-text) details. It is removed on purpose: **1.x** read such text as SQL, as **MySQL** 8.0 and **MariaDB** do. `toPositional` leaves the placeholders inside the text as written, where **1.x** converted them, and throws the same `TypeError` for a placeholder after text or a `$` that servers read differently. Pass the whole body as a value instead:
+`format` throws a `TypeError` for a placeholder that would take a value inside `$tag$ ... $tag$` text, after such text or a `$` that servers read differently, or next to a `$`, as [Dollar-quoted text](https://github.com/mysqljs/sql-escaper#dollar-quoted-text) details. It is removed on purpose: **1.x** read such text as SQL, as **MySQL** 8.0 and **MariaDB** do. `toPositional` leaves the placeholders inside the text as written, where **1.x** converted them, and throws the same `TypeError` for a placeholder after text or a `$` that servers read differently, or past a `*/` in text that ends an optimizer hint or an executable comment for a server that does not read the text. Pass the whole body as a value instead:
 
 ```js
 // 1.x
@@ -173,7 +173,7 @@ Both store the body `return 'hello'`.
 
 ## Executable comments
 
-`toPositional` throws a `TypeError` where `format` does for a placeholder that servers read differently around an executable comment or optimizer hint, as [Executable comments](https://github.com/mysqljs/sql-escaper#executable-comments) details: after `*/` or `/*` in a string, identifier, or line comment inside the comment, or after a `*/` that servers read as the end of different comments. It is removed on purpose: **1.x** converted such a query as if every server ran the comment, so the values it returned could miss a placeholder that a server reads, or hold one that a server does not. Keep `*/` out of the strings, identifiers, and line comments inside the comment:
+`toPositional` throws a `TypeError` where `format` does for a placeholder that servers read differently around an executable comment or optimizer hint, as [Executable comments](https://github.com/mysqljs/sql-escaper#executable-comments) details: after a `*/` or `/*` in a string, identifier, or line comment inside the comment, after a `*/` that servers read as the end of different comments, and after a `*/*` or `/*/` where only `format` reads the placeholder. It is removed on purpose: **1.x** read the comment as SQL, so the values it returned could miss a placeholder that a server reads, or hold one that no server reads. Keep `*/` and `/*` out of the strings, identifiers, and line comments inside the comment, nest no comment in it, and put a space between its `*/` and a `*` after it:
 
 ```js
 // 1.x

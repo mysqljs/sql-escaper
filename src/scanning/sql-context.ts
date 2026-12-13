@@ -11,7 +11,6 @@ import {
 import {
   closesBlockComment,
   hasExecutableCommentMarker,
-  indexOfExecutableCommentOpener,
   indexOfHiddenCommentDelimiter,
   isVersion,
   opensBlockComment,
@@ -264,65 +263,4 @@ const plainMariaDbCommentEnd = (
   }
 
   return -1;
-};
-
-// One search, reused across the comments of a query: walking their characters by hand cost toPositional 14% more CPU instructions on Node for a query with an optimizer hint
-const MAY_OPEN_CONTEXT = /['"`#]|--|\/\*/g;
-
-// The start of the first quote, backtick, #, --, or /* at or after `from`, or -1
-const findContextStart = (sql: string, from: number): number => {
-  MAY_OPEN_CONTEXT.lastIndex = from;
-
-  if (!MAY_OPEN_CONTEXT.test(sql)) return -1;
-
-  const matchEnd = MAY_OPEN_CONTEXT.lastIndex;
-  const lastCode = sql.charCodeAt(matchEnd - 1);
-
-  return lastCode === charCode.dash || lastCode === charCode.asterisk
-    ? matchEnd - 2
-    : matchEnd - 1;
-};
-
-// Every server ends each executable comment and optimizer hint at its first */ and reads on as SQL when no comment nests in it, each string, identifier, and line comment in it closes before that */ and holds no /*, and no * follows that */
-export const mayReadCommentsDifferently = (
-  sql: string,
-  firstOpener: number,
-  modeFlags: number
-): boolean => {
-  let contextStart = findContextStart(sql, firstOpener + 2);
-  let opener = firstOpener;
-
-  while (opener !== -1 && contextStart !== -1) {
-    const end = sql.indexOf('*/', opener + 2);
-
-    if (end === -1 || sql.charCodeAt(end + 2) === charCode.asterisk)
-      return true;
-
-    while (contextStart !== -1 && contextStart < end) {
-      if (sql.charCodeAt(contextStart) === charCode.slash) return true;
-
-      const contextEnd = skipSqlContext(sql, contextStart, modeFlags);
-
-      if (contextEnd === -1) {
-        contextStart = findContextStart(sql, contextStart + 1);
-        continue;
-      }
-
-      if (
-        contextEnd < -1 ||
-        contextEnd > end ||
-        indexOfHiddenCommentDelimiter(sql, contextStart, contextEnd, true) !==
-          -1
-      )
-        return true;
-
-      contextStart = findContextStart(sql, contextEnd);
-    }
-
-    // Every opener after this comment starts with a /* that the context search stops at
-    if (contextStart !== -1)
-      opener = indexOfExecutableCommentOpener(sql, contextStart);
-  }
-
-  return false;
 };

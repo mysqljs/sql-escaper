@@ -5,6 +5,7 @@ import { expand, raw, toPositional } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { commentDelimiterAt } from './__utils__/commentDelimiterAt.ts';
 import { divergentCommentEndAt } from './__utils__/divergentCommentEndAt.ts';
+import { dollarQuotedCommentDelimiterAt } from './__utils__/dollarQuotedCommentDelimiterAt.ts';
 import { format } from './__utils__/format.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { overlappingCommentEndAt } from './__utils__/overlappingCommentEndAt.ts';
@@ -742,16 +743,14 @@ describe('Executable comments: a placeholder after */* that ends a comment is ne
       assert.deepStrictEqual(actual, expected);
     });
 
-  it('should keep converting a name inside an executable comment after a quote that a server reads as a string', () => {
-    const actual = toPositional(
-      "SELECT 1 /*!40101 + 0 */* ' */ /*!40101 :a */",
-      { a: 1 }
+  it('should reject in toPositional a name inside an executable comment after a quote that a server reads as a string, since only format reads the name after */*', () => {
+    assert.throws(
+      () =>
+        toPositional("SELECT 1 /*!40101 + 0 */* ' */ /*!40101 :a */", {
+          a: 1,
+        }),
+      overlappingCommentEndAt(22)
     );
-
-    assert.deepStrictEqual(actual, {
-      sql: "SELECT 1 /*!40101 + 0 */* ' */ /*!40101 ? */",
-      values: [1],
-    });
   });
 
   it('should keep a name in the comment that a */* ending no comment opens', () => {
@@ -1103,6 +1102,61 @@ describe('Executable comments: toPositional rejects the placeholders that server
       sqlMode: noBackslashEscapes,
       error: hiddenCommentDelimiterAt('*/', 19),
     },
+    {
+      name: 'a name after a hidden */ in a comment that comes after the first name',
+      sql: "SELECT :a /*!99999 '*/' */ , :b",
+      error: hiddenCommentDelimiterAt('*/', 20),
+    },
+    {
+      name: 'a name after a string that holds /* in a comment that a server skips, which nests a comment there',
+      sql: "SELECT /*!99999 '/*' */ , :b */ , :a",
+      error: hiddenCommentDelimiterAt('/*', 17),
+    },
+    {
+      name: 'a name after a hidden */ in the second of two comments',
+      sql: "SELECT /*!50000 1 */ , /*!99999 '*/' */ :b",
+      error: hiddenCommentDelimiterAt('*/', 33),
+    },
+    {
+      name: 'a name in dollar-quoted text after a hidden */, which servers before MySQL 8.1 read as SQL',
+      sql: "SELECT 1 /*!99999 '*/ $$ :a $$' */",
+      error: hiddenCommentDelimiterAt('*/', 19),
+    },
+    {
+      name: 'a name that every server reads after the */ that ends an optimizer hint inside dollar-quoted text that never closes',
+      sql: 'SELECT /*+ $$ */ 1 , :a',
+      error: dollarQuotedCommentDelimiterAt('*/', 14),
+    },
+    {
+      name: 'a name that a server reads after the */ that ends a skipped comment inside dollar-quoted text that never closes',
+      sql: 'SELECT 1 /*!99999 $$ */ , :a',
+      error: dollarQuotedCommentDelimiterAt('*/', 21),
+    },
+    {
+      name: 'a name that a server reads after the */ that ends a skipped comment inside dollar-quoted text that closes past it',
+      sql: 'SELECT 1 /*!99999 $$ */ , :a $$',
+      error: dollarQuotedCommentDelimiterAt('*/', 21),
+    },
+    {
+      name: 'a name that a server reads after the */ inside dollar-quoted text that starts right where other text closes',
+      sql: 'SELECT /*!99999 $a$ x $a$$b$ */ , :a',
+      error: dollarQuotedCommentDelimiterAt('*/', 29),
+    },
+    {
+      name: 'a name that a server reads once the */ after a comment nested in dollar-quoted text ends a skipped versioned comment',
+      sql: 'SELECT /*!99999 $$ /* */ */ , :a',
+      error: dollarQuotedCommentDelimiterAt('/*', 19),
+    },
+    {
+      name: 'question marks that only format reads after */*, where every server reads a comment',
+      sql: 'SELECT /*!!50000 */* 0 /*/ , ? /*M! , :a , ? */',
+      error: overlappingCommentEndAt(17),
+    },
+    {
+      name: 'a name that only format reads after */*, where every server reads a string',
+      sql: 'SELECT /*!100000 */* 0 , " /*/ :b \n/*/"',
+      error: overlappingCommentEndAt(17),
+    },
   ];
   const converted: {
     name: string;
@@ -1123,6 +1177,42 @@ describe('Executable comments: toPositional rejects the placeholders that server
       name: 'a name after a */ that ends different comments, when every server reads on as SQL',
       sql: 'SELECT 1 /*M! /*+ a */ , :b',
       expected: { sql: 'SELECT 1 /*M! /*+ a */ , ?', values: [2] },
+    },
+    {
+      name: 'a name that ends right where servers read the */ after it as the end of different comments',
+      sql: 'SELECT /*!99999 /*! :a*/ 1 */',
+      expected: { sql: 'SELECT /*!99999 /*! ?*/ 1 */', values: [1] },
+    },
+    {
+      name: 'names after two comments that every server ends at their first */',
+      sql: 'SELECT /*+ BKA(t) */ * FROM t /*!50000 FORCE INDEX (i) */ WHERE id = :a AND name = :b',
+      expected: {
+        sql: 'SELECT /*+ BKA(t) */ * FROM t /*!50000 FORCE INDEX (i) */ WHERE id = ? AND name = ?',
+        values: [1, 2],
+      },
+    },
+    {
+      name: 'a name inside a MariaDB comment before the /*/ that ends it, which format reads there too',
+      sql: 'SELECT /*M!999999 , :a /*/*/ 0',
+      expected: { sql: 'SELECT /*M!999999 , ? /*/*/ 0', values: [1] },
+    },
+    {
+      name: 'a name after dollar-quoted text that closes before the end of a comment that a server skips',
+      sql: 'SELECT /*!99999 $$ a $$ */ , :a',
+      expected: { sql: 'SELECT /*!99999 $$ a $$ */ , ?', values: [1] },
+    },
+    {
+      name: 'a name after dollar-quoted text in a comment that a server skips, when the text holds a $$ that starts no text of its own',
+      sql: "SELECT /*!99999 $a$ $$ $a$ */ , :b /*! '/*' */",
+      expected: {
+        sql: "SELECT /*!99999 $a$ $$ $a$ */ , ? /*! '/*' */",
+        values: [2],
+      },
+    },
+    {
+      name: 'no name after dollar-quoted text that holds the */ of a comment every server runs, as in any dollar-quoted text',
+      sql: 'SELECT 1 /*! $$ */ , :a',
+      expected: { sql: 'SELECT 1 /*! $$ */ , :a', values: [] },
     },
   ];
 

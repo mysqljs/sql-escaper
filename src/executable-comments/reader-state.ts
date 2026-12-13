@@ -45,7 +45,8 @@ export const recordConflict = (
 
   if (
     (reader.modeFlags & scanFlag.positionalReading) !== 0 &&
-    kind !== commentConflict.hiddenDelimiter
+    kind !== commentConflict.hiddenDelimiter &&
+    kind !== commentConflict.delimiterInDollarQuotedText
   ) {
     const states = reader.mySqlStates | reader.mariaDbStates;
 

@@ -716,7 +716,7 @@ A query without a placeholder is returned as written with no values, whatever `v
 
 With `noBackslashEscapes` set in the [SQL mode](#sql-mode), a quote after an odd number of backslashes throws the same `TypeError` as in `format` only when a placeholder follows it, since only then could the two modes place a value differently.
 
-Around [executable comments and optimizer hints](#executable-comments), it throws the same `TypeError` as `format`, with the code `ERR_SQL_ESCAPER_AMBIGUOUS_SQL`, where servers would read its placeholders differently.
+Around [executable comments and optimizer hints](#executable-comments), it throws a `TypeError` with the code `ERR_SQL_ESCAPER_AMBIGUOUS_SQL` wherever `format` throws one for the same reading, since servers would read its placeholders differently there.
 
 ---
 
@@ -957,7 +957,7 @@ Servers do not nest these comments alike:
 - A skipped versioned comment holds exactly one nested comment of any kind.
 - An optimizer hint, like a `/*M! */` on **MySQL**, holds none.
 
-`format` throws for every placeholder after a `*/` that servers read as the end of different comments. It also throws for a placeholder after a `*/*` that ends a comment, or after a `/*/` that ends one which does not nest, since a server ends the comment there but `format` reads the start of another. `toPositional` converts the placeholders that a server reads as SQL after such a `*/*` or `/*/`, and throws for a placeholder after a `*/` that servers read as the end of different comments only where one of them skips the text that another reads as SQL.
+`format` throws for every placeholder after a `*/` that servers read as the end of different comments. It also throws for a placeholder after a `*/*` that ends a comment, or after a `/*/` that ends one which does not nest, since a server ends the comment there but `format` reads the start of another. `toPositional` converts the placeholders that a server reads as SQL after such a `*/*` or `/*/` and throws for one that only `format` reads there, and it throws for a placeholder after a `*/` that servers read as the end of different comments only where one of them skips the text that another reads as SQL.
 
 #### Values that start a comment
 
@@ -978,7 +978,7 @@ So that no value lands where one server reads text and another reads SQL, `forma
 
 **MySQL** also accepts a routine body written as a string, so the whole body can be a value, as in `CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT AS ?`.
 
-`toPositional` leaves the placeholders inside dollar-quoted text as written, and throws the same `TypeError` as `format` for a placeholder after text or a `$` that servers read differently.
+`toPositional` leaves the placeholders inside dollar-quoted text as written, and throws the same `TypeError` as `format` for a placeholder after text or a `$` that servers read differently. Inside an optimizer hint, or an executable comment that a server may skip, a `*/` in such text ends the comment for a server that does not read the text, so `toPositional` throws when that server reads a placeholder past the `*/`.
 
 ---
 

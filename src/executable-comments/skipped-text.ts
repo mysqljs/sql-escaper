@@ -63,7 +63,7 @@ const recordExposedPlaceholder = (
   );
 };
 
-const passSkippingReadings = (
+export const passSkippingReadings = (
   reader: CommentReader,
   start: number,
   end: number,
