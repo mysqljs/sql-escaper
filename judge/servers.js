@@ -6,14 +6,24 @@ const readinessTimeout = 180_000;
 const retryInterval = 2000;
 const queryTimeout = 5000;
 export const servers = [
-  { name: 'MySQL 5.7', port: 3357 },
-  { name: 'MySQL 8.0', port: 3380 },
-  { name: 'MySQL 8.4', port: 3384, readsDollarQuotedText: true },
-  { name: 'MySQL 9.7', port: 3390, readsDollarQuotedText: true },
-  { name: 'MariaDB 10.6', port: 3406 },
-  { name: 'MariaDB 11.8', port: 3418 },
-  { name: 'MariaDB 12.3', port: 3423 },
-  { name: 'MariaDB 13.0', port: 3430 },
+  { name: 'MySQL 5.7', family: 'MySQL', port: 3357 },
+  { name: 'MySQL 8.0', family: 'MySQL', port: 3380 },
+  {
+    name: 'MySQL 8.4',
+    family: 'MySQL',
+    port: 3384,
+    readsDollarQuotedText: true,
+  },
+  {
+    name: 'MySQL 9.7',
+    family: 'MySQL',
+    port: 3390,
+    readsDollarQuotedText: true,
+  },
+  { name: 'MariaDB 10.6', family: 'MariaDB', port: 3406 },
+  { name: 'MariaDB 11.8', family: 'MariaDB', port: 3418 },
+  { name: 'MariaDB 12.3', family: 'MariaDB', port: 3423 },
+  { name: 'MariaDB 13.0', family: 'MariaDB', port: 3430 },
 ];
 
 /** A server that did not start, accept a connection, or answer, which the state and logs of its container explain. */
@@ -53,6 +63,7 @@ export const runJudgeQuery = async ({ name, connection }, query) => {
 const openSession = async (server, deadline, sqlModes) => {
   const session = {
     name: server.name,
+    family: server.family,
     version: undefined,
     connection: await connect(server, deadline),
   };
@@ -86,16 +97,19 @@ export const closeSessions = (sessions) => {
   for (const { connection } of sessions) connection.destroy();
 };
 
-// SQLSTATE class 08 is a lost connection and 70100 an interrupted query, as by KILL, while MySQL gives HY000 to these: 3024 a query past max_execution_time, 3169 a killed session, and 4031 a session closed for inactivity
-const endingErrnos = [3024, 3169, 4031];
+// On both families, SQLSTATE class 08 is a lost connection and 70100 an interrupted query, as KILL gives with 1317 on MySQL and 1927 on MariaDB. These MySQL errors come with HY000 instead, and MariaDB gives their numbers to other errors or none: 3024 a query past max_execution_time, 3169 a killed session, and 4031 a session closed for inactivity.
+const mySqlEndingErrnos = [3024, 3169, 4031];
 
-const endsSession = ({ sqlState, errno }) =>
+const endsSession = (family, { sqlState, errno }) =>
   sqlState.startsWith('08') ||
   sqlState === '70100' ||
-  endingErrnos.includes(errno);
+  (family === 'MySQL' && mySqlEndingErrnos.includes(errno));
 
 /** Runs a formatted query, and returns its result, or null when the server rejects it: an error that ends the session or interrupts the query is no rejection, but a failure of the server. */
-export const runFormattedQuery = async ({ name, connection }, query) => {
+export const runFormattedQuery = async (
+  { name, family, connection },
+  query
+) => {
   try {
     return await connection.query(query);
   } catch (error) {
@@ -103,7 +117,7 @@ export const runFormattedQuery = async ({ name, connection }, query) => {
       throw new ServerFailure(`${name} stopped answering: ${error.message}`, {
         cause: error,
       });
-    if (endsSession(error))
+    if (endsSession(family, error))
       throw new ServerFailure(
         `${name} ended the session or interrupted the query: ${error.message}`,
         { cause: error }

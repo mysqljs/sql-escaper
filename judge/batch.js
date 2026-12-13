@@ -3,7 +3,6 @@ import { createPlanCheck, createPlanTally } from './plans.js';
 import { createRefusalTally, formatFirstWritten } from './refusals.js';
 import { closeSessions, openSessions, resultOf } from './servers.js';
 
-// format runs stricter checks when values are left over.
 const valueCounts = [40, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 const findingsKept = 10;
 const canaryValues = Object.fromEntries(

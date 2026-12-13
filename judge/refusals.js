@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readDeclaredCodes } from './declared-codes.js';
 
 // The build exports no value that holds them, and the judge checks them against the package's `ErrorCode` type before it starts
 export const errorCodes = {
@@ -8,9 +8,6 @@ export const errorCodes = {
 };
 
 const codes = Object.values(errorCodes);
-const typesFile = new URL('../src/types.ts', import.meta.url);
-const errorCodeType = /export type ErrorCode =([^;]+);/;
-const quotedCode = /'([A-Z_]+)'/g;
 
 /** The code of an error the package throws to refuse a call, or undefined for any other error, such as one the engine throws from a bug. */
 export const refusalCodeOf = (error) =>
@@ -28,7 +25,7 @@ export const describeError = (error) =>
     ? `${error.name}${codeInBrackets(error)}: ${error.message}`
     : `a thrown ${typeof error}`;
 
-/** A count of refusals for each code, each from zero, so every code has a count to pin. */
+/** Counts refusals by code, with every code of the package counted from zero. */
 export const createRefusalTally = () =>
   Object.fromEntries(codes.map((code) => [code, 0]));
 
@@ -61,17 +58,7 @@ const expectRefusal = (error, { title, template, values }) => {
 
 /** Throws unless the codes the judge lists are the ones the `ErrorCode` type of the package declares. */
 export const checkDeclaredCodes = async () => {
-  const declaration = errorCodeType.exec(await readFile(typesFile, 'utf8'));
-
-  if (declaration === null)
-    throw new Error(
-      'The package declares no ErrorCode type where the judge reads it: point the judge at the type that lists the codes of the package'
-    );
-
-  const declared = Array.from(
-    declaration[1].matchAll(quotedCode),
-    ([, code]) => code
-  );
+  const declared = await readDeclaredCodes();
   const changes = [
     ...declared
       .filter((code) => !codes.includes(code))
@@ -87,7 +74,11 @@ export const checkDeclaredCodes = async () => {
     );
 };
 
-/** Formats the template with each array of values in turn, and returns the first query written, with the values it took, or the code of the last refusal when every array is refused. */
+/**
+ * Formats the template with each array of values in turn, and returns the first query written, with the values it took, or the code of the last refusal when every array is refused.
+ *
+ * The batches try values left over first: format runs stricter checks when values are left over.
+ */
 export const formatFirstWritten = (title, template, formatWithPlan, tried) => {
   let code;
 

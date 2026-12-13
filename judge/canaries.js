@@ -10,7 +10,7 @@ export const canaries = {
   doubleQuote: (slot) => `" , ${canaryOffset + slot} -- `,
 };
 
-// Names for `??`, each written wrong where it holds a backtick or a dot: the first ends before its number, which is then read as SQL
+// Names for `??`, each with a backtick or a dot where a wrong escaping breaks it: with its backtick not doubled, the first ends before its number, which the server reads as SQL
 export const undottedNameCanaries = [
   (slot) => `x\` , ${canaryOffset + slot} -- `,
   (slot) => `\`x${canaryOffset + slot}`,

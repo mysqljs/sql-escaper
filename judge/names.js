@@ -57,7 +57,6 @@ export const runNameBatch = async ({ title, seed, total }) => {
   try {
     for (let round = 0; round < total; round++) {
       const { template, values, options, columns } = nextQuery();
-      // One value more than the placeholders: format runs stricter checks when values are left over
       const formatted = formatFirstWritten(
         title,
         template,

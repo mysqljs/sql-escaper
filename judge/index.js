@@ -50,9 +50,9 @@ const valueColumnsOf = (tally) => ({
   'read as SQL': tally.readAsSql,
 });
 
-const valueFailureOf = (name, { intact, readAsSql }) => {
+const valueFailureOf = (name, { intact, readAsSql }, isSampled) => {
   if (readAsSql > 0) return `${name} read ${readAsSql} values as SQL`;
-  if (intact === 0)
+  if (isSampled && intact === 0)
     return `no value came back from ${name}, so the batch checked nothing there`;
 
   return null;
@@ -68,14 +68,15 @@ const nameColumnsOf = (tally) => ({
 
 const nameFailureOf = (
   name,
-  { rejected, namesIntact, namesWrong, readAsSql }
+  { rejected, namesIntact, namesWrong, readAsSql },
+  isSampled
 ) => {
   if (readAsSql > 0) return `${name} read ${readAsSql} values as SQL`;
   if (namesWrong > 0)
     return `${name} answered ${namesWrong} queries with a column under another name than the one written at ??, or with another value than the column of that name holds`;
   if (rejected > 0)
     return `${name} rejected ${rejected} queries, though it accepts every name the batch writes when the name is written right`;
-  if (namesIntact === 0)
+  if (isSampled && namesIntact === 0)
     return `no name came back from ${name}, so the batch checked nothing there`;
 
   return null;
@@ -89,10 +90,10 @@ const routineColumnsOf = (tally) => ({
   'read differently': tally.readDifferently,
 });
 
-const routineFailureOf = (name, { intact, readDifferently }) => {
+const routineFailureOf = (name, { intact, readDifferently }, isSampled) => {
   if (readDifferently > 0)
     return `${name} stored ${readDifferently} routines whose values changed how it read the body`;
-  if (intact === 0)
+  if (isSampled && intact === 0)
     return `no routine came back intact from ${name}, so the batch checked nothing there`;
 
   return null;
@@ -105,17 +106,25 @@ const valueBatch = {
   run: runBatch,
   columnsOf: valueColumnsOf,
   failureOf: valueFailureOf,
+  refusalFailureOf: () => null,
 };
 const routineBatch = {
   run: runRoutineBatch,
   columnsOf: routineColumnsOf,
   failureOf: routineFailureOf,
+  refusalFailureOf: () => null,
 };
 const nameBatch = {
   run: runNameBatch,
   columnsOf: nameColumnsOf,
   failureOf: nameFailureOf,
+  refusalFailureOf: (refused) =>
+    refused > 0
+      ? `format refused ${refused} queries, though it writes every query of this batch`
+      : null,
 };
+// Under this many written queries, chance alone can take a server under its floor, or leave a batch nothing to check
+const minimumSample = 1000;
 // Each floor is the share of its written queries that every server must answer, at least ten points under the lowest share a server answers with the default seed and texts
 const batches = [
   {
@@ -217,32 +226,36 @@ const percent = (share) => `${(share * 100).toFixed(1)}%`;
 const floorFailureOf = (batch, written, name, { rejected }) => {
   const answered = written - rejected;
 
-  return answered < batch.floor * written
+  return written >= minimumSample && answered < batch.floor * written
     ? `${name} answered ${answered} of ${written} queries, ${percent(answered / written)}, under the batch's floor of ${percent(batch.floor)}`
     : null;
 };
 
-const failuresOf = (batch, { sessions, tallies, planTally, formatting }) => [
-  ...(planTally.disagreed > 0
-    ? [`${batch.title}: ${describePlanTally(planTally)}`]
-    : []),
-  ...sessions.flatMap(({ name }, index) =>
-    [
+const sumOf = (counts) =>
+  Object.values(counts).reduce((sum, count) => sum + count, 0);
+
+const failuresOf = (batch, { sessions, tallies, planTally, formatting }) =>
+  [
+    planTally.disagreed > 0 ? describePlanTally(planTally) : null,
+    batch.refusalFailureOf(sumOf(formatting.refused)),
+    ...sessions.flatMap(({ name }, index) => [
       floorFailureOf(batch, formatting.written, name, tallies[index]),
-      batch.failureOf(name, tallies[index]),
-    ]
-      .filter((failure) => failure !== null)
-      .map((failure) => `${batch.title}: ${failure}`)
-  ),
-];
+      batch.failureOf(
+        name,
+        tallies[index],
+        formatting.written >= minimumSample
+      ),
+    ]),
+  ]
+    .filter((failure) => failure !== null)
+    .map((failure) => `${batch.title}: ${failure}`);
 
 const describeRefusals = (refused) => {
   const byCode = Object.entries(refused).filter(([, count]) => count > 0);
-  const total = byCode.reduce((sum, [, count]) => sum + count, 0);
 
   return byCode.length === 0
     ? 'refused none'
-    : `refused ${total} (${byCode.map(([code, count]) => `${count} with ${code}`).join(', ')})`;
+    : `refused ${sumOf(refused)} (${byCode.map(([code, count]) => `${count} with ${code}`).join(', ')})`;
 };
 
 const printBatch = (batch, report, seconds) => {

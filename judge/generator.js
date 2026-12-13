@@ -207,65 +207,265 @@ export const createAnsiQuotesTextGenerator = (seed, noBackslashEscapes) =>
     ansiQuotesSegments(noBackslashEscapes)
   );
 
-// Comments and strings with question marks that format leaves as they are
-const nameDecoys = [
-  '',
-  '',
-  '',
-  ' /* ?? ? */',
-  ' /* ??? */',
-  ' -- ?? ?\n',
-  ' # ??\n',
+// What the contexts around the names hold: placeholders that format must leave, comment markers, quotes, and dollar signs
+const decoyWords = [
+  '??',
+  '?',
+  '???',
+  '?? ?',
+  'a',
+  '$',
+  '$a$',
+  '$?',
+  '?$',
+  '--',
+  '-- x',
+  '#',
+  '/*',
+  '*/',
+  '/*!',
+  '"',
+  "'",
+  '`',
+  ';',
+  ',',
 ];
+const commentTokens = ['??', '?', '???', 'a', ','];
+// MySQL and MariaDB run the first two, only MariaDB runs the next three, and neither runs the last: none may hold a comment marker in a string or a name, nor dollar-quoted text
+const executableOpeners = [
+  '/*!',
+  '/*!50000',
+  '/*!99999',
+  '/*M!',
+  '/*M!100100',
+  '/*M!999999',
+];
+const openersEveryServerRuns = executableOpeners.slice(0, 2);
+const tableLiterals = ['t', 't$1'];
+const decoyValue = 'decoy';
+
+const sqlPart = (sql, ...values) => ({ sql, values });
+
+const joinParts = (parts) => ({
+  sql: parts.map(({ sql }) => sql).join(''),
+  values: parts.flatMap(({ values }) => values),
+});
+
+const quoteWith = (text, mark) =>
+  mark + text.split(mark).join(mark + mark) + mark;
+
+const holdsCommentMarker = (texts) =>
+  texts.some((text) => text.includes('/*') || text.includes('*/'));
 
 /**
  * Creates a generator of `SELECT` texts that write names at `??`, each with the values for its placeholders, the options of the call, and the columns the query returns, by name and value.
  *
- * A derived table names each column with `??` and gives it a value of its own, and the query reads the columns back by those names, so a name written as a string returns its own text, and a name split at a dot reaches another column or is rejected. A third of the texts take `unsafe.qualifiedNames` and read a column through one `??` that holds the table and the column. A line break follows each `??`, where the line comment of a name written wrong ends.
+ * A derived table names each column at `??`, with a value of its own from a placeholder or a string in either quote, or names it with a backtick name that holds placeholders, or with `??` right after a quoted name, which the server reads as one name with it. The query reads every column back by its name, at least once where only a name is accepted, and a `WHERE` clause compares columns with their values, some inside executable comments that some servers run and others skip. Comments of every kind, executable comments that no server runs, and hints, holding placeholders, quotes, and dollar signs, stand at random between the parts. A third of the texts take `unsafe.qualifiedNames` and read some columns through one `??` that holds the table and the column. A line break follows each `??`, where the line comment of a name written wrong ends.
  */
 export const createNameQueryGenerator = (seed) => {
   const { random, pick, chance } = createRandom(seed);
+  const wordsWithout = (banned) =>
+    Array.from({ length: random() % 4 }, () => pick(decoyWords))
+      .filter((word) => !banned.some((text) => word.includes(text)))
+      .join(' ');
+  const tokensOf = (tokens) =>
+    joinParts(
+      Array.from({ length: 1 + (random() % 3) }, () => {
+        const token = pick(tokens);
+
+        return token === '??' || token === '?'
+          ? sqlPart(` ${token}`, decoyValue)
+          : sqlPart(` ${token}`);
+      })
+    );
+  const hint = () =>
+    chance(25)
+      ? joinParts([sqlPart(' /*+'), tokensOf(commentTokens), sqlPart(' */')])
+      : sqlPart('');
+  const gap = () => {
+    const kind = random() % 10;
+
+    if (kind === 0) return sqlPart(` /* ${wordsWithout(['*/', '/*'])} */ `);
+    if (kind === 1) return sqlPart(` -- ${wordsWithout(['\n'])}\n`);
+    if (kind === 2) return sqlPart(` # ${wordsWithout(['\n'])}\n`);
+    if (kind === 3)
+      return joinParts([
+        sqlPart(' /*M!999999'),
+        tokensOf(commentTokens),
+        sqlPart(' */ '),
+      ]);
+
+    return sqlPart(' ');
+  };
+  const textOf = (prefix, banned) => {
+    const decoys = wordsWithout(['\n', ...banned]);
+
+    return decoys === '' ? prefix : `${prefix} ${decoys}`;
+  };
+  const listOf = (items) =>
+    joinParts(
+      items.flatMap(({ item, plain }, index) => {
+        if (index === 0) return [gap(), item];
+        if (plain && chance(15))
+          return [
+            sqlPart(` ${pick(openersEveryServerRuns)} ,`),
+            item,
+            sqlPart(' */'),
+          ];
+
+        return [gap(), sqlPart(','), gap(), item];
+      })
+    );
+  const executed = (comparison) =>
+    joinParts([
+      sqlPart(` ${pick(executableOpeners)}`),
+      comparison,
+      sqlPart(' */'),
+    ]);
 
   return () => {
     const qualified = chance(33);
     const shapes = qualified ? undottedNameCanaries : nameCanaries;
-    const columns = Array.from({ length: 1 + (random() % 4) }, (_, index) => ({
-      name: pick(shapes)(index + 1),
-      value: `value ${index + 1}`,
-    }));
-    const table = chance(60) ? pick(shapes)(columns.length + 1) : undefined;
-    const reads = Array.from({ length: 1 + (random() % 5) }, () =>
-      pick(columns)
-    );
-    const readOf = ({ name }) => {
-      const form = random() % 3;
+    const columnOf = (slot) => {
+      const kind = random() % 6;
+      const value = `value ${slot}`;
 
-      if (form === 0) return { sql: '??', values: [name] };
-      if (qualified) return { sql: '??', values: [`${table ?? 't'}.${name}`] };
-      if (table === undefined) return { sql: 't.??', values: [name] };
+      if (kind === 0) {
+        const name = textOf(`n${slot}`, []);
+        const literal = quoteWith(name, '`');
 
-      return { sql: '??.??', values: [table, name] };
+        return {
+          name,
+          value,
+          sql: sqlPart(`? AS ${literal}\n`, value),
+          plain: !holdsCommentMarker([name]),
+          literal,
+        };
+      }
+
+      if (kind === 1) {
+        const prefixed = pick(shapes)(slot);
+
+        return {
+          name: `p\`${prefixed}`,
+          value,
+          sql: sqlPart('? AS `p`??\n', value, prefixed),
+          plain: true,
+          prefixed,
+        };
+      }
+
+      const name = pick(shapes)(slot);
+
+      if (kind < 4) {
+        const text = textOf(`s${slot}`, []);
+
+        return {
+          name,
+          value: text,
+          sql: sqlPart(
+            `${quoteWith(text, kind === 2 ? "'" : '"')} AS ??\n`,
+            name
+          ),
+          plain: !holdsCommentMarker([text]),
+        };
+      }
+
+      return {
+        name,
+        value,
+        sql: sqlPart(chance(50) ? '? AS ??\n' : '? ??\n', value, name),
+        plain: true,
+      };
     };
-    const outer = reads.map(readOf);
-    const outerDecoy = pick(nameDecoys);
-    const inner = columns.map(({ name, value }) => ({
-      sql: chance(50) ? '? AS ??' : '? ??',
-      values: [value, name],
-    }));
-    const innerDecoy = pick(nameDecoys);
-    const where = chance(30) ? " WHERE '?? ?' = '?? ?'" : '';
-    const listOf = (parts, decoy) =>
-      parts.map(({ sql }) => sql).join(`\n,${decoy} `);
+    const columns = Array.from({ length: 1 + (random() % 4) }, (_, index) =>
+      columnOf(index + 1)
+    );
+    const tableName = chance(50) ? pick(shapes)(columns.length + 1) : undefined;
+    const tableText = tableName ?? pick(tableLiterals);
+    // The first read of a column takes a form that accepts only a name: not a string, nor a name split at its dots
+    const readOf = (column, isFirst) => {
+      const form = random() % 5;
+
+      if (form === 0 && column.literal !== undefined)
+        return sqlPart(`${column.literal}\n`);
+      if (form === 1 && column.prefixed !== undefined)
+        return sqlPart('`p`??\n', column.prefixed);
+      if (form === 2 && qualified && !isFirst)
+        return sqlPart('??\n', `${tableText}.${column.name}`);
+      if (form === 3 && tableName === undefined)
+        return sqlPart(`${tableText}.??\n`, column.name);
+      if (form === 3 && !qualified)
+        return sqlPart('??.??\n', tableName, column.name);
+
+      return sqlPart('??\n', column.name);
+    };
+    const reads = [
+      ...columns
+        .map((column) => ({ column, order: random() }))
+        .sort((left, right) => left.order - right.order)
+        .map(({ column }) => ({ column, isFirst: true })),
+      ...Array.from({ length: random() % 4 }, () => ({
+        column: pick(columns),
+        isFirst: false,
+      })),
+    ];
+    const conditionOf = () => {
+      const column = pick(columns);
+
+      if (chance(30)) {
+        const text = textOf('??', ['/*', '*/']);
+        const comparison = sqlPart(
+          ` AND ${quoteWith(text, pick(["'", '"']))} = ${quoteWith(text, "'")}`
+        );
+
+        return chance(40) ? executed(comparison) : comparison;
+      }
+
+      const comparison = sqlPart(' AND ?? = ?', column.name, column.value);
+
+      return column.plain && chance(40) ? executed(comparison) : comparison;
+    };
+    const where = chance(70)
+      ? joinParts([
+          sqlPart('\n WHERE 1 = 1'),
+          ...Array.from({ length: random() % 5 }, () =>
+            joinParts([gap(), conditionOf()])
+          ),
+        ])
+      : sqlPart('');
+    const query = joinParts([
+      sqlPart('SELECT'),
+      hint(),
+      listOf(
+        reads.map(({ column, isFirst }) => ({
+          item: readOf(column, isFirst),
+          plain: column.plain,
+        }))
+      ),
+      sqlPart('\n FROM'),
+      gap(),
+      sqlPart('(SELECT'),
+      hint(),
+      listOf(columns.map(({ sql, plain }) => ({ item: sql, plain }))),
+      sqlPart('\n)'),
+      gap(),
+      sqlPart('AS '),
+      sqlPart(
+        tableName === undefined ? tableText : '??',
+        ...(tableName === undefined ? [] : [tableName])
+      ),
+      where,
+    ]);
 
     return {
-      template: `SELECT ${listOf(outer, outerDecoy)}\n FROM (SELECT ${listOf(inner, innerDecoy)}\n) AS ${table === undefined ? 't' : '??'}\n${where}`,
-      values: [
-        ...outer.flatMap((part) => part.values),
-        ...inner.flatMap((part) => part.values),
-        ...(table === undefined ? [] : [table]),
-      ],
+      template: query.sql,
+      values: query.values,
       options: qualified ? { unsafe: { qualifiedNames: true } } : undefined,
-      columns: reads,
+      columns: reads.map(({ column }) => ({
+        name: column.name,
+        value: column.value,
+      })),
     };
   };
 };
@@ -398,7 +598,6 @@ export const createRoutineGenerator = (seed) => {
         pairedQuestionMark,
         '? '
       );
-    // One value more than the placeholders: format runs stricter checks when values are left over
     const valueCount = template.split('?').length;
     const values = Array.from({ length: valueCount }, (_, index) =>
       valueOf(tag, index + 1)
