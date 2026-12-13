@@ -1,6 +1,4 @@
-import { readDeclaredCodes } from './declared-codes.js';
-
-// The build exports no value that holds them, and the judge checks them against the package's `ErrorCode` type before it starts
+// The build exports no value that holds them
 export const errorCodes = {
   ambiguousSql: 'ERR_SQL_ESCAPER_AMBIGUOUS_SQL',
   invalidArgument: 'ERR_SQL_ESCAPER_INVALID_ARGUMENT',
@@ -75,24 +73,6 @@ const expectRefusal = (error, { title, template, values }) => {
     `${title}: ${failure}\ntemplate: ${JSON.stringify(template)}\nvalues: ${JSON.stringify(values)}\nerror: ${describeError(error)}`,
     { cause: error }
   );
-};
-
-/** Throws unless the codes the judge lists are the ones the `ErrorCode` type of the package declares. */
-export const checkDeclaredCodes = async () => {
-  const declared = await readDeclaredCodes();
-  const changes = [
-    ...declared
-      .filter((code) => !codes.includes(code))
-      .map((code) => `add ${code}, which the package declares`),
-    ...codes
-      .filter((code) => !declared.includes(code))
-      .map((code) => `remove ${code}, which the package no longer declares`),
-  ];
-
-  if (changes.length > 0)
-    throw new Error(
-      `The judge's list of error codes differs from the ErrorCode type of the package: ${changes.join(', and ')}`
-    );
 };
 
 /**

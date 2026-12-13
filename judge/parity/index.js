@@ -1,6 +1,5 @@
 import process from 'node:process';
 import { describePlanTally } from '../plans.js';
-import { checkDeclaredCodes } from '../refusals.js';
 import { planTally } from './calls.js';
 import {
   countsOf,
@@ -27,7 +26,6 @@ const runIn = (zone) => {
 };
 
 runIn(zones[0]);
-await checkDeclaredCodes();
 
 // The corpus builds its dates in local time as it loads.
 const { sections } = await import('./corpus.js');

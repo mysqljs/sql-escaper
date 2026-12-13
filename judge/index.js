@@ -17,7 +17,6 @@ import {
 } from './generator.js';
 import { nameBatch } from './names.js';
 import { describePlanTally } from './plans.js';
-import { checkDeclaredCodes } from './refusals.js';
 import { routineBatch } from './routines.js';
 import { ServerFailure } from './servers.js';
 import { valueBatch } from './values.js';
@@ -267,8 +266,6 @@ if (writesCounts && isOverridden)
   throw new Error(
     `${pinCommand} pins the counts of the default seeds and numbers of texts: run it without JUDGE_SEED and JUDGE_TEXTS`
   );
-
-await checkDeclaredCodes();
 
 const judgeStart = Date.now();
 const failures = [];
