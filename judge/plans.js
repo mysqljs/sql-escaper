@@ -63,7 +63,7 @@ const keptPlan = (tally, key, sql, options) => {
  *
  * With a `key`, the plan is kept under it until a check given a key moves to another query, and every check given the same key and query until then reuses it: the key must stand for options that `format` reads the same way. Keeping the plans of every query took the parity check's peak memory from 200 MB to 1 GB.
  *
- * Where `format` writes no value, it reads no option, so a refusal `compile` throws for the options has nothing to match. An error without a code of the package is no refusal, and counts as a disagreement there too.
+ * `format` reads no option where it writes no value: there, a refusal `compile` throws for the options has nothing to match, while an error without a code of the package is no refusal and counts as a disagreement.
  */
 export const createPlanCheck = (tally, sql, options, key) => {
   let compiled;

@@ -522,79 +522,79 @@
     "texts": 20000,
     "format": {
       "refused": {
-        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 0,
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 1926,
         "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
         "ERR_SQL_ESCAPER_INVALID_VALUE": 0
       },
       "unchanged": 0,
-      "written": 20000
+      "written": 18074
     },
     "plans": {
-      "checked": 20000,
-      "reused": 0,
+      "checked": 21926,
+      "reused": 1926,
       "disagreed": 0
     },
     "MySQL 5.7": {
       "version": "5.7.44",
-      "answered": 20000,
+      "answered": 18074,
       "rejected": 0,
-      "names intact": 20000,
+      "names intact": 18074,
       "names wrong": 0,
       "read as SQL": 0
     },
     "MySQL 8.0": {
       "version": "8.0.46",
-      "answered": 20000,
+      "answered": 18074,
       "rejected": 0,
-      "names intact": 20000,
+      "names intact": 18074,
       "names wrong": 0,
       "read as SQL": 0
     },
     "MySQL 8.4": {
       "version": "8.4.13",
-      "answered": 20000,
+      "answered": 18074,
       "rejected": 0,
-      "names intact": 20000,
+      "names intact": 18074,
       "names wrong": 0,
       "read as SQL": 0
     },
     "MySQL 9.7": {
       "version": "9.7.4",
-      "answered": 20000,
+      "answered": 18074,
       "rejected": 0,
-      "names intact": 20000,
+      "names intact": 18074,
       "names wrong": 0,
       "read as SQL": 0
     },
     "MariaDB 10.6": {
       "version": "10.6.28-MariaDB-ubu2204",
-      "answered": 20000,
+      "answered": 18074,
       "rejected": 0,
-      "names intact": 20000,
+      "names intact": 18074,
       "names wrong": 0,
       "read as SQL": 0
     },
     "MariaDB 11.8": {
       "version": "11.8.10-MariaDB-ubu2404",
-      "answered": 20000,
+      "answered": 18074,
       "rejected": 0,
-      "names intact": 20000,
+      "names intact": 18074,
       "names wrong": 0,
       "read as SQL": 0
     },
     "MariaDB 12.3": {
       "version": "12.3.4-MariaDB-ubu2404",
-      "answered": 20000,
+      "answered": 18074,
       "rejected": 0,
-      "names intact": 20000,
+      "names intact": 18074,
       "names wrong": 0,
       "read as SQL": 0
     },
     "MariaDB 13.0": {
       "version": "13.0.2-MariaDB-ubu2604",
-      "answered": 20000,
+      "answered": 18074,
       "rejected": 0,
-      "names intact": 20000,
+      "names intact": 18074,
       "names wrong": 0,
       "read as SQL": 0
     }

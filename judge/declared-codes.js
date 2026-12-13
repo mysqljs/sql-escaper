@@ -2,7 +2,19 @@ import { readFile } from 'node:fs/promises';
 
 const typesFile = new URL('../src/types.ts', import.meta.url);
 const typesName = 'src/types.ts';
-const statementWords = ['export', 'type', 'interface', 'declare', 'import'];
+const charCode = {
+  newLine: 10,
+  doubleQuote: 34,
+  dollar: 36,
+  singleQuote: 39,
+  slash: 47,
+  backslash: 92,
+  backtick: 96,
+  openBrace: 123,
+  closeBrace: 125,
+};
+const form =
+  '`type ErrorCode =` followed by string literals without escapes, joined by `|` and ended by a semicolon';
 
 const isSpace = (code) => code === 32 || (code >= 9 && code <= 13);
 
@@ -11,27 +23,86 @@ const isWordCharacter = (code) =>
   (code >= 65 && code <= 90) ||
   (code >= 97 && code <= 122) ||
   code === 95 ||
-  code === 36;
+  code === charCode.dollar;
 
-const isQuote = (code) => code === 34 || code === 39 || code === 96;
+const isQuote = (code) =>
+  code === charCode.singleQuote ||
+  code === charCode.doubleQuote ||
+  code === charCode.backtick;
 
-/** Returns the text of the quoted literal that opens at `start`, with each escaped character taken as it is, and where the literal ends. */
-const readQuoted = (source, start) => {
+/** Returns the text of the string literal that opens at `start`, where it ends, and whether it holds an escape, or -1 as its end when it never ends. */
+const readString = (source, start) => {
   const quote = source.charCodeAt(start);
+  let escaped = false;
   let text = '';
   let cursor = start + 1;
 
   while (cursor < source.length && source.charCodeAt(cursor) !== quote) {
-    if (source.charCodeAt(cursor) === 92) cursor++;
+    if (source.charCodeAt(cursor) === charCode.backslash) {
+      escaped = true;
+      cursor++;
+    }
 
     text += source.charAt(cursor);
     cursor++;
   }
 
-  return { text, end: cursor + 1 };
+  return { text, escaped, end: cursor < source.length ? cursor + 1 : -1 };
 };
 
-/** Splits TypeScript source into words, quoted literals, and single marks, leaving out whitespace and comments. */
+/** Returns the end of the substitution that opens at `start`, or -1 when it never ends or holds a quote or a slash, which the reader cannot follow. */
+const skipSubstitution = (source, start) => {
+  let depth = 1;
+  let cursor = start + 2;
+
+  while (cursor < source.length && depth > 0) {
+    const code = source.charCodeAt(cursor);
+
+    if (isQuote(code) || code === charCode.slash) return -1;
+    if (code === charCode.openBrace) depth++;
+    if (code === charCode.closeBrace) depth--;
+
+    cursor++;
+  }
+
+  return depth === 0 ? cursor : -1;
+};
+
+/** Returns the end of the template literal that opens at `start`, or -1 when it never ends or holds a substitution the reader cannot follow. */
+const skipTemplate = (source, start) => {
+  let cursor = start + 1;
+
+  while (cursor < source.length) {
+    const code = source.charCodeAt(cursor);
+
+    if (code === charCode.backtick) return cursor + 1;
+    if (code === charCode.backslash) {
+      cursor += 2;
+      continue;
+    }
+
+    if (
+      code === charCode.dollar &&
+      source.charCodeAt(cursor + 1) === charCode.openBrace
+    ) {
+      cursor = skipSubstitution(source, cursor);
+
+      if (cursor === -1) return -1;
+
+      continue;
+    }
+
+    cursor++;
+  }
+
+  return -1;
+};
+
+/**
+ * Splits TypeScript source into words, string literals, template literals, and single marks, leaving out whitespace and comments.
+ *
+ * It stops at the first construct it cannot read with certainty, and says where and what: a slash outside a comment, which may start a regular expression, a literal that never ends, or a template substitution that holds a quote or a slash.
+ */
 const tokensOf = (source) => {
   const tokens = [];
   let index = 0;
@@ -58,16 +129,50 @@ const tokensOf = (source) => {
       continue;
     }
 
-    if (isQuote(code)) {
-      const { text, end } = readQuoted(source, index);
+    if (code === charCode.slash)
+      return {
+        tokens,
+        stop: { at: index, what: 'a regular expression or a division' },
+      };
 
-      tokens.push({ kind: code === 96 ? 'template' : 'string', text });
+    if (code === charCode.backtick) {
+      const end = skipTemplate(source, index);
+
+      if (end === -1)
+        return {
+          tokens,
+          stop: {
+            at: index,
+            what: 'a template literal that never ends or whose substitution holds a quote or a slash',
+          },
+        };
+
+      tokens.push({ kind: 'template', text: '', escaped: false, at: index });
+      index = end;
+      continue;
+    }
+
+    if (isQuote(code)) {
+      const { text, escaped, end } = readString(source, index);
+
+      if (end === -1)
+        return {
+          tokens,
+          stop: { at: index, what: 'a string that never ends' },
+        };
+
+      tokens.push({ kind: 'string', text, escaped, at: index });
       index = end;
       continue;
     }
 
     if (!isWordCharacter(code)) {
-      tokens.push({ kind: 'mark', text: source.charAt(index) });
+      tokens.push({
+        kind: 'mark',
+        text: source.charAt(index),
+        escaped: false,
+        at: index,
+      });
       index++;
       continue;
     }
@@ -77,65 +182,79 @@ const tokensOf = (source) => {
     while (end < source.length && isWordCharacter(source.charCodeAt(end)))
       end++;
 
-    tokens.push({ kind: 'word', text: source.slice(index, end) });
+    tokens.push({
+      kind: 'word',
+      text: source.slice(index, end),
+      escaped: false,
+      at: index,
+    });
     index = end;
   }
 
-  return tokens;
+  return { tokens, stop: undefined };
 };
 
-const describeToken = (token) =>
-  token === undefined
-    ? 'the end of the file'
-    : `the ${token.kind} ${JSON.stringify(token.text)}`;
+const lineAt = (source, at) => {
+  let line = 1;
 
-const unreadable = (token) =>
+  for (let index = 0; index < at; index++)
+    if (source.charCodeAt(index) === charCode.newLine) line++;
+
+  return line;
+};
+
+const cannotReadPast = (source, { at, what }) =>
   new Error(
-    `The ErrorCode type in ${typesName} holds ${describeToken(token)} where the judge reads only string literals joined by |: list the codes of the package as string literals there, or teach the judge to read the type`
+    `The judge cannot read ${typesName} past line ${lineAt(source, at)}, where ${what} may start, and finds no whole ErrorCode type before it: it reads ${form}`
   );
 
-/** Reads the string literals of a union from its first member, which ends at a semicolon, at the next statement, or at the end of the file. */
-const membersFrom = (tokens, first) => {
-  const members = [];
+const cannotRead = (source, token, stop) => {
+  if (token === undefined && stop !== undefined)
+    return cannotReadPast(source, stop);
 
-  for (let index = first; ; index += 2) {
+  const line = lineAt(source, token === undefined ? source.length : token.at);
+
+  return new Error(
+    `The judge cannot read the ErrorCode type in ${typesName} at line ${line}: it reads only ${form}`
+  );
+};
+
+/** Reads the codes that the `ErrorCode` type of the package lists, or throws an error that says where the reader stopped and what it reads. */
+export const readDeclaredCodes = async () => {
+  const source = await readFile(typesFile, 'utf8');
+  const { tokens, stop } = tokensOf(source);
+  const start = tokens.findIndex(
+    (token, index) =>
+      token.kind === 'word' &&
+      token.text === 'type' &&
+      tokens[index + 1]?.kind === 'word' &&
+      tokens[index + 1].text === 'ErrorCode'
+  );
+
+  if (start === -1 && stop !== undefined) throw cannotReadPast(source, stop);
+  if (start === -1)
+    throw new Error(
+      `${typesName} declares no ErrorCode type: point the judge at the type that lists the codes of the package`
+    );
+  if (tokens[start + 2]?.text !== '=')
+    throw cannotRead(source, tokens[start + 2], stop);
+
+  const codes = [];
+
+  for (
+    let index = tokens[start + 3]?.text === '|' ? start + 4 : start + 3;
+    ;
+    index += 2
+  ) {
     const member = tokens[index];
     const next = tokens[index + 1];
 
-    if (member?.kind !== 'string') throw unreadable(member);
+    if (member?.kind !== 'string' || member.escaped)
+      throw cannotRead(source, member, stop);
 
-    members.push(member.text);
+    codes.push(member.text);
 
-    if (next?.text === '|') continue;
-    if (
-      next === undefined ||
-      next.text === ';' ||
-      statementWords.includes(next.text)
-    )
-      return members;
-
-    throw unreadable(next);
+    if (next?.text === ';') return codes;
+    if (next?.text !== '|') throw cannotRead(source, next, stop);
   }
-};
-
-/** Reads the codes that the `ErrorCode` type of the package lists, or throws an error that says why it cannot. */
-export const readDeclaredCodes = async () => {
-  const tokens = tokensOf(await readFile(typesFile, 'utf8'));
-  const start = tokens.findIndex(
-    (token, index) =>
-      token.text === 'export' &&
-      tokens[index + 1]?.text === 'type' &&
-      tokens[index + 2]?.text === 'ErrorCode' &&
-      tokens[index + 3]?.text === '='
-  );
-
-  if (start === -1)
-    throw new Error(
-      `${typesName} declares no \`export type ErrorCode =\`: point the judge at the type that lists the codes of the package`
-    );
-
-  return membersFrom(
-    tokens,
-    tokens[start + 4]?.text === '|' ? start + 5 : start + 4
-  );
 };

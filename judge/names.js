@@ -1,7 +1,11 @@
 import { countReadAsSql } from './canaries.js';
 import { createNameQueryGenerator } from './generator.js';
 import { createPlanCheck, createPlanTally } from './plans.js';
-import { createRefusalTally, formatFirstWritten } from './refusals.js';
+import {
+  createRefusalTally,
+  errorCodes,
+  formatFirstWritten,
+} from './refusals.js';
 import { closeSessions, openSessions, resultOf } from './servers.js';
 
 const findingsKept = 10;
@@ -43,6 +47,7 @@ export const runNameBatch = async ({ title, seed, total }) => {
   const report = {
     sessions,
     formatting: { refused: createRefusalTally(), unchanged: 0, written: 0 },
+    refusals: { unexpected: 0, missed: 0 },
     planTally: createPlanTally(),
     tallies: sessions.map(() => ({
       answered: 0,
@@ -56,7 +61,7 @@ export const runNameBatch = async ({ title, seed, total }) => {
 
   try {
     for (let round = 0; round < total; round++) {
-      const { template, values, options, columns } = nextQuery();
+      const { template, values, options, mustBeRefused, columns } = nextQuery();
       const formatted = formatFirstWritten(
         title,
         template,
@@ -66,8 +71,14 @@ export const runNameBatch = async ({ title, seed, total }) => {
 
       if (formatted.sql === undefined) {
         report.formatting.refused[formatted.code]++;
+
+        if (!mustBeRefused || formatted.code !== errorCodes.ambiguousSql)
+          report.refusals.unexpected++;
+
         continue;
       }
+
+      if (mustBeRefused) report.refusals.missed++;
 
       if (formatted.sql === template) {
         report.formatting.unchanged++;

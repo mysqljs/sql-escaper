@@ -231,7 +231,7 @@ const decoyWords = [
   ',',
 ];
 const commentTokens = ['??', '?', '???', 'a', ','];
-// MySQL and MariaDB run the first two, only MariaDB runs the next three, and neither runs the last: none may hold a comment marker in a string or a name, nor dollar-quoted text
+// MySQL and MariaDB run /*! and /*!50000, MariaDB runs /*M! and /*M!100100 that MySQL skips, and neither runs /*!99999, which MariaDB skips from /*!50700 up, nor /*M!999999: none may hold a comment marker in a string or a name, nor dollar-quoted text
 const executableOpeners = [
   '/*!',
   '/*!50000',
@@ -258,9 +258,9 @@ const holdsCommentMarker = (texts) =>
   texts.some((text) => text.includes('/*') || text.includes('*/'));
 
 /**
- * Creates a generator of `SELECT` texts that write names at `??`, each with the values for its placeholders, the options of the call, and the columns the query returns, by name and value.
+ * Creates a generator of `SELECT` texts that write names at `??`, each with the values for its placeholders, the options of the call, whether format must refuse it, and the columns the query returns, by name and value.
  *
- * A derived table names each column at `??`, with a value of its own from a placeholder or a string in either quote, or names it with a backtick name that holds placeholders, or with `??` right after a quoted name, which the server reads as one name with it. The query reads every column back by its name, at least once where only a name is accepted, and a `WHERE` clause compares columns with their values, some inside executable comments that some servers run and others skip. Comments of every kind, executable comments that no server runs, and hints, holding placeholders, quotes, and dollar signs, stand at random between the parts. A third of the texts take `unsafe.qualifiedNames` and read some columns through one `??` that holds the table and the column. A line break follows each `??`, where the line comment of a name written wrong ends.
+ * A derived table names each column at `??`, with a value of its own from a placeholder or a string in either quote, or names it with a backtick name that holds placeholders, with `??` right after a quoted name, which the server reads as one name with it, or with a name that holds a dollar sign. Some queries read such a name with `??` right after it, a placeholder next to a name that holds a `$`, which format must refuse. The query reads every column back, and the batch checks the name and the value of each column it returns: a name written as a string returns its own text in place of the column's value. About half of the texts also compare columns with their values in a `WHERE` clause, some of them inside executable comments that some servers run and others skip. Comments of every kind, holding placeholders, quotes, and dollar signs that format leaves as they are, and executable comments that no server runs and hints, whose placeholders format fills, stand at random between the parts. A third of the texts take `unsafe.qualifiedNames` and read some columns through one `??` that holds the table and the column. A line break follows each `??`, where the line comment of a name written wrong ends.
  */
 export const createNameQueryGenerator = (seed) => {
   const { random, pick, chance } = createRandom(seed);
@@ -327,7 +327,7 @@ export const createNameQueryGenerator = (seed) => {
     const qualified = chance(33);
     const shapes = qualified ? undottedNameCanaries : nameCanaries;
     const columnOf = (slot) => {
-      const kind = random() % 6;
+      const kind = random() % 7;
       const value = `value ${slot}`;
 
       if (kind === 0) {
@@ -352,6 +352,19 @@ export const createNameQueryGenerator = (seed) => {
           sql: sqlPart('? AS `p`??\n', value, prefixed),
           plain: true,
           prefixed,
+        };
+      }
+
+      if (kind === 6) {
+        const dollar = chance(50) ? `c${slot}$` : `c$${slot}`;
+
+        return {
+          name: dollar,
+          value,
+          sql: sqlPart(`? AS ${dollar}\n`, value),
+          plain: true,
+          dollar,
+          alias: pick(shapes)(slot),
         };
       }
 
@@ -383,10 +396,15 @@ export const createNameQueryGenerator = (seed) => {
     );
     const tableName = chance(50) ? pick(shapes)(columns.length + 1) : undefined;
     const tableText = tableName ?? pick(tableLiterals);
-    // The first read of a column takes a form that accepts only a name: not a string, nor a name split at its dots
+    // The first read of a column is never the one `??` of the qualified form, which splits a name at its dots
     const readOf = (column, isFirst) => {
       const form = random() % 5;
 
+      if (form === 4 && column.dollar !== undefined)
+        return {
+          ...sqlPart(`${column.dollar}??\n`, column.alias),
+          fieldName: column.alias,
+        };
       if (form === 0 && column.literal !== undefined)
         return sqlPart(`${column.literal}\n`);
       if (form === 1 && column.prefixed !== undefined)
@@ -434,12 +452,16 @@ export const createNameQueryGenerator = (seed) => {
           ),
         ])
       : sqlPart('');
+    const readParts = reads.map(({ column, isFirst }) => ({
+      column,
+      read: readOf(column, isFirst),
+    }));
     const query = joinParts([
       sqlPart('SELECT'),
       hint(),
       listOf(
-        reads.map(({ column, isFirst }) => ({
-          item: readOf(column, isFirst),
+        readParts.map(({ column, read }) => ({
+          item: read,
           plain: column.plain,
         }))
       ),
@@ -462,8 +484,9 @@ export const createNameQueryGenerator = (seed) => {
       template: query.sql,
       values: query.values,
       options: qualified ? { unsafe: { qualifiedNames: true } } : undefined,
-      columns: reads.map(({ column }) => ({
-        name: column.name,
+      mustBeRefused: readParts.some(({ read }) => read.fieldName !== undefined),
+      columns: readParts.map(({ column, read }) => ({
+        name: read.fieldName ?? column.name,
         value: column.value,
       })),
     };

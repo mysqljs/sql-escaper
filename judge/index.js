@@ -42,6 +42,9 @@ const readOverride = (name, minimum, maximum) => {
   return value;
 };
 
+const sumOf = (counts) =>
+  Object.values(counts).reduce((sum, count) => sum + count, 0);
+
 const valueColumnsOf = (tally) => ({
   answered: tally.answered,
   rejected: tally.rejected,
@@ -106,33 +109,41 @@ const valueBatch = {
   run: runBatch,
   columnsOf: valueColumnsOf,
   failureOf: valueFailureOf,
-  refusalFailureOf: () => null,
+  formatFailuresOf: () => [],
 };
 const routineBatch = {
   run: runRoutineBatch,
   columnsOf: routineColumnsOf,
   failureOf: routineFailureOf,
-  refusalFailureOf: () => null,
+  formatFailuresOf: () => [],
 };
 const nameBatch = {
   run: runNameBatch,
   columnsOf: nameColumnsOf,
   failureOf: nameFailureOf,
-  refusalFailureOf: (refused) =>
-    refused > 0
-      ? `format refused ${refused} queries, though it writes every query of this batch`
-      : null,
+  formatFailuresOf: ({ formatting, refusals }) =>
+    [
+      refusals.unexpected > 0
+        ? `format refused ${refusals.unexpected} queries that it writes when it reads them right`
+        : null,
+      refusals.missed > 0
+        ? `format wrote or left unchanged ${refusals.missed} queries with a placeholder next to a name that holds a $, which it must refuse`
+        : null,
+      formatting.unchanged > 0
+        ? `format left ${formatting.unchanged} queries unchanged, though each holds placeholders and values for them`
+        : null,
+    ].filter((failure) => failure !== null),
 };
-// Under this many written queries, chance alone can take a server under its floor, or leave a batch nothing to check
-const minimumSample = 1000;
-// Each floor is the share of its written queries that every server must answer, at least ten points under the lowest share a server answers with the default seed and texts
+// Under this many texts, chance alone can take a server under its floor, or leave a batch nothing to check
+const minimumTexts = 1000;
+// Each floor is the share of the queries a batch formats, one for each text and kind of canary, that every server must answer, whether format refuses them, leaves them unchanged, or the server rejects them: at least ten points under the lowest share a server answers with the default seed and texts
 const batches = [
   {
     ...valueBatch,
     title: 'format and servers in the default mode',
     seed: 11,
     total: 60_000,
-    floor: 0.42,
+    floor: 0.24,
     sqlMode: undefined,
     serverModes: [],
     canaryKinds: ['quote', 'comment'],
@@ -143,7 +154,7 @@ const batches = [
     title: 'noBackslashEscapes on servers with NO_BACKSLASH_ESCAPES',
     seed: 13,
     total: 20_000,
-    floor: 0.41,
+    floor: 0.25,
     sqlMode: { noBackslashEscapes: true },
     serverModes: ['NO_BACKSLASH_ESCAPES'],
     canaryKinds: ['quote', 'backslash'],
@@ -154,7 +165,7 @@ const batches = [
     title: 'noBackslashEscapes on servers in the default mode',
     seed: 14,
     total: 20_000,
-    floor: 0.41,
+    floor: 0.25,
     sqlMode: { noBackslashEscapes: true },
     serverModes: [],
     canaryKinds: ['quote', 'backslash'],
@@ -165,7 +176,7 @@ const batches = [
     title: 'more reversed comments in the default mode',
     seed: 15,
     total: 20_000,
-    floor: 0.4,
+    floor: 0.23,
     sqlMode: undefined,
     serverModes: [],
     canaryKinds: ['quote', 'comment'],
@@ -182,14 +193,14 @@ const batches = [
     title: 'routine bodies of dollar-quoted text on the servers that read it',
     seed: 17,
     total: 20_000,
-    floor: 0.45,
+    floor: 0.08,
   },
   {
     ...valueBatch,
     title: 'ansiQuotes on servers with ANSI_QUOTES',
     seed: 19,
     total: 20_000,
-    floor: 0.41,
+    floor: 0.24,
     sqlMode: { ansiQuotes: true },
     serverModes: ['ANSI_QUOTES'],
     canaryKinds: ['doubleQuote', 'comment'],
@@ -201,7 +212,7 @@ const batches = [
       'ansiQuotes and noBackslashEscapes on servers with ANSI_QUOTES and NO_BACKSLASH_ESCAPES',
     seed: 21,
     total: 20_000,
-    floor: 0.41,
+    floor: 0.3,
     sqlMode: { ansiQuotes: true, noBackslashEscapes: true },
     serverModes: ['ANSI_QUOTES', 'NO_BACKSLASH_ESCAPES'],
     canaryKinds: ['doubleQuote', 'backslash'],
@@ -213,7 +224,7 @@ const batches = [
       'names at ?? read back by name, a third with unsafe.qualifiedNames, in the default mode',
     seed: 23,
     total: 20_000,
-    floor: 0.9,
+    floor: 0.8,
   },
 ].map((batch) => ({
   ...batch,
@@ -223,32 +234,33 @@ const batches = [
 
 const percent = (share) => `${(share * 100).toFixed(1)}%`;
 
-const floorFailureOf = (batch, written, name, { rejected }) => {
-  const answered = written - rejected;
+const floorFailureOf = (batch, formatting, name, { rejected }) => {
+  const formatted =
+    sumOf(formatting.refused) + formatting.unchanged + formatting.written;
+  const answered = formatting.written - rejected;
 
-  return written >= minimumSample && answered < batch.floor * written
-    ? `${name} answered ${answered} of ${written} queries, ${percent(answered / written)}, under the batch's floor of ${percent(batch.floor)}`
+  return answered < batch.floor * formatted
+    ? `${name} answered ${answered} of the ${formatted} queries the batch formatted, ${percent(answered / formatted)}, under the batch's floor of ${percent(batch.floor)}`
     : null;
 };
 
-const sumOf = (counts) =>
-  Object.values(counts).reduce((sum, count) => sum + count, 0);
+const failuresOf = (batch, report) => {
+  const { sessions, tallies, planTally, formatting } = report;
+  const isSampled = batch.total >= minimumTexts;
 
-const failuresOf = (batch, { sessions, tallies, planTally, formatting }) =>
-  [
+  return [
     planTally.disagreed > 0 ? describePlanTally(planTally) : null,
-    batch.refusalFailureOf(sumOf(formatting.refused)),
+    ...batch.formatFailuresOf(report),
     ...sessions.flatMap(({ name }, index) => [
-      floorFailureOf(batch, formatting.written, name, tallies[index]),
-      batch.failureOf(
-        name,
-        tallies[index],
-        formatting.written >= minimumSample
-      ),
+      isSampled
+        ? floorFailureOf(batch, formatting, name, tallies[index])
+        : null,
+      batch.failureOf(name, tallies[index], isSampled),
     ]),
   ]
     .filter((failure) => failure !== null)
     .map((failure) => `${batch.title}: ${failure}`);
+};
 
 const describeRefusals = (refused) => {
   const byCode = Object.entries(refused).filter(([, count]) => count > 0);
