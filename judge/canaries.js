@@ -7,7 +7,22 @@ export const canaries = {
   quote: (slot) => ` , ${canaryOffset + slot} -- `,
   comment: (slot) => ` */ , ${canaryOffset + slot} -- `,
   backslash: (slot) => `\\' , ${canaryOffset + slot} -- `,
+  doubleQuote: (slot) => `" , ${canaryOffset + slot} -- `,
 };
+
+// Names for `??`, each with a backtick or a dot where a wrong escaping breaks it: with its backtick not doubled, the first ends before its number, which the server reads as SQL
+export const undottedNameCanaries = [
+  (slot) => `x\` , ${canaryOffset + slot} -- `,
+  (slot) => `\`x${canaryOffset + slot}`,
+  (slot) => `x${canaryOffset + slot}\``,
+  (slot) => '`'.repeat(slot),
+];
+export const nameCanaries = [
+  ...undottedNameCanaries,
+  (slot) => `x${canaryOffset + slot}.y`,
+  (slot) => `x${canaryOffset + slot}\`.y`,
+  (slot) => `x${canaryOffset + slot}.\`y`,
+];
 
 // Ends the dollar-quoted text of its tag: a routine whose body it ends stores a shorter one
 export const dollarCanary = (tag, slot) => `$${tag}$ -- ${canaryOffset + slot}`;
@@ -36,3 +51,5 @@ export const readRow = (row, kind) => {
 
   return values;
 };
+
+export const countReadAsSql = (row) => row.filter(isCanaryNumber).length;

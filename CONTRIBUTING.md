@@ -64,9 +64,21 @@ bun --bun run build:esm
 bun run judge
 ```
 
-The judge starts the servers in containers and removes them when it ends, whether it passes, fails, or is stopped, and prints their state and logs first when a server does not start, accept connections, or answer. Docker Compose prints its progress only when the judge runs with `--verbose`, and its errors on every run.
+The judge starts the servers in containers and removes them when it ends, whether it passes, fails, or is stopped, and prints their state and logs first when a server does not start, accept connections, or answer, ends a session or interrupts a query, or rejects a query of the judge's own, such as one that prepares a session. Docker Compose prints its progress only when the judge runs with `--verbose`, and its errors on every run.
 
-To try queries other than those **CI** runs, set `JUDGE_SEED` to replace the seed of every batch, `JUDGE_TEXTS` to replace how many texts each batch generates, or both:
+The judge's batches pair the SQL modes of the servers with the `sqlMode` option of `format`: servers in the default mode with no `sqlMode` and with `noBackslashEscapes`, servers with `NO_BACKSLASH_ESCAPES` with `noBackslashEscapes`, servers with `ANSI_QUOTES` with `ansiQuotes`, and servers with both modes with both options. Another batch creates routines whose bodies are dollar-quoted text, with values that mostly hold the tag of the body, on the servers that read such text, and checks that each stored body holds every value where its placeholder was. A last batch writes names at `??`, a third of its queries with `unsafe.qualifiedNames`, as the columns of a derived table, among strings in both quotes, backtick names, and comments of every kind that hold placeholders and dollar signs `format` must leave as they are, and executable comments and hints whose placeholders `format` fills. Each query reads every column back by its name, and about half also compare columns with their values in a `WHERE` clause, some of them inside executable comments. That batch fails unless `format` refuses with `ERR_SQL_ESCAPER_AMBIGUOUS_SQL` exactly the queries that put a placeholder right before or after a name that holds a `$`, or before a dot right before a `$`, and writes every other one, and unless every server answers each written query with every column under the name written and with the value of the column that name holds, which a name written as a string does not return.
+
+A call counts as a refusal of `format` only when it throws a `TypeError` whose `code` is one of the package's codes that the judge lists, and each batch counts its refusals by code. Any other error stops the judge with the batch, the template, the values, and the error, and says whether the error has no code, a code the judge does not list, or a code of the package on an error that is not a `TypeError`. A call to `format` or to a plan that returns anything other than a string stops it the same way.
+
+Every batch also fails when a server answers fewer queries, or returns fewer intact values, routines, or names, than a floor share of the queries the batch formats, one for each text and kind of canary, whether `format` refuses them, leaves them unchanged, or writes them wrong, or the server rejects them. Each floor is about three quarters of the lowest share any server reaches with the default seeds and numbers of texts. A batch of fewer than 1,000 texts, as `JUDGE_TEXTS` can make it, skips its floors and the check that something came back, since chance alone can fail them there.
+
+The judge also pins every count it prints, for each batch and each server, and the version each server reports, and fails when one moves, when a count is not a whole number, or when a version is not a string, naming the batch, the server, and the count or version. When a change moves the counts on purpose, pin them and commit them with it, and say in the pull request why each one moved. The judge pins them only from a run that fails no other check:
+
+```sh
+bun run judge --write-counts
+```
+
+To try queries other than those **CI** runs, set `JUDGE_SEED` to replace the seed of every batch, `JUDGE_TEXTS` to replace how many texts each batch generates, or both. The judge then does not compare its counts with the pinned ones:
 
 ```sh
 JUDGE_SEED=7 JUDGE_TEXTS=1000 bun run judge

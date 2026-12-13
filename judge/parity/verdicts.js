@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { codeInBrackets, describeError, refusalCodeOf } from '../refusals.js';
 import { findDocumentedChanges, findErrorEntry } from './guide.js';
 
 /** Both refusals count apart by whether the error 2.x throws carries a code of the package, which every entry of the guide promises. */
@@ -13,7 +14,6 @@ export const verdict = {
 
 const examplesKept = 2;
 const unexplainedKept = 10;
-const codePrefix = 'ERR_SQL_ESCAPER_';
 const digits = /\d+/g;
 const digestChunk = 1 << 16;
 
@@ -25,20 +25,7 @@ const outcomeOf = (call) => {
   }
 };
 
-const isCoded = (error) =>
-  error instanceof TypeError &&
-  typeof error.code === 'string' &&
-  error.code.startsWith(codePrefix);
-
-const codeInBrackets = (error) =>
-  error instanceof Error && error.code !== undefined
-    ? ` [${String(error.code)}]`
-    : '';
-
-export const describeError = (error) =>
-  error instanceof Error
-    ? `${error.name}${codeInBrackets(error)}: ${error.message}`
-    : `a thrown ${typeof error}`;
+const isCoded = (error) => refusalCodeOf(error) !== undefined;
 
 /** Judges one 2.x call against the 1.x call it must match, by the table of verdicts. */
 const judge = (shape, callArguments, expected, after) => {

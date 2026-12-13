@@ -1,4 +1,8 @@
-import { dollarCanary } from './canaries.js';
+import {
+  dollarCanary,
+  nameCanaries,
+  undottedNameCanaries,
+} from './canaries.js';
 import { createRandom } from './random.js';
 
 const words = [
@@ -55,51 +59,31 @@ const selectModifiers = [
   '/* ? */',
 ];
 
-export const createTextGenerator = (
-  seed,
-  noBackslashEscapes,
-  extraOpeners = []
-) => {
-  const openers = commentOpeners.concat(extraOpeners);
-  const { random, pick, chance } = createRandom(seed);
-  const wordsWithout = (banned, maximum) => {
+/** Picks up to `maximum` words of the list, leaving out each that holds a banned text. */
+const createWordPicker =
+  ({ random, pick }, wordList) =>
+  (banned, maximum) => {
     const count = random() % (maximum + 1);
     let text = '';
 
     for (let index = 0; index < count; index++) {
-      const word = pick(words);
+      const word = pick(wordList);
 
-      if (banned.some((character) => word.includes(character))) continue;
+      if (banned.some((bannedText) => word.includes(bannedText))) continue;
 
       text += (text ? ' ' : '') + word;
     }
 
     return text;
   };
-  const quoted = (quote) => {
-    let text = wordsWithout([quote, '\\'], 3);
 
-    if (chance(20)) text += quote + quote;
-    if (!noBackslashEscapes && chance(15)) text += '\\' + quote;
-    if (!noBackslashEscapes && chance(10)) text += '\\\\';
-    if (noBackslashEscapes && chance(15)) text += '\\';
-    if (chance(30)) text += ' ' + wordsWithout([quote, '\\'], 2);
-
-    return quote + text + quote;
-  };
-  const segment = () => {
-    const kind = random() % 10;
-
-    if (kind < 4) return ', ?';
-    if (kind < 6) return ', ' + quoted("'");
-    if (kind < 7) return ', ' + quoted('"');
-    if (kind < 8)
-      return ', 1 AS `' + (wordsWithout(['`', '\n'], 2).trim() || 'x') + '`';
-    if (kind < 9)
-      return (chance(50) ? '-- ' : '#') + wordsWithout(['\n'], 3) + '\n';
-
-    return '/* ' + wordsWithout([], 3) + ' */';
-  };
+/** Creates a generator of `SELECT` texts made of the segments `createSegment` returns, some of them wrapped in comments that open with one of the openers. */
+const createSelectGenerator = (randomness, openers, createSegment) => {
+  const { random, pick, chance } = randomness;
+  const segment = createSegment(
+    randomness,
+    createWordPicker(randomness, words)
+  );
 
   return () => {
     const count = 2 + (random() % 6);
@@ -120,6 +104,397 @@ export const createTextGenerator = (
       ' 0 ' +
       segments.join(chance(10) ? '' : ' ')
     );
+  };
+};
+
+const valueSegments =
+  (noBackslashEscapes) =>
+  ({ random, chance }, wordsWithout) => {
+    const quoted = (quote) => {
+      let text = wordsWithout([quote, '\\'], 3);
+
+      if (chance(20)) text += quote + quote;
+      if (!noBackslashEscapes && chance(15)) text += '\\' + quote;
+      if (!noBackslashEscapes && chance(10)) text += '\\\\';
+      if (noBackslashEscapes && chance(15)) text += '\\';
+      if (chance(30)) text += ' ' + wordsWithout([quote, '\\'], 2);
+
+      return quote + text + quote;
+    };
+
+    return () => {
+      const kind = random() % 10;
+
+      if (kind < 4) return ', ?';
+      if (kind < 6) return ', ' + quoted("'");
+      if (kind < 7) return ', ' + quoted('"');
+      if (kind < 8)
+        return ', 1 AS `' + (wordsWithout(['`', '\n'], 2).trim() || 'x') + '`';
+      if (kind < 9)
+        return (chance(50) ? '-- ' : '#') + wordsWithout(['\n'], 3) + '\n';
+
+      return '/* ' + wordsWithout([], 3) + ' */';
+    };
+  };
+
+export const createTextGenerator = (
+  seed,
+  noBackslashEscapes,
+  extraOpeners = []
+) =>
+  createSelectGenerator(
+    createRandom(seed),
+    commentOpeners.concat(extraOpeners),
+    valueSegments(noBackslashEscapes)
+  );
+
+// With ANSI_QUOTES, a double-quoted text is a name, which a server accepts as a column alias, and a backslash is an ordinary character in it
+const ansiQuotesSegments =
+  (noBackslashEscapes) =>
+  ({ random, chance }, wordsWithout) => {
+    const quotedName = () => {
+      let text = wordsWithout(['"', '\\'], 3);
+
+      if (chance(20)) text += '""';
+      if (chance(20)) text += "'";
+      if (chance(10)) text += '`';
+      if (chance(25)) text += '\\';
+      if (chance(30)) text += ' ' + wordsWithout(['"', '\\'], 2);
+      if (chance(25)) text += '\\';
+
+      return '"' + text + '"';
+    };
+    const quotedString = () => {
+      let text = wordsWithout(["'", '\\'], 3);
+
+      if (chance(20)) text += "''";
+      if (chance(25)) text += '"';
+      if (chance(15)) text += '\\"';
+      if (!noBackslashEscapes && chance(10)) text += "\\'";
+      if (chance(30)) text += ' ' + wordsWithout(["'", '\\'], 2);
+
+      return "'" + text + "'";
+    };
+
+    return () => {
+      const kind = random() % 10;
+
+      if (kind < 3) return ', ?';
+      if (kind < 4) return ', ' + quotedString();
+      if (kind < 6) return ', 1 AS ' + quotedName();
+      if (kind < 7) return ', ? AS ' + quotedName();
+      if (kind < 8)
+        return (
+          ', 1 AS `' +
+          (wordsWithout(['`', '\n'], 2).trim() || 'x') +
+          (chance(25) ? '"' : '') +
+          '`'
+        );
+      if (kind < 9)
+        return (
+          (chance(50) ? '-- ' : '#') +
+          wordsWithout(['\n'], 3) +
+          (chance(40) ? ' "' : '') +
+          '\n'
+        );
+
+      return '/* ' + wordsWithout([], 3) + (chance(40) ? ' "' : '') + ' */';
+    };
+  };
+
+/** Creates a generator of `SELECT` texts for servers with ANSI_QUOTES, with double-quoted names that hold quotes, backslashes, placeholders, and comment markers. */
+export const createAnsiQuotesTextGenerator = (seed, noBackslashEscapes) =>
+  createSelectGenerator(
+    createRandom(seed),
+    commentOpeners,
+    ansiQuotesSegments(noBackslashEscapes)
+  );
+
+// What the contexts around the names hold: placeholders that format must leave, comment markers, quotes, and dollar signs
+const decoyWords = [
+  '??',
+  '?',
+  '???',
+  '?? ?',
+  'a',
+  '$',
+  '$a$',
+  '$?',
+  '?$',
+  '--',
+  '-- x',
+  '#',
+  '/*',
+  '*/',
+  '/*!',
+  '"',
+  "'",
+  '`',
+  ';',
+  ',',
+];
+const commentTokens = ['??', '?', '???', 'a', ','];
+// MySQL and MariaDB run /*! and /*!50000, MariaDB runs /*M! and /*M!100100 that MySQL skips, and neither runs /*!99999, which MariaDB skips as it skips every version from 50700 to 99999, nor /*M!999999: none may hold a comment marker in a string or a name, nor dollar-quoted text
+const executableOpeners = [
+  '/*!',
+  '/*!50000',
+  '/*!99999',
+  '/*M!',
+  '/*M!100100',
+  '/*M!999999',
+];
+const openersEveryServerRuns = executableOpeners.slice(0, 2);
+const tableLiterals = ['t', 't$1'];
+const decoyValue = 'decoy';
+
+const sqlPart = (sql, ...values) => ({ sql, values });
+
+const joinParts = (parts) => ({
+  sql: parts.map(({ sql }) => sql).join(''),
+  values: parts.flatMap(({ values }) => values),
+});
+
+// Placeholders next to a name that holds a `$`, or before a dot right before a `$`, where format must refuse them
+const dollarReads = [
+  ({ dollar, alias }) => sqlPart(`${dollar}??\n`, alias),
+  ({ dollar, alias }) => sqlPart(`${dollar}?\n`, alias),
+  ({ dollar, alias }) => sqlPart(`??${dollar}\n`, alias),
+  ({ value }) => sqlPart('?.$t$\n', value),
+];
+
+const quoteWith = (text, mark) =>
+  mark + text.split(mark).join(mark + mark) + mark;
+
+const holdsCommentMarker = (text) => text.includes('/*') || text.includes('*/');
+
+/**
+ * Creates a generator of `SELECT` texts that write names at `??`, each with the values for its placeholders, the options of the call, whether format must refuse it, and the columns the query returns, by name and value.
+ *
+ * A derived table names each column at `??`, with a value of its own from a placeholder or a string in either quote, or names it with a backtick name that holds placeholders, with `??` right after a quoted name, which the server reads as one name with it, or with a name that holds a dollar sign. Some queries put a placeholder right after or right before such a name, or before a dot right before a `$`, which format must refuse. The query reads every column back, and the batch checks the name and the value of each column it returns: a name written as a string returns its own text in place of the column's value. About half of the texts also compare columns with their values in a `WHERE` clause, some of them inside executable comments that some servers run and others skip. Comments of every kind, holding placeholders, quotes, and dollar signs that format leaves as they are, and executable comments that no server runs and hints, whose placeholders format fills, stand at random between the parts. A third of the texts take `unsafe.qualifiedNames` and read some columns through one `??` that holds the table and the column. A line break ends each read and each column of the derived table, where the line comment of a name written wrong ends.
+ */
+export const createNameQueryGenerator = (seed) => {
+  const randomness = createRandom(seed);
+  const { random, pick, chance } = randomness;
+  const wordsWithout = createWordPicker(randomness, decoyWords);
+  const tokensOf = (tokens) =>
+    joinParts(
+      Array.from({ length: 1 + (random() % 3) }, () => {
+        const token = pick(tokens);
+
+        return token === '??' || token === '?'
+          ? sqlPart(` ${token}`, decoyValue)
+          : sqlPart(` ${token}`);
+      })
+    );
+  const hint = () =>
+    chance(25)
+      ? joinParts([sqlPart(' /*+'), tokensOf(commentTokens), sqlPart(' */')])
+      : sqlPart('');
+  const gap = () => {
+    const kind = random() % 10;
+
+    if (kind === 0) return sqlPart(` /* ${wordsWithout(['*/', '/*'], 3)} */ `);
+    if (kind === 1) return sqlPart(` -- ${wordsWithout(['\n'], 3)}\n`);
+    if (kind === 2) return sqlPart(` # ${wordsWithout(['\n'], 3)}\n`);
+    if (kind === 3)
+      return joinParts([
+        sqlPart(' /*M!999999'),
+        tokensOf(commentTokens),
+        sqlPart(' */ '),
+      ]);
+
+    return sqlPart(' ');
+  };
+  const textOf = (prefix, banned) => {
+    const decoys = wordsWithout(['\n', ...banned], 3);
+
+    return decoys === '' ? prefix : `${prefix} ${decoys}`;
+  };
+  const listOf = (items) =>
+    joinParts(
+      items.flatMap(({ item, plain }, index) => {
+        if (index === 0) return [gap(), item];
+        if (plain && chance(15))
+          return [
+            sqlPart(` ${pick(openersEveryServerRuns)} ,`),
+            item,
+            sqlPart(' */'),
+          ];
+
+        return [gap(), sqlPart(','), gap(), item];
+      })
+    );
+  const executed = (comparison) =>
+    joinParts([
+      sqlPart(` ${pick(executableOpeners)}`),
+      comparison,
+      sqlPart(' */'),
+    ]);
+
+  return () => {
+    const qualified = chance(33);
+    const shapes = qualified ? undottedNameCanaries : nameCanaries;
+    const columnOf = (slot) => {
+      const kind = random() % 7;
+      const value = `value ${slot}`;
+
+      if (kind === 0) {
+        const name = textOf(`n${slot}`, []);
+        const literal = quoteWith(name, '`');
+
+        return {
+          name,
+          value,
+          sql: sqlPart(`? AS ${literal}\n`, value),
+          plain: !holdsCommentMarker(name),
+          literal,
+        };
+      }
+
+      if (kind === 1) {
+        const prefixed = pick(shapes)(slot);
+
+        return {
+          name: `p\`${prefixed}`,
+          value,
+          sql: sqlPart('? AS `p`??\n', value, prefixed),
+          plain: true,
+          prefixed,
+        };
+      }
+
+      if (kind === 6) {
+        const dollar = chance(50) ? `c${slot}$` : `c$${slot}`;
+
+        return {
+          name: dollar,
+          value,
+          sql: sqlPart(`? AS ${dollar}\n`, value),
+          plain: true,
+          dollar,
+          alias: pick(shapes)(slot),
+        };
+      }
+
+      const name = pick(shapes)(slot);
+
+      if (kind < 4) {
+        const text = textOf(`s${slot}`, []);
+
+        return {
+          name,
+          value: text,
+          sql: sqlPart(
+            `${quoteWith(text, kind === 2 ? "'" : '"')} AS ??\n`,
+            name
+          ),
+          plain: !holdsCommentMarker(text),
+        };
+      }
+
+      return {
+        name,
+        value,
+        sql: sqlPart(chance(50) ? '? AS ??\n' : '? ??\n', value, name),
+        plain: true,
+      };
+    };
+    const columns = Array.from({ length: 1 + (random() % 4) }, (_, index) =>
+      columnOf(index + 1)
+    );
+    const tableName = chance(50) ? pick(shapes)(columns.length + 1) : undefined;
+    const tableText = tableName ?? pick(tableLiterals);
+    // The first read of a column is never the one `??` of the qualified form, which splits a name at its dots
+    const readOf = (column, isFirst) => {
+      const form = random() % 5;
+
+      if (form === 4 && column.dollar !== undefined)
+        return { ...pick(dollarReads)(column), mustBeRefused: true };
+      if (form === 0 && column.literal !== undefined)
+        return sqlPart(`${column.literal}\n`);
+      if (form === 1 && column.prefixed !== undefined)
+        return sqlPart('`p`??\n', column.prefixed);
+      if (form === 2 && qualified && !isFirst)
+        return sqlPart('??\n', `${tableText}.${column.name}`);
+      if (form === 3 && tableName === undefined)
+        return sqlPart(`${tableText}.??\n`, column.name);
+      if (form === 3 && !qualified)
+        return sqlPart('??.??\n', tableName, column.name);
+
+      return sqlPart('??\n', column.name);
+    };
+    const reads = [
+      ...columns
+        .map((column) => ({ column, order: random() }))
+        .sort((left, right) => left.order - right.order)
+        .map(({ column }) => ({ column, isFirst: true })),
+      ...Array.from({ length: random() % 4 }, () => ({
+        column: pick(columns),
+        isFirst: false,
+      })),
+    ];
+    const conditionOf = () => {
+      const column = pick(columns);
+
+      if (chance(30)) {
+        const text = textOf('??', ['/*', '*/']);
+        const comparison = sqlPart(
+          ` AND ${quoteWith(text, pick(["'", '"']))} = ${quoteWith(text, "'")}`
+        );
+
+        return chance(40) ? executed(comparison) : comparison;
+      }
+
+      const comparison = sqlPart(' AND ?? = ?', column.name, column.value);
+
+      return column.plain && chance(40) ? executed(comparison) : comparison;
+    };
+    const where = chance(70)
+      ? joinParts([
+          sqlPart('\n WHERE 1 = 1'),
+          ...Array.from({ length: random() % 5 }, () =>
+            joinParts([gap(), conditionOf()])
+          ),
+        ])
+      : sqlPart('');
+    const readParts = reads.map(({ column, isFirst }) => ({
+      column,
+      read: readOf(column, isFirst),
+    }));
+    const query = joinParts([
+      sqlPart('SELECT'),
+      hint(),
+      listOf(
+        readParts.map(({ column, read }) => ({
+          item: read,
+          plain: column.plain,
+        }))
+      ),
+      sqlPart('\n FROM'),
+      gap(),
+      sqlPart('(SELECT'),
+      hint(),
+      listOf(columns.map(({ sql, plain }) => ({ item: sql, plain }))),
+      sqlPart('\n)'),
+      gap(),
+      sqlPart('AS '),
+      sqlPart(
+        tableName === undefined ? tableText : '??',
+        ...(tableName === undefined ? [] : [tableName])
+      ),
+      where,
+    ]);
+
+    return {
+      template: query.sql,
+      values: query.values,
+      options: qualified ? { unsafe: { qualifiedNames: true } } : undefined,
+      mustBeRefused: readParts.some(({ read }) => read.mustBeRefused === true),
+      columns: readParts.map(({ column }) => ({
+        name: column.name,
+        value: column.value,
+      })),
+    };
   };
 };
 
@@ -251,7 +626,6 @@ export const createRoutineGenerator = (seed) => {
         pairedQuestionMark,
         '? '
       );
-    // One value more than the placeholders: format runs stricter checks when values are left over
     const valueCount = template.split('?').length;
     const values = Array.from({ length: valueCount }, (_, index) =>
       valueOf(tag, index + 1)

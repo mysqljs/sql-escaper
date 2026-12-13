@@ -1,7 +1,8 @@
+import { describeError } from '../refusals.js';
 import { shapes } from './calls.js';
 import { documentedChanges } from './guide.js';
 import { sourceOf } from './source.js';
-import { describeError, verdict } from './verdicts.js';
+import { verdict } from './verdicts.js';
 
 const examplesPrinted = 2;
 

@@ -1,10 +1,12 @@
 import { escape } from '../lib/index.mjs';
 import { createRoutineGenerator } from './generator.js';
 import { createPlanCheck, createPlanTally } from './plans.js';
+import { createRefusalTally, formatFirstWritten } from './refusals.js';
 import {
   closeSessions,
-  isRejectedQuery,
   openSessions,
+  runFormattedQuery,
+  runJudgeQuery,
   servers,
 } from './servers.js';
 
@@ -15,20 +17,6 @@ const routineName = 'routine()';
 
 // Written at each placeholder of the probe: the body the server stores holds the token of each placeholder inside it
 const tokenOf = (slot) => `'Token${slot}'`;
-
-const tryFormat = (formatWithPlan, values) => {
-  for (let count = values.length; count > 0; count--) {
-    try {
-      const used = values.slice(0, count);
-
-      return { sql: formatWithPlan(used), used };
-    } catch (error) {
-      if (!(error instanceof TypeError)) throw error;
-    }
-  }
-
-  return null;
-};
 
 /** The text written at each placeholder of the template, or the placeholder itself where no value went, or null when the query does not line up with the template. */
 const writtenTexts = (template, sql, used) => {
@@ -58,23 +46,22 @@ const writtenTexts = (template, sql, used) => {
   return at === sql.length ? texts : null;
 };
 
-const resetDatabase = async ({ connection }) => {
-  await connection.query(`DROP DATABASE IF EXISTS ${database}`);
-  await connection.query(`CREATE DATABASE ${database}`);
-  await connection.query(`USE ${database}`);
+const resetDatabase = async (session) => {
+  await runJudgeQuery(session, `DROP DATABASE IF EXISTS ${database}`);
+  await runJudgeQuery(session, `CREATE DATABASE ${database}`);
+  await runJudgeQuery(session, `USE ${database}`);
 };
 
 /** Creates the routine under a name of its own and returns its stored body, or null when the server rejects it. */
-const createRoutine = async ({ connection }, sql, name) => {
-  try {
-    await connection.query(sql.replace(routineName, `${name}()`));
-  } catch (error) {
-    if (isRejectedQuery(error)) return null;
+const createRoutine = async (session, sql, name) => {
+  const created = await runFormattedQuery(
+    session,
+    sql.replace(routineName, `${name}()`)
+  );
 
-    throw error;
-  }
+  if (created === null) return null;
 
-  const [[[body]]] = await connection.query({
+  const [[[body]]] = await runJudgeQuery(session, {
     sql: 'SELECT ROUTINE_DEFINITION FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_NAME = ?',
     values: [database, name],
     rowsAsArray: true,
@@ -115,15 +102,15 @@ const checkRoutine = async (session, tally, check, name) => {
 };
 
 /** Formats routine bodies of dollar-quoted text with values that hold their tag, creates each routine on the servers that read such text, and checks that every stored body holds what the probe of the template says, with each value written where its placeholder was. */
-export const runRoutineBatch = async ({ seed, total }) => {
+const runRoutineBatch = async ({ title, seed, total }) => {
   const nextRoutine = createRoutineGenerator(seed);
   const sessions = await openSessions(
-    false,
+    [],
     servers.filter((server) => server.readsDollarQuotedText)
   );
   const report = {
     sessions,
-    formatting: { rejected: 0, unchanged: 0, written: 0 },
+    formatting: { refused: createRefusalTally(), unchanged: 0, written: 0 },
     planTally: createPlanTally(),
     tallies: sessions.map(() => ({
       created: 0,
@@ -138,13 +125,15 @@ export const runRoutineBatch = async ({ seed, total }) => {
   try {
     for (let round = 0; round < total; round++) {
       const { template, values } = nextRoutine();
-      const formatted = tryFormat(
+      const formatted = formatFirstWritten(
+        title,
+        template,
         createPlanCheck(report.planTally, template, undefined),
-        values
+        values.map((_, index) => values.slice(0, values.length - index))
       );
 
-      if (formatted === null) {
-        report.formatting.rejected++;
+      if (formatted.sql === undefined) {
+        report.formatting.refused[formatted.code]++;
         continue;
       }
 
@@ -163,7 +152,7 @@ export const runRoutineBatch = async ({ seed, total }) => {
           .split('?')
           .reduce((probe, part, index) => probe + tokenOf(index - 1) + part),
         sql: formatted.sql,
-        texts: writtenTexts(template, formatted.sql, formatted.used),
+        texts: writtenTexts(template, formatted.sql, formatted.values),
       };
       const verdicts = await Promise.all(
         sessions.map((session, index) =>
@@ -181,15 +170,15 @@ export const runRoutineBatch = async ({ seed, total }) => {
             server: sessions[index].name,
             verdict,
             template,
-            values: formatted.used,
+            values: formatted.values,
             sql: formatted.sql,
           });
       }
     }
 
     await Promise.all(
-      sessions.map(({ connection }) =>
-        connection.query(`DROP DATABASE IF EXISTS ${database}`)
+      sessions.map((session) =>
+        runJudgeQuery(session, `DROP DATABASE IF EXISTS ${database}`)
       )
     );
   } finally {
@@ -197,4 +186,29 @@ export const runRoutineBatch = async ({ seed, total }) => {
   }
 
   return report;
+};
+
+/** Runs a batch of routines, and reads its tallies for the counts and failures the judge reports. */
+export const routineBatch = {
+  run: runRoutineBatch,
+  columnsOf: (tally) => ({
+    created: tally.created,
+    rejected: tally.rejected,
+    intact: tally.intact,
+    'not lined up': tally.unaligned,
+    'read differently': tally.readDifferently,
+  }),
+  failureOf: (name, { intact, readDifferently }, isSampled) => {
+    if (readDifferently > 0)
+      return `${name} stored ${readDifferently} routines whose values changed how it read the body`;
+    if (isSampled && intact === 0)
+      return `no routine came back intact from ${name}, so the batch checked nothing there`;
+
+    return null;
+  },
+  formatsPerText: () => 1,
+  answeredOf: (tally) => tally.created,
+  intactOf: (tally) => tally.intact,
+  intactItems: 'routines',
+  formatFailuresOf: () => [],
 };

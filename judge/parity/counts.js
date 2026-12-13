@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { findChanged, isRecordOf, readPins, writePins } from '../pins.js';
 import { shapes } from './calls.js';
 import { verdict } from './verdicts.js';
 
@@ -6,12 +6,6 @@ const countsFile = new URL('./counts.json', import.meta.url);
 const verdictNames = Object.values(verdict);
 
 const byName = (left, right) => (left < right ? -1 : 1);
-
-const isRecordOf = (value, isItem) =>
-  typeof value === 'object' &&
-  value !== null &&
-  !Array.isArray(value) &&
-  Object.values(value).every(isItem);
 
 const isCount = (value) => Number.isInteger(value);
 
@@ -57,34 +51,13 @@ export const countsOf = (tally, digests) => ({
 });
 
 /** Reads what the counts file pins, or says why it cannot. */
-export const readPinned = async () => {
-  let text;
-
-  try {
-    text = await readFile(countsFile, 'utf8');
-  } catch (error) {
-    if (error.code === 'ENOENT')
-      return { pinned: undefined, problem: 'parity/counts.json is missing' };
-
-    throw error;
-  }
-
-  let pinned;
-
-  try {
-    pinned = JSON.parse(text);
-  } catch {
-    pinned = undefined;
-  }
-
-  return isPinned(pinned)
-    ? { pinned, problem: undefined }
-    : {
-        pinned: undefined,
-        problem:
-          'parity/counts.json is not the JSON the check writes, with the counts by call and by entry and the digests by section',
-      };
-};
+export const readPinned = () =>
+  readPins(
+    countsFile,
+    'parity/counts.json',
+    isPinned,
+    'the JSON the check writes, with the counts by call and by entry and the digests by section'
+  );
 
 const flatten = ({ calls, entries }) =>
   new Map([
@@ -103,16 +76,8 @@ const flatten = ({ calls, entries }) =>
   ]);
 
 /** Returns each count that differs from the one pinned. */
-export const findChangedCounts = (pinned, counts) => {
-  const before = flatten(pinned);
-  const after = flatten(counts);
-
-  return Array.from(new Set([...before.keys(), ...after.keys()]), (key) => ({
-    key,
-    pinned: before.get(key) ?? 0,
-    counted: after.get(key) ?? 0,
-  })).filter(({ pinned: was, counted }) => was !== counted);
-};
+export const findChangedCounts = (pinned, counts) =>
+  findChanged(flatten(pinned), flatten(counts), 0);
 
 const flattenDigests = (digests) =>
   new Map(
@@ -125,14 +90,11 @@ const flattenDigests = (digests) =>
   );
 
 /** Returns each section and zone whose digest differs from the one pinned, or that only one side has. */
-export const findMovedDigests = (pinned, counts) => {
-  const before = flattenDigests(pinned.digests);
-  const after = flattenDigests(counts.digests);
+export const findMovedDigests = (pinned, counts) =>
+  findChanged(
+    flattenDigests(pinned.digests),
+    flattenDigests(counts.digests),
+    undefined
+  ).map(({ key }) => key);
 
-  return Array.from(new Set([...before.keys(), ...after.keys()])).filter(
-    (key) => before.get(key) !== after.get(key)
-  );
-};
-
-export const writeCounts = (counts) =>
-  writeFile(countsFile, `${JSON.stringify(counts, null, 2)}\n`);
+export const writeCounts = (counts) => writePins(countsFile, counts);
