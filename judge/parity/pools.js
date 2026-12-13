@@ -23,11 +23,41 @@ class Point {
 
 const seen = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
 
+const textAsSymbol = () => Symbol('date');
+
+/** A `toString` that returns a new object on each call, whose text changes after its first reading. */
+const dateTextThatChanges = () => {
+  let reads = 0;
+
+  return { toString: () => (reads++ === 0 ? '2026-01-02' : '2026-01-03') };
+};
+
+const dateTimeTextThatChanges = () => {
+  let reads = 0;
+
+  return {
+    toString: () =>
+      reads++ === 0 ? '2026-01-02T03:04:05' : '2026-01-03T03:04:05',
+  };
+};
+
 const temporal = (kind, text) =>
   constant(
     Temporal[kind].from(text),
     `Temporal.${kind}.from(${JSON.stringify(text)})`
   );
+
+const temporalWithOwnText = (kind, text, toString) =>
+  constant(
+    Object.assign(Temporal[kind].from(text), { toString }),
+    `Object.assign(Temporal.${kind}.from(${JSON.stringify(text)}), { toString: ${sourceOf(toString)} })`
+  );
+
+const bytesWithOwn = (bytes, key, member) => {
+  const source = `Object.defineProperty(${sourceOf(bytes)}, ${sourceOf(key)}, { value: ${sourceOf(member)} })`;
+
+  return constant(Object.defineProperty(bytes, key, { value: member }), source);
+};
 
 /** An arrow function reads a body that starts with a brace as a block. */
 const arrowBodySource = (resultSource) =>
@@ -181,13 +211,17 @@ const buffers = [
   Buffer.from([1, 2, 3]).subarray(1),
 ].map((buffer) => constant(buffer));
 
-const byteLists = [
+const uint8Arrays = [
   constant(new Uint8Array([1, 2]), 'new Uint8Array([1, 2])'),
   constant(new Uint8Array(0), 'new Uint8Array(0)'),
   constant(
     new Uint8Array(new Uint8Array([1, 2, 3, 4]).buffer, 1, 2),
     'new Uint8Array(new Uint8Array([1, 2, 3, 4]).buffer, 1, 2)'
   ),
+];
+
+const byteLists = [
+  ...uint8Arrays,
   constant(new Uint16Array([1, 2]), 'new Uint16Array([1, 2])'),
   constant(new Int8Array([-1]), 'new Int8Array([-1])'),
   constant(new Float64Array([1.5]), 'new Float64Array([1.5])'),
@@ -219,6 +253,56 @@ const temporalLookalike = constant(
   },
   "{ [Symbol.toStringTag]: 'Temporal.Instant', epochMilliseconds: 0, toString: () => 'x' }"
 );
+
+const bytesWithOwnMembers = [
+  bytesWithOwn(Buffer.from([1, 2]), 'toString', () => 'custom'),
+  bytesWithOwn(Buffer.from([1, 2]), 'hexSlice', () => 'abcd'),
+  bytesWithOwn(Buffer.from([1, 2]), 'length', 1),
+  bytesWithOwn(Buffer.from([1, 2]), 'length', 4),
+  bytesWithOwn(new Uint8Array([1, 2]), 'length', 1),
+  bytesWithOwn(new Uint8Array([1, 2]), 'valueOf', () => 'custom'),
+];
+
+const bytesLookalikes = [
+  constant(
+    Object.setPrototypeOf(new Uint16Array([258]), Uint8Array.prototype),
+    'Object.setPrototypeOf(new Uint16Array([258]), Uint8Array.prototype)'
+  ),
+  constant(
+    new Proxy(Buffer.from([1, 2]), {}),
+    'new Proxy(Buffer.from([1, 2]), {})'
+  ),
+  constant(
+    new Proxy(new Uint8Array([1, 2]), {}),
+    'new Proxy(new Uint8Array([1, 2]), {})'
+  ),
+];
+
+const temporalsWithOwnText = [
+  temporalWithOwnText('PlainDate', '2026-01-02', textAsSymbol),
+  temporalWithOwnText('PlainDate', '2026-01-02', dateTextThatChanges),
+  temporalWithOwnText('PlainDateTime', '2026-01-02T03:04:05', textAsSymbol),
+  temporalWithOwnText(
+    'PlainDateTime',
+    '2026-01-02T03:04:05',
+    dateTimeTextThatChanges
+  ),
+  constant({
+    [Symbol.toStringTag]: 'Temporal.PlainDate',
+    toString: textAsSymbol,
+  }),
+  constant({
+    [Symbol.toStringTag]: 'Temporal.PlainDateTime',
+    toString: dateTimeTextThatChanges,
+  }),
+];
+
+/** Buffers and Uint8Arrays that carry a member of their own, values that only pass for one, and Temporal values, or objects that name a Temporal type, whose text is a symbol or an object. */
+export const convertedValues = [
+  ...bytesWithOwnMembers,
+  ...bytesLookalikes,
+  ...temporalsWithOwnText,
+];
 
 const point = sqlStringReturning('POINT(1, 2)', "'POINT(1, 2)'");
 
@@ -578,11 +662,26 @@ export const identifiers = [
   ]);
 
 export const helperArguments = {
-  lists: [...lists, listOf(sets), listOf(maps.slice(0, 3))],
-  buffers,
+  lists: [
+    ...lists,
+    listOf(sets),
+    listOf(maps.slice(0, 3)),
+    ...convertedValues.map((item) => listOf([item])),
+  ],
+  buffers: [
+    ...buffers,
+    ...uint8Arrays,
+    ...bytesWithOwnMembers,
+    ...bytesLookalikes,
+  ],
   dates: [...validDates, ...transitionDates, ...invalidDates.slice(0, 1)],
-  temporals: [...temporals, temporalLookalike],
-  objects: [...objects, ...maps, ...withoutText],
+  temporals: [...temporals, temporalLookalike, ...temporalsWithOwnText],
+  objects: [
+    ...objects,
+    ...maps,
+    ...withoutText,
+    ...convertedValues.map((item) => objectOf([['data', item]])),
+  ],
 };
 
 export const positionalValues = [

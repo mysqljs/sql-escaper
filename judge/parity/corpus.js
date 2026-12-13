@@ -4,6 +4,7 @@ import { createRandom } from '../random.js';
 import { mapCallbacks, shapes } from './calls.js';
 import {
   commonValues,
+  convertedValues,
   everyValue,
   helperArguments,
   helperValues,
@@ -230,11 +231,46 @@ const formatMarkLookalikes = {
     ),
 };
 
+/** Queries that place their value as a value, where a SET clause expects `key = value` pairs, and as the whole value of a column. */
+const oneValueQueries = [
+  selectOneValue,
+  constant('UPDATE t SET ? WHERE id = 1'),
+  constant('UPDATE t SET data = ? WHERE id = 1'),
+];
+
+const formatConvertedValues = {
+  title:
+    'format on buffers, byte arrays, and Temporal values with members of their own, and on values that pass for bytes, alone and in a list, with every setting',
+  shape: shapes.format,
+  run: (visit) =>
+    forEachCombination(
+      [
+        oneValueQueries,
+        convertedValues.flatMap((item) => [item, listOf([item])]),
+      ],
+      ([sql, value]) => {
+        const values = listOf([value]);
+
+        forEachSetting(
+          (stringifyObjects, timezone, sqlMode) =>
+            visit({
+              sql,
+              values,
+              stringifyObjects,
+              timezone,
+              sqlMode,
+            }),
+          true
+        );
+      }
+    ),
+};
+
 const escapeEveryValue = {
   title: 'escape on every value, with every setting',
   shape: shapes.escape,
   run: (visit) => {
-    for (const value of [...everyValue, ...markLookalikes])
+    for (const value of [...everyValue, ...markLookalikes, ...convertedValues])
       forEachSetting(
         (stringifyObjects, timezone, sqlMode) =>
           visit({ value, stringifyObjects, timezone, sqlMode }),
@@ -362,7 +398,8 @@ const onLongStrings = (shape, argumentsOf) => ({
 });
 
 const bufferToStringEveryBuffer = {
-  title: 'bufferToString on each buffer',
+  title:
+    'bufferToString on each Buffer and Uint8Array, and on values that pass for one',
   shape: shapes.bufferToString,
   run: (visit) => {
     for (const value of helperArguments.buffers) visit({ value });
@@ -378,6 +415,7 @@ export const sections = [
   formatOtherShapes(19, 100),
   formatBenchmarkQueries,
   formatMarkLookalikes,
+  formatConvertedValues,
   onLongStrings(shapes.format, (value) => ({
     sql: selectOneValue,
     values: listOf([value]),

@@ -1,17 +1,17 @@
 {
   "calls": {
     "format": {
-      "same": 1638741,
-      "both refuse, 2.x with a code": 119400,
+      "same": 1795989,
+      "both refuse, 2.x with a code": 206520,
       "both refuse, 2.x without a code": 4326,
-      "refused as the guide explains": 265167,
+      "refused as the guide explains": 377199,
       "documented output change": 5688
     },
     "escape": {
-      "same": 764394,
-      "both refuse, 2.x with a code": 59208,
+      "same": 803706,
+      "both refuse, 2.x with a code": 71088,
       "both refuse, 2.x without a code": 9828,
-      "refused as the guide explains": 238224,
+      "refused as the guide explains": 246432,
       "documented output change": 7020
     },
     "escapeId": {
@@ -34,14 +34,15 @@
       "documented output change": 6672
     },
     "arrayToList": {
-      "same": 34008,
-      "both refuse, 2.x with a code": 1428,
+      "same": 40560,
+      "both refuse, 2.x with a code": 3408,
       "both refuse, 2.x without a code": 1380,
-      "refused as the guide explains": 6678,
+      "refused as the guide explains": 8046,
       "documented output change": 366
     },
     "bufferToString": {
-      "same": 24
+      "same": 78,
+      "both refuse, 2.x with a code": 18
     },
     "dateToString": {
       "same": 11130,
@@ -50,15 +51,15 @@
       "documented output change": 882
     },
     "temporalToString": {
-      "same": 6006,
+      "same": 9282,
       "both refuse, 2.x with a code": 24,
-      "refused as the guide explains": 1230
+      "refused as the guide explains": 1914
     },
     "objectToValues": {
-      "same": 40860,
-      "both refuse, 2.x with a code": 1290,
+      "same": 47412,
+      "both refuse, 2.x with a code": 3270,
       "both refuse, 2.x without a code": 990,
-      "refused as the guide explains": 18366,
+      "refused as the guide explains": 19734,
       "documented output change": 174
     }
   },
@@ -70,7 +71,7 @@
       "refused as the guide explains": 14370
     },
     "A list, a buffer, or a date in a SET clause": {
-      "refused as the guide explains": 27084
+      "refused as the guide explains": 92604
     },
     "A toSqlString result that is not SQL": {
       "refused as the guide explains": 38292
@@ -101,14 +102,14 @@
     },
     "sqlMode": {
       "both refuse, 2.x with a code": 228,
-      "refused as the guide explains": 81099,
+      "refused as the guide explains": 96399,
       "documented output change": 5034
     },
     "stringifyObjects: true": {
       "refused as the guide explains": 13116
     },
     "timezone": {
-      "refused as the guide explains": 205179
+      "refused as the guide explains": 248019
     }
   },
   "digests": {
@@ -147,15 +148,20 @@
       "Asia/Kolkata": "a479e1427b8bc640a0a274c27bb1000a0fdc1031af843aaa263e856e03d81133",
       "America/St_Johns": "a479e1427b8bc640a0a274c27bb1000a0fdc1031af843aaa263e856e03d81133"
     },
+    "format on buffers, byte arrays, and Temporal values with members of their own, and on values that pass for bytes, alone and in a list, with every setting": {
+      "UTC": "30d1bfdc2bdb1b88f70f53bdf39e2ccc77a14199e5151ac930b6f95343f30477",
+      "Asia/Kolkata": "30d1bfdc2bdb1b88f70f53bdf39e2ccc77a14199e5151ac930b6f95343f30477",
+      "America/St_Johns": "30d1bfdc2bdb1b88f70f53bdf39e2ccc77a14199e5151ac930b6f95343f30477"
+    },
     "format on long strings, with every SQL mode": {
       "UTC": "15e1ed5aed074f4d471990b4168c12e800c3f44116dcae3700b90503661c5d46",
       "Asia/Kolkata": "15e1ed5aed074f4d471990b4168c12e800c3f44116dcae3700b90503661c5d46",
       "America/St_Johns": "15e1ed5aed074f4d471990b4168c12e800c3f44116dcae3700b90503661c5d46"
     },
     "escape on every value, with every setting": {
-      "UTC": "eb8615714ccfbcca6eacd1d4fad9d2313e19fc0532b5bb6c709d1754fb50543e",
-      "Asia/Kolkata": "eb8615714ccfbcca6eacd1d4fad9d2313e19fc0532b5bb6c709d1754fb50543e",
-      "America/St_Johns": "eb8615714ccfbcca6eacd1d4fad9d2313e19fc0532b5bb6c709d1754fb50543e"
+      "UTC": "4456ff6485a406960cad7683a62dc0572df37d7158ea03da32c9edbdd00db83c",
+      "Asia/Kolkata": "4456ff6485a406960cad7683a62dc0572df37d7158ea03da32c9edbdd00db83c",
+      "America/St_Johns": "4456ff6485a406960cad7683a62dc0572df37d7158ea03da32c9edbdd00db83c"
     },
     "escape on long strings, with every SQL mode": {
       "UTC": "15e1ed5aed074f4d471990b4168c12e800c3f44116dcae3700b90503661c5d46",
@@ -178,19 +184,19 @@
       "America/St_Johns": "62d1773964addd2832145cd88f7e698a8cdd97f2e52a0405ee870fc1c3544353"
     },
     "arrayToList on each of its arguments, with every timezone and SQL mode": {
-      "UTC": "0510ba74db1c9344db8289da25aa07e8cf924d35745fc6e349e2391801829305",
-      "Asia/Kolkata": "0510ba74db1c9344db8289da25aa07e8cf924d35745fc6e349e2391801829305",
-      "America/St_Johns": "0510ba74db1c9344db8289da25aa07e8cf924d35745fc6e349e2391801829305"
+      "UTC": "375b69f7e25ff78d2f41da90e5e20d3a653546fd137bdab7c2b8b1924fcbecbe",
+      "Asia/Kolkata": "375b69f7e25ff78d2f41da90e5e20d3a653546fd137bdab7c2b8b1924fcbecbe",
+      "America/St_Johns": "375b69f7e25ff78d2f41da90e5e20d3a653546fd137bdab7c2b8b1924fcbecbe"
     },
     "arrayToList on generated arguments, seed 23": {
       "UTC": "a6a291360f041940886fb1ae77e6f09d60b6276f17c0ce1c378f29b7566c45cf",
       "Asia/Kolkata": "a6a291360f041940886fb1ae77e6f09d60b6276f17c0ce1c378f29b7566c45cf",
       "America/St_Johns": "a6a291360f041940886fb1ae77e6f09d60b6276f17c0ce1c378f29b7566c45cf"
     },
-    "bufferToString on each buffer": {
-      "UTC": "a705dbfd1cd0d4679ef0e815bcaa874bc58d6c6a34b4d0556b90d20d0c0c177a",
-      "Asia/Kolkata": "a705dbfd1cd0d4679ef0e815bcaa874bc58d6c6a34b4d0556b90d20d0c0c177a",
-      "America/St_Johns": "a705dbfd1cd0d4679ef0e815bcaa874bc58d6c6a34b4d0556b90d20d0c0c177a"
+    "bufferToString on each Buffer and Uint8Array, and on values that pass for one": {
+      "UTC": "85ebf5f30932f27078f8748c69b804ec28f621812ae6c15e1b73b46f85bce701",
+      "Asia/Kolkata": "85ebf5f30932f27078f8748c69b804ec28f621812ae6c15e1b73b46f85bce701",
+      "America/St_Johns": "85ebf5f30932f27078f8748c69b804ec28f621812ae6c15e1b73b46f85bce701"
     },
     "dateToString on each of its arguments, with every timezone and SQL mode": {
       "UTC": "615a1c244d016295443a486280c6f99c50f862e200213731c61806dc7b23c1f5",
@@ -198,14 +204,14 @@
       "America/St_Johns": "615a1c244d016295443a486280c6f99c50f862e200213731c61806dc7b23c1f5"
     },
     "temporalToString on each of its arguments, with every timezone and SQL mode": {
-      "UTC": "780e06b8389db51cf152bb4e7756bcc89c9f061af67e1df039e5bbca38f7b14d",
-      "Asia/Kolkata": "780e06b8389db51cf152bb4e7756bcc89c9f061af67e1df039e5bbca38f7b14d",
-      "America/St_Johns": "780e06b8389db51cf152bb4e7756bcc89c9f061af67e1df039e5bbca38f7b14d"
+      "UTC": "b3a08ee089e90a27999f39c9416d93e9c2e3c24bcff029e05b1c47336e409515",
+      "Asia/Kolkata": "b3a08ee089e90a27999f39c9416d93e9c2e3c24bcff029e05b1c47336e409515",
+      "America/St_Johns": "b3a08ee089e90a27999f39c9416d93e9c2e3c24bcff029e05b1c47336e409515"
     },
     "objectToValues on each of its arguments, with every timezone and SQL mode": {
-      "UTC": "e4f6e02040c71d770e3ee1b5e553a6839d15b50b3a3c22bd1190be2a7c8fdd58",
-      "Asia/Kolkata": "e4f6e02040c71d770e3ee1b5e553a6839d15b50b3a3c22bd1190be2a7c8fdd58",
-      "America/St_Johns": "e4f6e02040c71d770e3ee1b5e553a6839d15b50b3a3c22bd1190be2a7c8fdd58"
+      "UTC": "538d873d5692f999d1fd3e9b0b44828782d8b2d92799bfc2d81a72116374ed61",
+      "Asia/Kolkata": "538d873d5692f999d1fd3e9b0b44828782d8b2d92799bfc2d81a72116374ed61",
+      "America/St_Johns": "538d873d5692f999d1fd3e9b0b44828782d8b2d92799bfc2d81a72116374ed61"
     },
     "objectToValues on generated arguments, seed 29": {
       "UTC": "b35d1b4ce4deaccbf7e04dfc79c98bd75292ee87a8bb4e3ad33e6011acc05e54",

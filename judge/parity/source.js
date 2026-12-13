@@ -40,6 +40,8 @@ const objectSource = (value) => {
       ? 'new Date(Number.NaN)'
       : `new Date(${JSON.stringify(value.toISOString())})`;
   if (Buffer.isBuffer(value)) return `Buffer.from([${value.join(', ')}])`;
+  if (Object.getPrototypeOf(value) === Uint8Array.prototype)
+    return `new Uint8Array([${value.join(', ')}])`;
   if (value instanceof Map)
     return `new Map([${Array.from(
       value,
