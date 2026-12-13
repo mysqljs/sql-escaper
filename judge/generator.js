@@ -55,19 +55,17 @@ const selectModifiers = [
   '/* ? */',
 ];
 
-export const createTextGenerator = (
-  seed,
-  noBackslashEscapes,
-  extraOpeners = []
-) => {
-  const openers = commentOpeners.concat(extraOpeners);
-  const { random, pick, chance } = createRandom(seed);
-  const wordsWithout = (banned, maximum) => {
+const nameWords = words.concat(['??', '???']);
+
+/** Picks up to `maximum` words from the list, leaving out each that holds a banned character. */
+const createWordPicker =
+  ({ random, pick }, list) =>
+  (banned, maximum) => {
     const count = random() % (maximum + 1);
     let text = '';
 
     for (let index = 0; index < count; index++) {
-      const word = pick(words);
+      const word = pick(list);
 
       if (banned.some((character) => word.includes(character))) continue;
 
@@ -76,30 +74,11 @@ export const createTextGenerator = (
 
     return text;
   };
-  const quoted = (quote) => {
-    let text = wordsWithout([quote, '\\'], 3);
 
-    if (chance(20)) text += quote + quote;
-    if (!noBackslashEscapes && chance(15)) text += '\\' + quote;
-    if (!noBackslashEscapes && chance(10)) text += '\\\\';
-    if (noBackslashEscapes && chance(15)) text += '\\';
-    if (chance(30)) text += ' ' + wordsWithout([quote, '\\'], 2);
-
-    return quote + text + quote;
-  };
-  const segment = () => {
-    const kind = random() % 10;
-
-    if (kind < 4) return ', ?';
-    if (kind < 6) return ', ' + quoted("'");
-    if (kind < 7) return ', ' + quoted('"');
-    if (kind < 8)
-      return ', 1 AS `' + (wordsWithout(['`', '\n'], 2).trim() || 'x') + '`';
-    if (kind < 9)
-      return (chance(50) ? '-- ' : '#') + wordsWithout(['\n'], 3) + '\n';
-
-    return '/* ' + wordsWithout([], 3) + ' */';
-  };
+/** Creates a generator of `SELECT` texts made of the segments `createSegment` returns, some of them wrapped in comments that open with one of the openers. */
+const createSelectGenerator = (randomness, openers, list, createSegment) => {
+  const { random, pick, chance } = randomness;
+  const segment = createSegment(randomness, createWordPicker(randomness, list));
 
   return () => {
     const count = 2 + (random() % 6);
@@ -120,6 +99,148 @@ export const createTextGenerator = (
       ' 0 ' +
       segments.join(chance(10) ? '' : ' ')
     );
+  };
+};
+
+const valueSegments =
+  (noBackslashEscapes) =>
+  ({ random, chance }, wordsWithout) => {
+    const quoted = (quote) => {
+      let text = wordsWithout([quote, '\\'], 3);
+
+      if (chance(20)) text += quote + quote;
+      if (!noBackslashEscapes && chance(15)) text += '\\' + quote;
+      if (!noBackslashEscapes && chance(10)) text += '\\\\';
+      if (noBackslashEscapes && chance(15)) text += '\\';
+      if (chance(30)) text += ' ' + wordsWithout([quote, '\\'], 2);
+
+      return quote + text + quote;
+    };
+
+    return () => {
+      const kind = random() % 10;
+
+      if (kind < 4) return ', ?';
+      if (kind < 6) return ', ' + quoted("'");
+      if (kind < 7) return ', ' + quoted('"');
+      if (kind < 8)
+        return ', 1 AS `' + (wordsWithout(['`', '\n'], 2).trim() || 'x') + '`';
+      if (kind < 9)
+        return (chance(50) ? '-- ' : '#') + wordsWithout(['\n'], 3) + '\n';
+
+      return '/* ' + wordsWithout([], 3) + ' */';
+    };
+  };
+
+export const createTextGenerator = (
+  seed,
+  noBackslashEscapes,
+  extraOpeners = []
+) =>
+  createSelectGenerator(
+    createRandom(seed),
+    commentOpeners.concat(extraOpeners),
+    words,
+    valueSegments(noBackslashEscapes)
+  );
+
+// With ANSI_QUOTES, a double-quoted text is a name, which a server accepts as a column alias, and a backslash is an ordinary character in it
+const ansiQuotesSegments =
+  (noBackslashEscapes) =>
+  ({ random, chance }, wordsWithout) => {
+    const quotedName = () => {
+      let text = wordsWithout(['"', '\\'], 3);
+
+      if (chance(20)) text += '""';
+      if (chance(20)) text += "'";
+      if (chance(10)) text += '`';
+      if (chance(25)) text += '\\';
+      if (chance(30)) text += ' ' + wordsWithout(['"', '\\'], 2);
+      if (chance(25)) text += '\\';
+
+      return '"' + text + '"';
+    };
+    const quotedString = () => {
+      let text = wordsWithout(["'", '\\'], 3);
+
+      if (chance(20)) text += "''";
+      if (chance(25)) text += '"';
+      if (chance(15)) text += '\\"';
+      if (!noBackslashEscapes && chance(10)) text += "\\'";
+      if (chance(30)) text += ' ' + wordsWithout(["'", '\\'], 2);
+
+      return "'" + text + "'";
+    };
+
+    return () => {
+      const kind = random() % 10;
+
+      if (kind < 3) return ', ?';
+      if (kind < 4) return ', ' + quotedString();
+      if (kind < 6) return ', 1 AS ' + quotedName();
+      if (kind < 7) return ', ? AS ' + quotedName();
+      if (kind < 8)
+        return (
+          ', 1 AS `' +
+          (wordsWithout(['`', '\n'], 2).trim() || 'x') +
+          (chance(25) ? '"' : '') +
+          '`'
+        );
+      if (kind < 9)
+        return (
+          (chance(50) ? '-- ' : '#') +
+          wordsWithout(['\n'], 3) +
+          (chance(40) ? ' "' : '') +
+          '\n'
+        );
+
+      return '/* ' + wordsWithout([], 3) + (chance(40) ? ' "' : '') + ' */';
+    };
+  };
+
+/** Creates a generator of `SELECT` texts for servers with ANSI_QUOTES, with double-quoted names that hold quotes, backslashes, placeholders, and comment markers. */
+export const createAnsiQuotesTextGenerator = (seed, noBackslashEscapes) =>
+  createSelectGenerator(
+    createRandom(seed),
+    commentOpeners,
+    words,
+    ansiQuotesSegments(noBackslashEscapes)
+  );
+
+// A line break after `??` ends the line comment of a name written wrong before the parenthesis that closes a derived table
+const nameSegments = ({ random, chance }, wordsWithout) => {
+  const placeholder = () => '??' + (chance(50) ? '\n' : '');
+
+  return () => {
+    const kind = random() % 10;
+
+    if (kind < 3) return ', 1 AS ' + placeholder();
+    if (kind < 4) return ', 1 ' + placeholder();
+    if (kind < 6) return ', ? AS ' + placeholder();
+    if (kind < 7) return ", '" + wordsWithout(["'", '\\'], 3) + "'";
+    if (kind < 8)
+      return ', 1 AS `' + (wordsWithout(['`', '\n'], 2).trim() || 'x') + '`';
+    if (kind < 9)
+      return (chance(50) ? '-- ' : '#') + wordsWithout(['\n'], 3) + '\n';
+
+    return '/* ' + wordsWithout([], 3) + ' */';
+  };
+};
+
+/** Creates a generator of `SELECT` texts with `??` where a name stands, as a column alias, of the query or of a derived table, and every `?` given an alias of its own, so a field is named by a canary only where a name went. */
+export const createNameTextGenerator = (seed) => {
+  const randomness = createRandom(seed);
+  const nextText = createSelectGenerator(
+    randomness,
+    commentOpeners,
+    nameWords,
+    nameSegments
+  );
+
+  return () => {
+    const text = nextText();
+
+    return randomness.chance(30) ? `SELECT * FROM (${text}\n) AS t` : text;
   };
 };
 

@@ -7,6 +7,9 @@ export const canaries = {
   quote: (slot) => ` , ${canaryOffset + slot} -- `,
   comment: (slot) => ` */ , ${canaryOffset + slot} -- `,
   backslash: (slot) => `\\' , ${canaryOffset + slot} -- `,
+  doubleQuote: (slot) => `" , ${canaryOffset + slot} -- `,
+  // Written at `??` as a name: with its backtick not doubled, the name ends before the number
+  name: (slot) => `x\` , ${canaryOffset + slot} -- `,
 };
 
 // Ends the dollar-quoted text of its tag: a routine whose body it ends stores a shorter one
@@ -36,3 +39,14 @@ export const readRow = (row, kind) => {
 
   return values;
 };
+
+/** Counts the fields whose name is a canary, as a name written whole at `??` gives it. */
+export const countIntactNames = (fields, kind) =>
+  fields.filter(({ name }) => {
+    const number = name.match(canaryNumber);
+
+    return (
+      number !== null &&
+      name === canaries[kind](Number(number[0]) - canaryOffset)
+    );
+  }).length;

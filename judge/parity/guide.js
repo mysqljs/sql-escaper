@@ -1,4 +1,5 @@
 import { readGuideHeadings } from '../headings.js';
+import { errorCodes } from '../refusals.js';
 import { formatValuesOf, mapCallbacks } from './calls.js';
 import {
   hasSqlStringMethod,
@@ -11,8 +12,7 @@ import {
 } from './kinds.js';
 import { constant, tag, tagsOf } from './values.js';
 
-const invalidArgument = 'ERR_SQL_ESCAPER_INVALID_ARGUMENT';
-const invalidValue = 'ERR_SQL_ESCAPER_INVALID_VALUE';
+const { invalidArgument, invalidValue } = errorCodes;
 const placements = new WeakMap();
 
 const takingSettings = [

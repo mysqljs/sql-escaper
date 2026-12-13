@@ -57,16 +57,24 @@ Also, run `npm run build` to compile the project.
 
 ### Real servers
 
-The judge formats generated queries with fixed seeds and runs them on every supported **MySQL** and **MariaDB** version, to check that each server reads every formatted value as a value. **CI** runs it on every pull request and on each push to `main` and `next`. To run it locally, install **Bun** and **Docker** with **Compose**, then run:
+The judge formats generated queries with fixed seeds and runs them on every supported **MySQL** and **MariaDB** version, to check that each server reads every formatted value as a value, and every name written at `??` as a name, which it reads back from the names of the result's columns. Its batches run the servers in the default mode, with `NO_BACKSLASH_ESCAPES`, with `ANSI_QUOTES`, and with both, and call `format` with the `sqlMode` options it supports for each. **CI** runs it on every pull request and on each push to `main` and `next`. To run it locally, install **Bun** and **Docker** with **Compose**, then run:
 
 ```sh
 bun --bun run build:esm
 bun run judge
 ```
 
-The judge starts the servers in containers and removes them when it ends, whether it passes, fails, or is stopped, and prints their state and logs first when a server does not start, accept connections, or answer. Docker Compose prints its progress only when the judge runs with `--verbose`, and its errors on every run.
+The judge starts the servers in containers and removes them when it ends, whether it passes, fails, or is stopped, and prints their state and logs first when a server does not start, accept connections, or answer, or rejects a query of the judge's own, such as one that prepares a session. Docker Compose prints its progress only when the judge runs with `--verbose`, and its errors on every run.
 
-To try queries other than those **CI** runs, set `JUDGE_SEED` to replace the seed of every batch, `JUDGE_TEXTS` to replace how many texts each batch generates, or both:
+A call that `format` refuses counts as a refusal only when its error carries a code of the package, and each batch counts its refusals by code. Any other error, such as one the engine throws from a bug, stops the judge with the batch, the template, the values, and the error.
+
+The judge also pins every count it prints, for each batch and each server, and the version each server reports, and fails when one moves, naming the batch, the server, and the count. When a change moves the counts on purpose, pin them and commit them with it, and say in the pull request why each one moved:
+
+```sh
+bun run judge --write-counts
+```
+
+To try queries other than those **CI** runs, set `JUDGE_SEED` to replace the seed of every batch, `JUDGE_TEXTS` to replace how many texts each batch generates, or both. The judge then does not compare its counts with the pinned ones:
 
 ```sh
 JUDGE_SEED=7 JUDGE_TEXTS=1000 bun run judge

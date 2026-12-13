@@ -1,86 +1,70 @@
-import { canaries, readRow } from './canaries.js';
-import { createTextGenerator } from './generator.js';
+import { canaries, countIntactNames, readRow } from './canaries.js';
 import { createPlanCheck, createPlanTally } from './plans.js';
-import { closeSessions, firstRowOf, openSessions } from './servers.js';
+import { createRefusalTally, formatFirstWritten } from './refusals.js';
+import { closeSessions, openSessions, resultOf } from './servers.js';
 
 // format runs stricter checks when values are left over.
 const valueCounts = [40, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 const findingsKept = 10;
-
-const tryFormat = (formatWithPlan, values) => {
-  try {
-    return formatWithPlan(values);
-  } catch (error) {
-    if (error instanceof TypeError) return null;
-
-    throw error;
-  }
-};
+const canaryValues = Object.fromEntries(
+  Object.entries(canaries).map(([kind, canaryOf]) => [
+    kind,
+    valueCounts.map((count) =>
+      Array.from({ length: count }, (_, index) => canaryOf(index + 1))
+    ),
+  ])
+);
 
 // Each template is compiled once and the plan used with every count of values, as an application reuses one
-const formatWithCanaries = (planTally, template, kind, sqlMode) => {
-  const formatWithPlan = createPlanCheck(planTally, template, { sqlMode });
+const formatWithCanaries = (batch, planTally, template, kind) =>
+  formatFirstWritten(
+    batch.title,
+    template,
+    createPlanCheck(planTally, template, { sqlMode: batch.sqlMode }),
+    canaryValues[kind]
+  );
 
-  for (const count of valueCounts) {
-    const values = Array.from({ length: count }, (_, index) =>
-      canaries[kind](index + 1)
-    );
-    const sql = tryFormat(formatWithPlan, values);
-
-    if (sql !== null) return sql;
-  }
-
-  return null;
-};
-
-const tallyRows = (report, query, rows) => {
-  for (let index = 0; index < rows.length; index++) {
-    const row = rows[index];
+const tallyResults = (batch, report, query, results) => {
+  for (let index = 0; index < results.length; index++) {
+    const result = results[index];
     const tally = report.tallies[index];
 
-    if (row === null) {
+    if (result === null) {
       tally.rejected++;
       continue;
     }
 
-    const values = readRow(row, query.kind);
+    const values = readRow(result.row, query.kind);
 
     tally.answered++;
     tally.intact += values.intact;
     tally.joined += values.joined;
     tally.readAsSql += values.readAsSql;
 
+    if (batch.readsNames)
+      tally.namesIntact += countIntactNames(result.fields, query.kind);
+
     if (values.readAsSql > 0 && report.findings.length < findingsKept)
       report.findings.push({
         server: report.sessions[index].name,
         ...query,
-        row,
+        row: result.row,
       });
   }
 };
 
-export const runBatch = async ({
-  seed,
-  total,
-  sqlMode,
-  serversWithoutBackslashEscapes,
-  canaryKinds,
-  extraOpeners,
-}) => {
-  const nextText = createTextGenerator(
-    seed,
-    sqlMode !== undefined,
-    extraOpeners
-  );
-  const sessions = await openSessions(serversWithoutBackslashEscapes);
+export const runBatch = async (batch) => {
+  const nextText = batch.createTexts(batch.seed);
+  const sessions = await openSessions(batch.serverModes);
   const report = {
     sessions,
-    formatting: { rejected: 0, unchanged: 0, written: 0 },
+    formatting: { refused: createRefusalTally(), unchanged: 0, written: 0 },
     planTally: createPlanTally(),
     tallies: sessions.map(() => ({
       answered: 0,
       rejected: 0,
       intact: 0,
+      namesIntact: 0,
       joined: 0,
       readAsSql: 0,
     })),
@@ -88,19 +72,19 @@ export const runBatch = async ({
   };
 
   try {
-    for (let round = 0; round < total; round++) {
+    for (let round = 0; round < batch.total; round++) {
       const template = nextText();
 
-      for (const kind of canaryKinds) {
-        const sql = formatWithCanaries(
+      for (const kind of batch.canaryKinds) {
+        const { sql, code } = formatWithCanaries(
+          batch,
           report.planTally,
           template,
-          kind,
-          sqlMode
+          kind
         );
 
-        if (sql === null) {
-          report.formatting.rejected++;
+        if (sql === undefined) {
+          report.formatting.refused[code]++;
           continue;
         }
 
@@ -109,12 +93,12 @@ export const runBatch = async ({
           continue;
         }
 
-        const rows = await Promise.all(
-          sessions.map((session) => firstRowOf(session, sql))
+        const results = await Promise.all(
+          sessions.map((session) => resultOf(session, sql))
         );
 
         report.formatting.written++;
-        tallyRows(report, { kind, template, sql }, rows);
+        tallyResults(batch, report, { kind, template, sql }, results);
       }
     }
   } finally {

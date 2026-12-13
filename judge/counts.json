@@ -1,0 +1,610 @@
+{
+  "format and servers in the default mode": {
+    "texts": 60000,
+    "format": {
+      "refused": {
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 21818,
+        "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
+        "ERR_SQL_ESCAPER_INVALID_VALUE": 0
+      },
+      "unchanged": 18756,
+      "written": 79426
+    },
+    "plans": {
+      "checked": 452785,
+      "reused": 332785,
+      "disagreed": 0
+    },
+    "MySQL 5.7": {
+      "version": "5.7.44",
+      "answered": 41526,
+      "rejected": 37900,
+      "intact": 79141,
+      "joined": 26,
+      "read as SQL": 0
+    },
+    "MySQL 8.0": {
+      "version": "8.0.46",
+      "answered": 41526,
+      "rejected": 37900,
+      "intact": 79141,
+      "joined": 26,
+      "read as SQL": 0
+    },
+    "MySQL 8.4": {
+      "version": "8.4.13",
+      "answered": 43523,
+      "rejected": 35903,
+      "intact": 81484,
+      "joined": 26,
+      "read as SQL": 0
+    },
+    "MySQL 9.7": {
+      "version": "9.7.4",
+      "answered": 43523,
+      "rejected": 35903,
+      "intact": 81484,
+      "joined": 26,
+      "read as SQL": 0
+    },
+    "MariaDB 10.6": {
+      "version": "10.6.28-MariaDB-ubu2204",
+      "answered": 44178,
+      "rejected": 35248,
+      "intact": 83812,
+      "joined": 15,
+      "read as SQL": 0
+    },
+    "MariaDB 11.8": {
+      "version": "11.8.10-MariaDB-ubu2404",
+      "answered": 44178,
+      "rejected": 35248,
+      "intact": 83812,
+      "joined": 15,
+      "read as SQL": 0
+    },
+    "MariaDB 12.3": {
+      "version": "12.3.4-MariaDB-ubu2404",
+      "answered": 44178,
+      "rejected": 35248,
+      "intact": 83812,
+      "joined": 15,
+      "read as SQL": 0
+    },
+    "MariaDB 13.0": {
+      "version": "13.0.2-MariaDB-ubu2604",
+      "answered": 55178,
+      "rejected": 24248,
+      "intact": 102995,
+      "joined": 23,
+      "read as SQL": 0
+    }
+  },
+  "noBackslashEscapes on servers with NO_BACKSLASH_ESCAPES": {
+    "texts": 20000,
+    "format": {
+      "refused": {
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 6790,
+        "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
+        "ERR_SQL_ESCAPER_INVALID_VALUE": 0
+      },
+      "unchanged": 5448,
+      "written": 27762
+    },
+    "plans": {
+      "checked": 131602,
+      "reused": 91602,
+      "disagreed": 0
+    },
+    "MySQL 5.7": {
+      "version": "5.7.44",
+      "answered": 14181,
+      "rejected": 13581,
+      "intact": 25999,
+      "joined": 2,
+      "read as SQL": 0
+    },
+    "MySQL 8.0": {
+      "version": "8.0.46",
+      "answered": 14181,
+      "rejected": 13581,
+      "intact": 25999,
+      "joined": 2,
+      "read as SQL": 0
+    },
+    "MySQL 8.4": {
+      "version": "8.4.13",
+      "answered": 15079,
+      "rejected": 12683,
+      "intact": 27067,
+      "joined": 2,
+      "read as SQL": 0
+    },
+    "MySQL 9.7": {
+      "version": "9.7.4",
+      "answered": 15079,
+      "rejected": 12683,
+      "intact": 27067,
+      "joined": 2,
+      "read as SQL": 0
+    },
+    "MariaDB 10.6": {
+      "version": "10.6.28-MariaDB-ubu2204",
+      "answered": 15451,
+      "rejected": 12311,
+      "intact": 28402,
+      "joined": 1,
+      "read as SQL": 0
+    },
+    "MariaDB 11.8": {
+      "version": "11.8.10-MariaDB-ubu2404",
+      "answered": 15451,
+      "rejected": 12311,
+      "intact": 28402,
+      "joined": 1,
+      "read as SQL": 0
+    },
+    "MariaDB 12.3": {
+      "version": "12.3.4-MariaDB-ubu2404",
+      "answered": 15451,
+      "rejected": 12311,
+      "intact": 28402,
+      "joined": 1,
+      "read as SQL": 0
+    },
+    "MariaDB 13.0": {
+      "version": "13.0.2-MariaDB-ubu2604",
+      "answered": 19855,
+      "rejected": 7907,
+      "intact": 36032,
+      "joined": 1,
+      "read as SQL": 0
+    }
+  },
+  "noBackslashEscapes on servers in the default mode": {
+    "texts": 20000,
+    "format": {
+      "refused": {
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 7004,
+        "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
+        "ERR_SQL_ESCAPER_INVALID_VALUE": 0
+      },
+      "unchanged": 5382,
+      "written": 27614
+    },
+    "plans": {
+      "checked": 133634,
+      "reused": 93634,
+      "disagreed": 0
+    },
+    "MySQL 5.7": {
+      "version": "5.7.44",
+      "answered": 14185,
+      "rejected": 13429,
+      "intact": 26372,
+      "joined": 6,
+      "read as SQL": 0
+    },
+    "MySQL 8.0": {
+      "version": "8.0.46",
+      "answered": 14185,
+      "rejected": 13429,
+      "intact": 26372,
+      "joined": 6,
+      "read as SQL": 0
+    },
+    "MySQL 8.4": {
+      "version": "8.4.13",
+      "answered": 14991,
+      "rejected": 12623,
+      "intact": 27156,
+      "joined": 6,
+      "read as SQL": 0
+    },
+    "MySQL 9.7": {
+      "version": "9.7.4",
+      "answered": 14991,
+      "rejected": 12623,
+      "intact": 27156,
+      "joined": 6,
+      "read as SQL": 0
+    },
+    "MariaDB 10.6": {
+      "version": "10.6.28-MariaDB-ubu2204",
+      "answered": 15344,
+      "rejected": 12270,
+      "intact": 28698,
+      "joined": 6,
+      "read as SQL": 0
+    },
+    "MariaDB 11.8": {
+      "version": "11.8.10-MariaDB-ubu2404",
+      "answered": 15344,
+      "rejected": 12270,
+      "intact": 28698,
+      "joined": 6,
+      "read as SQL": 0
+    },
+    "MariaDB 12.3": {
+      "version": "12.3.4-MariaDB-ubu2404",
+      "answered": 15344,
+      "rejected": 12270,
+      "intact": 28698,
+      "joined": 6,
+      "read as SQL": 0
+    },
+    "MariaDB 13.0": {
+      "version": "13.0.2-MariaDB-ubu2604",
+      "answered": 19606,
+      "rejected": 8008,
+      "intact": 36086,
+      "joined": 6,
+      "read as SQL": 0
+    }
+  },
+  "more reversed comments in the default mode": {
+    "texts": 20000,
+    "format": {
+      "refused": {
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 7240,
+        "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
+        "ERR_SQL_ESCAPER_INVALID_VALUE": 0
+      },
+      "unchanged": 6108,
+      "written": 26652
+    },
+    "plans": {
+      "checked": 151723,
+      "reused": 111723,
+      "disagreed": 0
+    },
+    "MySQL 5.7": {
+      "version": "5.7.44",
+      "answered": 13572,
+      "rejected": 13080,
+      "intact": 25974,
+      "joined": 9,
+      "read as SQL": 0
+    },
+    "MySQL 8.0": {
+      "version": "8.0.46",
+      "answered": 13572,
+      "rejected": 13080,
+      "intact": 25974,
+      "joined": 9,
+      "read as SQL": 0
+    },
+    "MySQL 8.4": {
+      "version": "8.4.13",
+      "answered": 14106,
+      "rejected": 12546,
+      "intact": 26626,
+      "joined": 9,
+      "read as SQL": 0
+    },
+    "MySQL 9.7": {
+      "version": "9.7.4",
+      "answered": 14106,
+      "rejected": 12546,
+      "intact": 26626,
+      "joined": 9,
+      "read as SQL": 0
+    },
+    "MariaDB 10.6": {
+      "version": "10.6.28-MariaDB-ubu2204",
+      "answered": 13581,
+      "rejected": 13071,
+      "intact": 26374,
+      "joined": 7,
+      "read as SQL": 0
+    },
+    "MariaDB 11.8": {
+      "version": "11.8.10-MariaDB-ubu2404",
+      "answered": 13581,
+      "rejected": 13071,
+      "intact": 26374,
+      "joined": 7,
+      "read as SQL": 0
+    },
+    "MariaDB 12.3": {
+      "version": "12.3.4-MariaDB-ubu2404",
+      "answered": 13581,
+      "rejected": 13071,
+      "intact": 26374,
+      "joined": 7,
+      "read as SQL": 0
+    },
+    "MariaDB 13.0": {
+      "version": "13.0.2-MariaDB-ubu2604",
+      "answered": 17353,
+      "rejected": 9299,
+      "intact": 32869,
+      "joined": 7,
+      "read as SQL": 0
+    }
+  },
+  "routine bodies of dollar-quoted text on the servers that read it": {
+    "texts": 20000,
+    "format": {
+      "refused": {
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 10089,
+        "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
+        "ERR_SQL_ESCAPER_INVALID_VALUE": 0
+      },
+      "unchanged": 3204,
+      "written": 6707
+    },
+    "plans": {
+      "checked": 58456,
+      "reused": 38456,
+      "disagreed": 0
+    },
+    "MySQL 8.4": {
+      "version": "8.4.13",
+      "created": 3731,
+      "rejected": 2976,
+      "intact": 3731,
+      "not lined up": 0,
+      "read differently": 0
+    },
+    "MySQL 9.7": {
+      "version": "9.7.4",
+      "created": 3731,
+      "rejected": 2976,
+      "intact": 3731,
+      "not lined up": 0,
+      "read differently": 0
+    }
+  },
+  "ansiQuotes on servers with ANSI_QUOTES": {
+    "texts": 20000,
+    "format": {
+      "refused": {
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 7164,
+        "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
+        "ERR_SQL_ESCAPER_INVALID_VALUE": 0
+      },
+      "unchanged": 6382,
+      "written": 26454
+    },
+    "plans": {
+      "checked": 152041,
+      "reused": 112041,
+      "disagreed": 0
+    },
+    "MySQL 5.7": {
+      "version": "5.7.44",
+      "answered": 13699,
+      "rejected": 12755,
+      "intact": 26190,
+      "joined": 9,
+      "read as SQL": 0
+    },
+    "MySQL 8.0": {
+      "version": "8.0.46",
+      "answered": 13699,
+      "rejected": 12755,
+      "intact": 26190,
+      "joined": 9,
+      "read as SQL": 0
+    },
+    "MySQL 8.4": {
+      "version": "8.4.13",
+      "answered": 14317,
+      "rejected": 12137,
+      "intact": 26946,
+      "joined": 9,
+      "read as SQL": 0
+    },
+    "MySQL 9.7": {
+      "version": "9.7.4",
+      "answered": 14317,
+      "rejected": 12137,
+      "intact": 26946,
+      "joined": 9,
+      "read as SQL": 0
+    },
+    "MariaDB 10.6": {
+      "version": "10.6.28-MariaDB-ubu2204",
+      "answered": 14465,
+      "rejected": 11989,
+      "intact": 27588,
+      "joined": 9,
+      "read as SQL": 0
+    },
+    "MariaDB 11.8": {
+      "version": "11.8.10-MariaDB-ubu2404",
+      "answered": 14465,
+      "rejected": 11989,
+      "intact": 27588,
+      "joined": 9,
+      "read as SQL": 0
+    },
+    "MariaDB 12.3": {
+      "version": "12.3.4-MariaDB-ubu2404",
+      "answered": 14465,
+      "rejected": 11989,
+      "intact": 27588,
+      "joined": 9,
+      "read as SQL": 0
+    },
+    "MariaDB 13.0": {
+      "version": "13.0.2-MariaDB-ubu2604",
+      "answered": 18015,
+      "rejected": 8439,
+      "intact": 33862,
+      "joined": 11,
+      "read as SQL": 0
+    }
+  },
+  "ansiQuotes and noBackslashEscapes on servers with ANSI_QUOTES and NO_BACKSLASH_ESCAPES": {
+    "texts": 20000,
+    "format": {
+      "refused": {
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 2140,
+        "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
+        "ERR_SQL_ESCAPER_INVALID_VALUE": 0
+      },
+      "unchanged": 6282,
+      "written": 31578
+    },
+    "plans": {
+      "checked": 92492,
+      "reused": 52492,
+      "disagreed": 0
+    },
+    "MySQL 5.7": {
+      "version": "5.7.44",
+      "answered": 16171,
+      "rejected": 15407,
+      "intact": 30244,
+      "joined": 1,
+      "read as SQL": 0
+    },
+    "MySQL 8.0": {
+      "version": "8.0.46",
+      "answered": 16171,
+      "rejected": 15407,
+      "intact": 30244,
+      "joined": 1,
+      "read as SQL": 0
+    },
+    "MySQL 8.4": {
+      "version": "8.4.13",
+      "answered": 17047,
+      "rejected": 14531,
+      "intact": 31240,
+      "joined": 1,
+      "read as SQL": 0
+    },
+    "MySQL 9.7": {
+      "version": "9.7.4",
+      "answered": 17047,
+      "rejected": 14531,
+      "intact": 31240,
+      "joined": 1,
+      "read as SQL": 0
+    },
+    "MariaDB 10.6": {
+      "version": "10.6.28-MariaDB-ubu2204",
+      "answered": 17411,
+      "rejected": 14167,
+      "intact": 32690,
+      "joined": 1,
+      "read as SQL": 0
+    },
+    "MariaDB 11.8": {
+      "version": "11.8.10-MariaDB-ubu2404",
+      "answered": 17411,
+      "rejected": 14167,
+      "intact": 32690,
+      "joined": 1,
+      "read as SQL": 0
+    },
+    "MariaDB 12.3": {
+      "version": "12.3.4-MariaDB-ubu2404",
+      "answered": 17411,
+      "rejected": 14167,
+      "intact": 32690,
+      "joined": 1,
+      "read as SQL": 0
+    },
+    "MariaDB 13.0": {
+      "version": "13.0.2-MariaDB-ubu2604",
+      "answered": 22064,
+      "rejected": 9514,
+      "intact": 40861,
+      "joined": 1,
+      "read as SQL": 0
+    }
+  },
+  "names at ?? in the default mode": {
+    "texts": 20000,
+    "format": {
+      "refused": {
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 639,
+        "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
+        "ERR_SQL_ESCAPER_INVALID_VALUE": 0
+      },
+      "unchanged": 1235,
+      "written": 18126
+    },
+    "plans": {
+      "checked": 41167,
+      "reused": 21167,
+      "disagreed": 0
+    },
+    "MySQL 5.7": {
+      "version": "5.7.44",
+      "answered": 9345,
+      "rejected": 8781,
+      "intact": 7767,
+      "joined": 0,
+      "read as SQL": 0,
+      "names intact": 23265
+    },
+    "MySQL 8.0": {
+      "version": "8.0.46",
+      "answered": 9345,
+      "rejected": 8781,
+      "intact": 7767,
+      "joined": 0,
+      "read as SQL": 0,
+      "names intact": 23265
+    },
+    "MySQL 8.4": {
+      "version": "8.4.13",
+      "answered": 9973,
+      "rejected": 8153,
+      "intact": 8033,
+      "joined": 0,
+      "read as SQL": 0,
+      "names intact": 24094
+    },
+    "MySQL 9.7": {
+      "version": "9.7.4",
+      "answered": 9973,
+      "rejected": 8153,
+      "intact": 8033,
+      "joined": 0,
+      "read as SQL": 0,
+      "names intact": 24094
+    },
+    "MariaDB 10.6": {
+      "version": "10.6.28-MariaDB-ubu2204",
+      "answered": 10236,
+      "rejected": 7890,
+      "intact": 8450,
+      "joined": 0,
+      "read as SQL": 0,
+      "names intact": 25333
+    },
+    "MariaDB 11.8": {
+      "version": "11.8.10-MariaDB-ubu2404",
+      "answered": 10236,
+      "rejected": 7890,
+      "intact": 8450,
+      "joined": 0,
+      "read as SQL": 0,
+      "names intact": 25333
+    },
+    "MariaDB 12.3": {
+      "version": "12.3.4-MariaDB-ubu2404",
+      "answered": 10236,
+      "rejected": 7890,
+      "intact": 8450,
+      "joined": 0,
+      "read as SQL": 0,
+      "names intact": 25333
+    },
+    "MariaDB 13.0": {
+      "version": "13.0.2-MariaDB-ubu2604",
+      "answered": 13258,
+      "rejected": 4868,
+      "intact": 10852,
+      "joined": 1,
+      "read as SQL": 0,
+      "names intact": 32253
+    }
+  }
+}

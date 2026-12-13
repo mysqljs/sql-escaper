@@ -38,27 +38,47 @@ const connect = async ({ name, port }, deadline) => {
   );
 };
 
-const openSession = async (server, deadline, noBackslashEscapes) => {
-  const connection = await connect(server, deadline);
+/** Runs a query of the judge's own, which prepares a session or a batch, or reads what a server stored: a server that rejects it fails the judge, with the logs of its container, and never counts as a rejected query. */
+export const runJudgeQuery = async ({ name, connection }, query) => {
+  try {
+    return await connection.query(query);
+  } catch (error) {
+    throw new ServerFailure(
+      `${name} failed a query of the judge, ${JSON.stringify(typeof query === 'string' ? query : query.sql)}: ${error.message}`,
+      { cause: error }
+    );
+  }
+};
 
-  if (noBackslashEscapes)
-    await connection.query(
-      "SET SESSION sql_mode = CONCAT(@@SESSION.sql_mode, ',NO_BACKSLASH_ESCAPES')"
+const openSession = async (server, deadline, sqlModes) => {
+  const session = {
+    name: server.name,
+    version: undefined,
+    connection: await connect(server, deadline),
+  };
+
+  if (sqlModes.length > 0)
+    await runJudgeQuery(
+      session,
+      `SET SESSION sql_mode = CONCAT(@@SESSION.sql_mode, ',${sqlModes.join(',')}')`
     );
 
-  const [[[version]]] = await connection.query({
+  const [[[version]]] = await runJudgeQuery(session, {
     sql: 'SELECT VERSION()',
     rowsAsArray: true,
   });
 
-  return { name: server.name, version, connection };
+  session.version = version;
+
+  return session;
 };
 
-export const openSessions = (noBackslashEscapes, chosen = servers) => {
+/** Opens a session on each server, with the SQL modes given added to the session's own. */
+export const openSessions = (sqlModes, chosen = servers) => {
   const deadline = Date.now() + readinessTimeout;
 
   return Promise.all(
-    chosen.map((server) => openSession(server, deadline, noBackslashEscapes))
+    chosen.map((server) => openSession(server, deadline, sqlModes))
   );
 };
 
@@ -66,18 +86,13 @@ export const closeSessions = (sessions) => {
   for (const { connection } of sessions) connection.destroy();
 };
 
-export const isRejectedQuery = (error) =>
+const isRejectedQuery = (error) =>
   typeof error.sqlState === 'string' && error.fatal !== true;
 
-export const firstRowOf = async ({ name, connection }, sql) => {
+/** Runs a formatted query, and returns its result, or null when the server rejects it. */
+export const runFormattedQuery = async ({ name, connection }, query) => {
   try {
-    const [rows] = await connection.query({
-      sql,
-      rowsAsArray: true,
-      timeout: queryTimeout,
-    });
-
-    return Array.isArray(rows[0]) ? rows[0] : [];
+    return await connection.query(query);
   } catch (error) {
     if (isRejectedQuery(error)) return null;
 
@@ -85,4 +100,19 @@ export const firstRowOf = async ({ name, connection }, sql) => {
       cause: error,
     });
   }
+};
+
+/** The first row and the fields of what a formatted query returns, or null when the server rejects it. */
+export const resultOf = async (session, sql) => {
+  const result = await runFormattedQuery(session, {
+    sql,
+    rowsAsArray: true,
+    timeout: queryTimeout,
+  });
+
+  if (result === null) return null;
+
+  const [rows, fields = []] = result;
+
+  return { row: Array.isArray(rows[0]) ? rows[0] : [], fields };
 };
