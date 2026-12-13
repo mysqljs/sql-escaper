@@ -70,7 +70,7 @@ A call that `format` refuses counts as a refusal only when it throws a `TypeErro
 
 Every batch also fails when a server answers fewer queries, or returns fewer intact values or names, than a floor share of the queries the batch formats, one for each text and kind of canary, whether `format` refuses them, leaves them unchanged, or writes them wrong, or the server rejects them. Each floor is about three quarters of the lowest share any server reaches with the default seeds and numbers of texts. A batch of fewer than 1,000 texts, as `JUDGE_TEXTS` can make it, skips its floors and the check that something came back, since chance alone can fail them there.
 
-The judge also pins every count it prints, for each batch and each server, and the version each server reports, and fails when one moves or is not a whole number, naming the batch, the server, and the count. When a change moves the counts on purpose, pin them and commit them with it, and say in the pull request why each one moved. The judge pins them only from a run that fails no other check:
+The judge also pins every count it prints, for each batch and each server, and the version each server reports, and fails when one moves, when a count is not a whole number, or when a version is not a string, naming the batch, the server, and the count or version. When a change moves the counts on purpose, pin them and commit them with it, and say in the pull request why each one moved. The judge pins them only from a run that fails no other check:
 
 ```sh
 bun run judge --write-counts

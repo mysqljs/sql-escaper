@@ -113,6 +113,7 @@ const valueBatch = {
   formatsPerText: (batch) => batch.canaryKinds.length,
   answeredOf: (tally) => tally.answered,
   intactOf: (tally) => tally.intact,
+  intactItems: 'values',
   formatFailuresOf: () => [],
 };
 const routineBatch = {
@@ -122,6 +123,7 @@ const routineBatch = {
   formatsPerText: () => 1,
   answeredOf: (tally) => tally.created,
   intactOf: (tally) => tally.intact,
+  intactItems: 'routines',
   formatFailuresOf: () => [],
 };
 const nameBatch = {
@@ -131,16 +133,17 @@ const nameBatch = {
   formatsPerText: () => 1,
   answeredOf: (tally) => tally.answered,
   intactOf: (tally) => tally.namesIntact,
+  intactItems: 'names',
   formatFailuresOf: ({ formatting, refusals }) =>
     [
       refusals.unexpected > 0
         ? `format refused ${refusals.unexpected} queries that it writes when it reads them right`
         : null,
       refusals.wrongCode > 0
-        ? `format refused ${refusals.wrongCode} queries with a placeholder next to a name that holds a $ with another code than ${errorCodes.ambiguousSql}`
+        ? `format refused ${refusals.wrongCode} queries with another code than ${errorCodes.ambiguousSql}, each with a placeholder next to a name that holds a $ or before a dot right before a $`
         : null,
       refusals.missed > 0
-        ? `format wrote or left unchanged ${refusals.missed} queries with a placeholder next to a name that holds a $, which it must refuse`
+        ? `format wrote or left unchanged ${refusals.missed} queries with a placeholder next to a name that holds a $ or before a dot right before a $, which it must refuse`
         : null,
       formatting.unchanged > 0
         ? `format left ${formatting.unchanged} queries unchanged, though each holds placeholders and values for them`
@@ -258,7 +261,7 @@ const floorFailuresOf = (batch, name, tally) => {
       : `${name} answered ${answered} of the ${formatted} queries the batch formatted, ${percent(answered / formatted)}, under the batch's floor of ${percent(batch.floors.answered)}`,
     Number.isFinite(intact) && intact >= batch.floors.intact * formatted
       ? null
-      : `${name} returned ${intact} intact for the ${formatted} queries the batch formatted, ${(intact / formatted).toFixed(3)} a query, under the batch's floor of ${batch.floors.intact} a query`,
+      : `${name} returned ${intact} ${batch.intactItems} intact for the ${formatted} queries the batch formatted, ${(intact / formatted).toFixed(3)} a query, under the batch's floor of ${batch.floors.intact} a query`,
   ];
 };
 
@@ -269,7 +272,7 @@ const failuresOf = (batch, report) => {
   return [
     planTally.disagreed > 0 ? describePlanTally(planTally) : null,
     ...findInvalidCounts(countsOf(batch, report)).map(
-      ([key, value]) => `${key} is ${value}, not a whole number`
+      ({ key, value, expected }) => `${key} is ${value}, not ${expected}`
     ),
     ...batch.formatFailuresOf(report),
     ...sessions.flatMap(({ name }, index) => [

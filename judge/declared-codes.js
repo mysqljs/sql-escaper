@@ -234,8 +234,8 @@ const declarationsOf = (tokens) => {
   let depth = 0;
 
   for (const [index, token] of tokens.entries()) {
-    if (token.text === '{') depth++;
-    if (token.text === '}') depth--;
+    if (token.kind === 'mark' && token.text === '{') depth++;
+    if (token.kind === 'mark' && token.text === '}') depth--;
     if (
       token.kind === 'word' &&
       declarationWords.includes(token.text) &&

@@ -3,6 +3,14 @@ import { findChanged, isRecordOf, readPins, writePins } from './pins.js';
 const countsFile = new URL('./counts.json', import.meta.url);
 export const countsName = 'judge/counts.json';
 export const pinCommand = '`bun run judge --write-counts`';
+const versionRule = {
+  accepts: (value) => typeof value === 'string',
+  expected: 'a string',
+};
+const countRule = {
+  accepts: (value) => Number.isInteger(value) && value >= 0,
+  expected: 'a whole number',
+};
 
 /** Counts and versions of servers, nested by batch, then by server or by what format and the plans did. */
 const isPinned = (value) =>
@@ -45,13 +53,13 @@ const flatten = (counts, path) =>
     return typeof value === 'object' ? flatten(value, key) : [[key, value]];
   });
 
-/** Each count that is not a whole number and each version that is not a string, as a pair of the names that lead to it and its value. */
+/** Each count that is not a whole number and each version that is not a string, with the names that lead to it, its value, and what it must be. */
 export const findInvalidCounts = (counts) =>
-  flatten(counts).filter(([key, value]) =>
-    key.endsWith(', version')
-      ? typeof value !== 'string'
-      : !(Number.isInteger(value) && value >= 0)
-  );
+  flatten(counts).flatMap(([key, value]) => {
+    const rule = key.endsWith(', version') ? versionRule : countRule;
+
+    return rule.accepts(value) ? [] : [{ key, value, expected: rule.expected }];
+  });
 
 export const readPinned = () =>
   readPins(
