@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { compile, format } from '../lib/index.mjs';
-import { refusalCodeOf } from './refusals.js';
+import { expectString, refusalCodeOf } from './refusals.js';
 
 const disagreementsKept = 10;
 
@@ -71,6 +71,8 @@ export const createPlanCheck = (tally, sql, options, key) => {
   return (values) => {
     const formatted = outcomeOf(() => format(sql, values, options));
 
+    expectString(formatted, 'format');
+
     if (compiled !== undefined) tally.reused++;
     else if (key === undefined)
       compiled = outcomeOf(() => compile(sql, options));
@@ -84,6 +86,9 @@ export const createPlanCheck = (tally, sql, options, key) => {
       const planned = compiled.threw
         ? compiled
         : outcomeOf(() => compiled.result.format(values));
+
+      expectString(planned, 'the format of a plan from compile');
+
       const fromPlan = describeOutcome(planned);
       const fromFormat = describeOutcome(formatted);
 

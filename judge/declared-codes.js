@@ -14,7 +14,19 @@ const charCode = {
   closeBrace: 125,
 };
 const form =
-  '`type ErrorCode =` followed by string literals without escapes, joined by `|` and ended by a semicolon';
+  'a top-level `export type ErrorCode =` followed by string literals without escapes, joined by `|` and ended by a semicolon';
+const declarationWords = [
+  'type',
+  'interface',
+  'enum',
+  'class',
+  'namespace',
+  'module',
+  'const',
+  'let',
+  'var',
+  'function',
+];
 
 const isSpace = (code) => code === 32 || (code >= 9 && code <= 13);
 
@@ -205,13 +217,10 @@ const lineAt = (source, at) => {
 
 const cannotReadPast = (source, { at, what }) =>
   new Error(
-    `The judge cannot read ${typesName} past line ${lineAt(source, at)}, where ${what} may start, and finds no whole ErrorCode type before it: it reads ${form}`
+    `The judge cannot read ${typesName} past line ${lineAt(source, at)}, where ${what} may start: it reads the whole file, which must declare ErrorCode once, as ${form}`
   );
 
-const cannotRead = (source, token, stop) => {
-  if (token === undefined && stop !== undefined)
-    return cannotReadPast(source, stop);
-
+const cannotRead = (source, token) => {
   const line = lineAt(source, token === undefined ? source.length : token.at);
 
   return new Error(
@@ -219,25 +228,55 @@ const cannotRead = (source, token, stop) => {
   );
 };
 
-/** Reads the codes that the `ErrorCode` type of the package lists, or throws an error that says where the reader stopped and what it reads. */
+/** The index of each token that declares something named `ErrorCode`, with the depth of braces it stands at. */
+const declarationsOf = (tokens) => {
+  const declarations = [];
+  let depth = 0;
+
+  for (const [index, token] of tokens.entries()) {
+    if (token.text === '{') depth++;
+    if (token.text === '}') depth--;
+    if (
+      token.kind === 'word' &&
+      declarationWords.includes(token.text) &&
+      tokens[index + 1]?.kind === 'word' &&
+      tokens[index + 1].text === 'ErrorCode'
+    )
+      declarations.push({ index, depth });
+  }
+
+  return declarations;
+};
+
+/** Reads the codes that the top-level `export type ErrorCode` of the package lists, or throws an error that says where the reader stopped and what it reads. */
 export const readDeclaredCodes = async () => {
   const source = await readFile(typesFile, 'utf8');
   const { tokens, stop } = tokensOf(source);
-  const start = tokens.findIndex(
-    (token, index) =>
-      token.kind === 'word' &&
-      token.text === 'type' &&
-      tokens[index + 1]?.kind === 'word' &&
-      tokens[index + 1].text === 'ErrorCode'
-  );
 
-  if (start === -1 && stop !== undefined) throw cannotReadPast(source, stop);
-  if (start === -1)
+  if (stop !== undefined) throw cannotReadPast(source, stop);
+
+  const declarations = declarationsOf(tokens);
+
+  if (declarations.length === 0)
     throw new Error(
       `${typesName} declares no ErrorCode type: point the judge at the type that lists the codes of the package`
     );
+  if (declarations.length > 1)
+    throw new Error(
+      `The judge cannot read ${typesName}, which declares ErrorCode ${declarations.length} times, at lines ${declarations.map(({ index }) => lineAt(source, tokens[index].at)).join(', ')}: it reads ${form}, declared once`
+    );
+
+  const [{ index: start, depth }] = declarations;
+
+  const exported =
+    tokens[start - 1]?.text === 'export' ||
+    (tokens[start - 1]?.text === 'declare' &&
+      tokens[start - 2]?.text === 'export');
+
+  if (depth !== 0 || tokens[start].text !== 'type' || !exported)
+    throw cannotRead(source, tokens[start]);
   if (tokens[start + 2]?.text !== '=')
-    throw cannotRead(source, tokens[start + 2], stop);
+    throw cannotRead(source, tokens[start + 2]);
 
   const codes = [];
 
@@ -250,11 +289,11 @@ export const readDeclaredCodes = async () => {
     const next = tokens[index + 1];
 
     if (member?.kind !== 'string' || member.escaped)
-      throw cannotRead(source, member, stop);
+      throw cannotRead(source, member);
 
     codes.push(member.text);
 
     if (next?.text === ';') return codes;
-    if (next?.text !== '|') throw cannotRead(source, next, stop);
+    if (next?.text !== '|') throw cannotRead(source, next);
   }
 };

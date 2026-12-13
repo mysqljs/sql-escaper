@@ -47,7 +47,7 @@ export const runNameBatch = async ({ title, seed, total }) => {
   const report = {
     sessions,
     formatting: { refused: createRefusalTally(), unchanged: 0, written: 0 },
-    refusals: { unexpected: 0, missed: 0 },
+    refusals: { unexpected: 0, wrongCode: 0, missed: 0 },
     planTally: createPlanTally(),
     tallies: sessions.map(() => ({
       answered: 0,
@@ -72,8 +72,9 @@ export const runNameBatch = async ({ title, seed, total }) => {
       if (formatted.sql === undefined) {
         report.formatting.refused[formatted.code]++;
 
-        if (!mustBeRefused || formatted.code !== errorCodes.ambiguousSql)
-          report.refusals.unexpected++;
+        if (!mustBeRefused) report.refusals.unexpected++;
+        else if (formatted.code !== errorCodes.ambiguousSql)
+          report.refusals.wrongCode++;
 
         continue;
       }

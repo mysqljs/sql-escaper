@@ -45,6 +45,14 @@ const flatten = (counts, path) =>
     return typeof value === 'object' ? flatten(value, key) : [[key, value]];
   });
 
+/** Each count that is not a whole number and each version that is not a string, as a pair of the names that lead to it and its value. */
+export const findInvalidCounts = (counts) =>
+  flatten(counts).filter(([key, value]) =>
+    key.endsWith(', version')
+      ? typeof value !== 'string'
+      : !(Number.isInteger(value) && value >= 0)
+  );
+
 export const readPinned = () =>
   readPins(
     countsFile,

@@ -25,6 +25,22 @@ export const describeError = (error) =>
     ? `${error.name}${codeInBrackets(error)}: ${error.message}`
     : `a thrown ${typeof error}`;
 
+/** A call to format, or to the format of a plan, that returned something other than a string. */
+export class NotStringError extends Error {}
+
+const describeReturned = (value) =>
+  value === undefined || value === null
+    ? String(value)
+    : `a value of type ${typeof value}`;
+
+/** Throws a `NotStringError` that names the caller, unless the outcome is a string or an error. */
+export const expectString = (outcome, caller) => {
+  if (!outcome.threw && typeof outcome.result !== 'string')
+    throw new NotStringError(
+      `${caller} returned ${describeReturned(outcome.result)}`
+    );
+};
+
 /** Counts refusals by code, with every code of the package counted from zero. */
 export const createRefusalTally = () =>
   Object.fromEntries(codes.map((code) => [code, 0]));
@@ -50,8 +66,13 @@ const expectRefusal = (error, { title, template, values }) => {
 
   if (code !== undefined) return code;
 
+  const failure =
+    error instanceof NotStringError
+      ? `${error.message}, where the judge reads only a string: fix the package`
+      : `format threw ${describeNonRefusal(error)}`;
+
   throw new Error(
-    `${title}: format threw ${describeNonRefusal(error)}\ntemplate: ${JSON.stringify(template)}\nvalues: ${JSON.stringify(values)}\nerror: ${describeError(error)}`,
+    `${title}: ${failure}\ntemplate: ${JSON.stringify(template)}\nvalues: ${JSON.stringify(values)}\nerror: ${describeError(error)}`,
     { cause: error }
   );
 };

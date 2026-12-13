@@ -6,6 +6,7 @@ import {
   countsName,
   countsOf,
   findChangedCounts,
+  findInvalidCounts,
   pinCommand,
   readPinned,
   serverCountsOf,
@@ -17,7 +18,7 @@ import {
 } from './generator.js';
 import { runNameBatch } from './names.js';
 import { describePlanTally } from './plans.js';
-import { checkDeclaredCodes } from './refusals.js';
+import { checkDeclaredCodes, errorCodes } from './refusals.js';
 import { runRoutineBatch } from './routines.js';
 import { ServerFailure } from './servers.js';
 
@@ -109,22 +110,34 @@ const valueBatch = {
   run: runBatch,
   columnsOf: valueColumnsOf,
   failureOf: valueFailureOf,
+  formatsPerText: (batch) => batch.canaryKinds.length,
+  answeredOf: (tally) => tally.answered,
+  intactOf: (tally) => tally.intact,
   formatFailuresOf: () => [],
 };
 const routineBatch = {
   run: runRoutineBatch,
   columnsOf: routineColumnsOf,
   failureOf: routineFailureOf,
+  formatsPerText: () => 1,
+  answeredOf: (tally) => tally.created,
+  intactOf: (tally) => tally.intact,
   formatFailuresOf: () => [],
 };
 const nameBatch = {
   run: runNameBatch,
   columnsOf: nameColumnsOf,
   failureOf: nameFailureOf,
+  formatsPerText: () => 1,
+  answeredOf: (tally) => tally.answered,
+  intactOf: (tally) => tally.namesIntact,
   formatFailuresOf: ({ formatting, refusals }) =>
     [
       refusals.unexpected > 0
         ? `format refused ${refusals.unexpected} queries that it writes when it reads them right`
+        : null,
+      refusals.wrongCode > 0
+        ? `format refused ${refusals.wrongCode} queries with a placeholder next to a name that holds a $ with another code than ${errorCodes.ambiguousSql}`
         : null,
       refusals.missed > 0
         ? `format wrote or left unchanged ${refusals.missed} queries with a placeholder next to a name that holds a $, which it must refuse`
@@ -136,14 +149,14 @@ const nameBatch = {
 };
 // Under this many texts, chance alone can take a server under its floor, or leave a batch nothing to check
 const minimumTexts = 1000;
-// Each floor is the share of the queries a batch formats, one for each text and kind of canary, that every server must answer, whether format refuses them, leaves them unchanged, or the server rejects them: at least ten points under the lowest share a server answers with the default seed and texts
+// A batch formats one query for each text and kind of canary, and its floors are, for each query it formats, the answers and the intact values or names that every server must return, whether format refuses the query, leaves it unchanged, or writes it wrong, or the server rejects it: each about three quarters of the lowest a server returns with the default seed and texts
 const batches = [
   {
     ...valueBatch,
     title: 'format and servers in the default mode',
     seed: 11,
     total: 60_000,
-    floor: 0.24,
+    floors: { answered: 0.25, intact: 0.49 },
     sqlMode: undefined,
     serverModes: [],
     canaryKinds: ['quote', 'comment'],
@@ -154,7 +167,7 @@ const batches = [
     title: 'noBackslashEscapes on servers with NO_BACKSLASH_ESCAPES',
     seed: 13,
     total: 20_000,
-    floor: 0.25,
+    floors: { answered: 0.26, intact: 0.48 },
     sqlMode: { noBackslashEscapes: true },
     serverModes: ['NO_BACKSLASH_ESCAPES'],
     canaryKinds: ['quote', 'backslash'],
@@ -165,7 +178,7 @@ const batches = [
     title: 'noBackslashEscapes on servers in the default mode',
     seed: 14,
     total: 20_000,
-    floor: 0.25,
+    floors: { answered: 0.26, intact: 0.49 },
     sqlMode: { noBackslashEscapes: true },
     serverModes: [],
     canaryKinds: ['quote', 'backslash'],
@@ -176,7 +189,7 @@ const batches = [
     title: 'more reversed comments in the default mode',
     seed: 15,
     total: 20_000,
-    floor: 0.23,
+    floors: { answered: 0.25, intact: 0.48 },
     sqlMode: undefined,
     serverModes: [],
     canaryKinds: ['quote', 'comment'],
@@ -193,14 +206,14 @@ const batches = [
     title: 'routine bodies of dollar-quoted text on the servers that read it',
     seed: 17,
     total: 20_000,
-    floor: 0.08,
+    floors: { answered: 0.13, intact: 0.13 },
   },
   {
     ...valueBatch,
     title: 'ansiQuotes on servers with ANSI_QUOTES',
     seed: 19,
     total: 20_000,
-    floor: 0.24,
+    floors: { answered: 0.25, intact: 0.49 },
     sqlMode: { ansiQuotes: true },
     serverModes: ['ANSI_QUOTES'],
     canaryKinds: ['doubleQuote', 'comment'],
@@ -212,7 +225,7 @@ const batches = [
       'ansiQuotes and noBackslashEscapes on servers with ANSI_QUOTES and NO_BACKSLASH_ESCAPES',
     seed: 21,
     total: 20_000,
-    floor: 0.3,
+    floors: { answered: 0.3, intact: 0.56 },
     sqlMode: { ansiQuotes: true, noBackslashEscapes: true },
     serverModes: ['ANSI_QUOTES', 'NO_BACKSLASH_ESCAPES'],
     canaryKinds: ['doubleQuote', 'backslash'],
@@ -224,7 +237,7 @@ const batches = [
       'names at ?? read back by name, a third with unsafe.qualifiedNames, in the default mode',
     seed: 23,
     total: 20_000,
-    floor: 0.8,
+    floors: { answered: 0.67, intact: 0.67 },
   },
 ].map((batch) => ({
   ...batch,
@@ -234,27 +247,33 @@ const batches = [
 
 const percent = (share) => `${(share * 100).toFixed(1)}%`;
 
-const floorFailureOf = (batch, formatting, name, { rejected }) => {
-  const formatted =
-    sumOf(formatting.refused) + formatting.unchanged + formatting.written;
-  const answered = formatting.written - rejected;
+const floorFailuresOf = (batch, name, tally) => {
+  const formatted = batch.total * batch.formatsPerText(batch);
+  const answered = batch.answeredOf(tally);
+  const intact = batch.intactOf(tally);
 
-  return answered < batch.floor * formatted
-    ? `${name} answered ${answered} of the ${formatted} queries the batch formatted, ${percent(answered / formatted)}, under the batch's floor of ${percent(batch.floor)}`
-    : null;
+  return [
+    Number.isFinite(answered) && answered >= batch.floors.answered * formatted
+      ? null
+      : `${name} answered ${answered} of the ${formatted} queries the batch formatted, ${percent(answered / formatted)}, under the batch's floor of ${percent(batch.floors.answered)}`,
+    Number.isFinite(intact) && intact >= batch.floors.intact * formatted
+      ? null
+      : `${name} returned ${intact} intact for the ${formatted} queries the batch formatted, ${(intact / formatted).toFixed(3)} a query, under the batch's floor of ${batch.floors.intact} a query`,
+  ];
 };
 
 const failuresOf = (batch, report) => {
-  const { sessions, tallies, planTally, formatting } = report;
+  const { sessions, tallies, planTally } = report;
   const isSampled = batch.total >= minimumTexts;
 
   return [
     planTally.disagreed > 0 ? describePlanTally(planTally) : null,
+    ...findInvalidCounts(countsOf(batch, report)).map(
+      ([key, value]) => `${key} is ${value}, not a whole number`
+    ),
     ...batch.formatFailuresOf(report),
     ...sessions.flatMap(({ name }, index) => [
-      isSampled
-        ? floorFailureOf(batch, formatting, name, tallies[index])
-        : null,
+      ...(isSampled ? floorFailuresOf(batch, name, tallies[index]) : []),
       batch.failureOf(name, tallies[index], isSampled),
     ]),
   ]
