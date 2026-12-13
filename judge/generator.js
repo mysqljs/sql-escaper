@@ -59,17 +59,17 @@ const selectModifiers = [
   '/* ? */',
 ];
 
-/** Picks up to `maximum` words, leaving out each that holds a banned character. */
+/** Picks up to `maximum` words of the list, leaving out each that holds a banned text. */
 const createWordPicker =
-  ({ random, pick }) =>
+  ({ random, pick }, wordList) =>
   (banned, maximum) => {
     const count = random() % (maximum + 1);
     let text = '';
 
     for (let index = 0; index < count; index++) {
-      const word = pick(words);
+      const word = pick(wordList);
 
-      if (banned.some((character) => word.includes(character))) continue;
+      if (banned.some((bannedText) => word.includes(bannedText))) continue;
 
       text += (text ? ' ' : '') + word;
     }
@@ -80,7 +80,10 @@ const createWordPicker =
 /** Creates a generator of `SELECT` texts made of the segments `createSegment` returns, some of them wrapped in comments that open with one of the openers. */
 const createSelectGenerator = (randomness, openers, createSegment) => {
   const { random, pick, chance } = randomness;
-  const segment = createSegment(randomness, createWordPicker(randomness));
+  const segment = createSegment(
+    randomness,
+    createWordPicker(randomness, words)
+  );
 
   return () => {
     const count = 2 + (random() % 6);
@@ -262,8 +265,7 @@ const dollarReads = [
 const quoteWith = (text, mark) =>
   mark + text.split(mark).join(mark + mark) + mark;
 
-const holdsCommentMarker = (texts) =>
-  texts.some((text) => text.includes('/*') || text.includes('*/'));
+const holdsCommentMarker = (text) => text.includes('/*') || text.includes('*/');
 
 /**
  * Creates a generator of `SELECT` texts that write names at `??`, each with the values for its placeholders, the options of the call, whether format must refuse it, and the columns the query returns, by name and value.
@@ -271,11 +273,9 @@ const holdsCommentMarker = (texts) =>
  * A derived table names each column at `??`, with a value of its own from a placeholder or a string in either quote, or names it with a backtick name that holds placeholders, with `??` right after a quoted name, which the server reads as one name with it, or with a name that holds a dollar sign. Some queries put a placeholder right after or right before such a name, or before a dot right before a `$`, which format must refuse. The query reads every column back, and the batch checks the name and the value of each column it returns: a name written as a string returns its own text in place of the column's value. About half of the texts also compare columns with their values in a `WHERE` clause, some of them inside executable comments that some servers run and others skip. Comments of every kind, holding placeholders, quotes, and dollar signs that format leaves as they are, and executable comments that no server runs and hints, whose placeholders format fills, stand at random between the parts. A third of the texts take `unsafe.qualifiedNames` and read some columns through one `??` that holds the table and the column. A line break ends each read and each column of the derived table, where the line comment of a name written wrong ends.
  */
 export const createNameQueryGenerator = (seed) => {
-  const { random, pick, chance } = createRandom(seed);
-  const wordsWithout = (banned) =>
-    Array.from({ length: random() % 4 }, () => pick(decoyWords))
-      .filter((word) => !banned.some((text) => word.includes(text)))
-      .join(' ');
+  const randomness = createRandom(seed);
+  const { random, pick, chance } = randomness;
+  const wordsWithout = createWordPicker(randomness, decoyWords);
   const tokensOf = (tokens) =>
     joinParts(
       Array.from({ length: 1 + (random() % 3) }, () => {
@@ -293,9 +293,9 @@ export const createNameQueryGenerator = (seed) => {
   const gap = () => {
     const kind = random() % 10;
 
-    if (kind === 0) return sqlPart(` /* ${wordsWithout(['*/', '/*'])} */ `);
-    if (kind === 1) return sqlPart(` -- ${wordsWithout(['\n'])}\n`);
-    if (kind === 2) return sqlPart(` # ${wordsWithout(['\n'])}\n`);
+    if (kind === 0) return sqlPart(` /* ${wordsWithout(['*/', '/*'], 3)} */ `);
+    if (kind === 1) return sqlPart(` -- ${wordsWithout(['\n'], 3)}\n`);
+    if (kind === 2) return sqlPart(` # ${wordsWithout(['\n'], 3)}\n`);
     if (kind === 3)
       return joinParts([
         sqlPart(' /*M!999999'),
@@ -306,7 +306,7 @@ export const createNameQueryGenerator = (seed) => {
     return sqlPart(' ');
   };
   const textOf = (prefix, banned) => {
-    const decoys = wordsWithout(['\n', ...banned]);
+    const decoys = wordsWithout(['\n', ...banned], 3);
 
     return decoys === '' ? prefix : `${prefix} ${decoys}`;
   };
@@ -346,7 +346,7 @@ export const createNameQueryGenerator = (seed) => {
           name,
           value,
           sql: sqlPart(`? AS ${literal}\n`, value),
-          plain: !holdsCommentMarker([name]),
+          plain: !holdsCommentMarker(name),
           literal,
         };
       }
@@ -388,7 +388,7 @@ export const createNameQueryGenerator = (seed) => {
             `${quoteWith(text, kind === 2 ? "'" : '"')} AS ??\n`,
             name
           ),
-          plain: !holdsCommentMarker([text]),
+          plain: !holdsCommentMarker(text),
         };
       }
 

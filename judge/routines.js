@@ -102,7 +102,7 @@ const checkRoutine = async (session, tally, check, name) => {
 };
 
 /** Formats routine bodies of dollar-quoted text with values that hold their tag, creates each routine on the servers that read such text, and checks that every stored body holds what the probe of the template says, with each value written where its placeholder was. */
-export const runRoutineBatch = async ({ title, seed, total }) => {
+const runRoutineBatch = async ({ title, seed, total }) => {
   const nextRoutine = createRoutineGenerator(seed);
   const sessions = await openSessions(
     [],
@@ -186,4 +186,29 @@ export const runRoutineBatch = async ({ title, seed, total }) => {
   }
 
   return report;
+};
+
+/** Runs a batch of routines, and reads its tallies for the counts and failures the judge reports. */
+export const routineBatch = {
+  run: runRoutineBatch,
+  columnsOf: (tally) => ({
+    created: tally.created,
+    rejected: tally.rejected,
+    intact: tally.intact,
+    'not lined up': tally.unaligned,
+    'read differently': tally.readDifferently,
+  }),
+  failureOf: (name, { intact, readDifferently }, isSampled) => {
+    if (readDifferently > 0)
+      return `${name} stored ${readDifferently} routines whose values changed how it read the body`;
+    if (isSampled && intact === 0)
+      return `no routine came back intact from ${name}, so the batch checked nothing there`;
+
+    return null;
+  },
+  formatsPerText: () => 1,
+  answeredOf: (tally) => tally.created,
+  intactOf: (tally) => tally.intact,
+  intactItems: 'routines',
+  formatFailuresOf: () => [],
 };

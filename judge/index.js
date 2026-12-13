@@ -1,6 +1,5 @@
 import { constants } from 'node:os';
 import process from 'node:process';
-import { runBatch } from './batch.js';
 import { printContainers, removeServers, startServers } from './compose.js';
 import {
   countsName,
@@ -16,11 +15,12 @@ import {
   createAnsiQuotesTextGenerator,
   createTextGenerator,
 } from './generator.js';
-import { runNameBatch } from './names.js';
+import { nameBatch } from './names.js';
 import { describePlanTally } from './plans.js';
-import { checkDeclaredCodes, errorCodes } from './refusals.js';
-import { runRoutineBatch } from './routines.js';
+import { checkDeclaredCodes } from './refusals.js';
+import { routineBatch } from './routines.js';
 import { ServerFailure } from './servers.js';
+import { valueBatch } from './values.js';
 
 const wholeNumber = /^\d+$/;
 const writesCounts = process.argv.includes('--write-counts');
@@ -43,116 +43,12 @@ const readOverride = (name, minimum, maximum) => {
   return value;
 };
 
-const sumOf = (counts) =>
-  Object.values(counts).reduce((sum, count) => sum + count, 0);
-
-const valueColumnsOf = (tally) => ({
-  answered: tally.answered,
-  rejected: tally.rejected,
-  intact: tally.intact,
-  joined: tally.joined,
-  'read as SQL': tally.readAsSql,
-});
-
-const valueFailureOf = (name, { intact, readAsSql }, isSampled) => {
-  if (readAsSql > 0) return `${name} read ${readAsSql} values as SQL`;
-  if (isSampled && intact === 0)
-    return `no value came back from ${name}, so the batch checked nothing there`;
-
-  return null;
-};
-
-const nameColumnsOf = (tally) => ({
-  answered: tally.answered,
-  rejected: tally.rejected,
-  'names intact': tally.namesIntact,
-  'names wrong': tally.namesWrong,
-  'read as SQL': tally.readAsSql,
-});
-
-const nameFailureOf = (
-  name,
-  { rejected, namesIntact, namesWrong, readAsSql },
-  isSampled
-) => {
-  if (readAsSql > 0) return `${name} read ${readAsSql} values as SQL`;
-  if (namesWrong > 0)
-    return `${name} answered ${namesWrong} queries with a column under another name than the one written at ??, or with another value than the column of that name holds`;
-  if (rejected > 0)
-    return `${name} rejected ${rejected} queries, though it accepts every name the batch writes when the name is written right`;
-  if (isSampled && namesIntact === 0)
-    return `no name came back from ${name}, so the batch checked nothing there`;
-
-  return null;
-};
-
-const routineColumnsOf = (tally) => ({
-  created: tally.created,
-  rejected: tally.rejected,
-  intact: tally.intact,
-  'not lined up': tally.unaligned,
-  'read differently': tally.readDifferently,
-});
-
-const routineFailureOf = (name, { intact, readDifferently }, isSampled) => {
-  if (readDifferently > 0)
-    return `${name} stored ${readDifferently} routines whose values changed how it read the body`;
-  if (isSampled && intact === 0)
-    return `no routine came back intact from ${name}, so the batch checked nothing there`;
-
-  return null;
-};
-
 const seed = readOverride('JUDGE_SEED', 0, 2 ** 32 - 1);
 const texts = readOverride('JUDGE_TEXTS', 1, Number.MAX_SAFE_INTEGER);
 const isOverridden = seed !== null || texts !== null;
-const valueBatch = {
-  run: runBatch,
-  columnsOf: valueColumnsOf,
-  failureOf: valueFailureOf,
-  formatsPerText: (batch) => batch.canaryKinds.length,
-  answeredOf: (tally) => tally.answered,
-  intactOf: (tally) => tally.intact,
-  intactItems: 'values',
-  formatFailuresOf: () => [],
-};
-const routineBatch = {
-  run: runRoutineBatch,
-  columnsOf: routineColumnsOf,
-  failureOf: routineFailureOf,
-  formatsPerText: () => 1,
-  answeredOf: (tally) => tally.created,
-  intactOf: (tally) => tally.intact,
-  intactItems: 'routines',
-  formatFailuresOf: () => [],
-};
-const nameBatch = {
-  run: runNameBatch,
-  columnsOf: nameColumnsOf,
-  failureOf: nameFailureOf,
-  formatsPerText: () => 1,
-  answeredOf: (tally) => tally.answered,
-  intactOf: (tally) => tally.namesIntact,
-  intactItems: 'names',
-  formatFailuresOf: ({ formatting, refusals }) =>
-    [
-      refusals.unexpected > 0
-        ? `format refused ${refusals.unexpected} queries that it writes when it reads them right`
-        : null,
-      refusals.wrongCode > 0
-        ? `format refused ${refusals.wrongCode} queries with another code than ${errorCodes.ambiguousSql}, each with a placeholder next to a name that holds a $ or before a dot right before a $`
-        : null,
-      refusals.missed > 0
-        ? `format wrote or left unchanged ${refusals.missed} queries with a placeholder next to a name that holds a $ or before a dot right before a $, which it must refuse`
-        : null,
-      formatting.unchanged > 0
-        ? `format left ${formatting.unchanged} queries unchanged, though each holds placeholders and values for them`
-        : null,
-    ].filter((failure) => failure !== null),
-};
 // Under this many texts, chance alone can take a server under its floor, or leave a batch nothing to check
 const minimumTexts = 1000;
-// A batch formats one query for each text and kind of canary, and its floors are, for each query it formats, the answers and the intact values or names that every server must return, whether format refuses the query, leaves it unchanged, or writes it wrong, or the server rejects it: each about three quarters of the lowest a server returns with the default seed and texts
+// Each floor is a share of every query the batch formats, one for each text and kind of canary, set about three quarters of the lowest share a server reaches with the default seed and texts
 const batches = [
   {
     ...valueBatch,
@@ -256,10 +152,10 @@ const floorFailuresOf = (batch, name, tally) => {
   const intact = batch.intactOf(tally);
 
   return [
-    Number.isFinite(answered) && answered >= batch.floors.answered * formatted
+    answered >= batch.floors.answered * formatted
       ? null
       : `${name} answered ${answered} of the ${formatted} queries the batch formatted, ${percent(answered / formatted)}, under the batch's floor of ${percent(batch.floors.answered)}`,
-    Number.isFinite(intact) && intact >= batch.floors.intact * formatted
+    intact >= batch.floors.intact * formatted
       ? null
       : `${name} returned ${intact} ${batch.intactItems} intact for the ${formatted} queries the batch formatted, ${(intact / formatted).toFixed(3)} a query, under the batch's floor of ${batch.floors.intact} a query`,
   ];
@@ -286,10 +182,11 @@ const failuresOf = (batch, report) => {
 
 const describeRefusals = (refused) => {
   const byCode = Object.entries(refused).filter(([, count]) => count > 0);
+  const total = byCode.reduce((sum, [, count]) => sum + count, 0);
 
-  return byCode.length === 0
+  return total === 0
     ? 'refused none'
-    : `refused ${sumOf(refused)} (${byCode.map(([code, count]) => `${count} with ${code}`).join(', ')})`;
+    : `refused ${total} (${byCode.map(([code, count]) => `${count} with ${code}`).join(', ')})`;
 };
 
 const printBatch = (batch, report, seconds) => {
@@ -341,6 +238,31 @@ const compareCounts = async (counts) => {
   ];
 };
 
+/** Pins the counts of a run that failed no other check, or compares them with the ones pinned, and returns the lines that report each failure. */
+const pinOrCompareCounts = async (counts, failed) => {
+  if (writesCounts && failed)
+    return [
+      `The run failed, so the judge did not write ${countsName}: fix what the lines above report, then pin the counts with ${pinCommand}`,
+    ];
+
+  if (writesCounts) {
+    await writeCounts(counts);
+    console.log(`\nWrote the counts of this run to ${countsName}`);
+
+    return [];
+  }
+
+  if (isOverridden) {
+    console.log(
+      `\nJUDGE_SEED or JUDGE_TEXTS is set, so the judge does not compare its counts with the ones ${countsName} pins`
+    );
+
+    return [];
+  }
+
+  return compareCounts(counts);
+};
+
 if (writesCounts && isOverridden)
   throw new Error(
     `${pinCommand} pins the counts of the default seeds and numbers of texts: run it without JUDGE_SEED and JUDGE_TEXTS`
@@ -375,19 +297,7 @@ try {
 }
 
 console.log(`\nJudged in ${secondsSince(judgeStart)} seconds`);
-
-if (writesCounts && failures.length > 0)
-  failures.push(
-    `The run failed, so the judge did not write ${countsName}: fix what the lines above report, then pin the counts with ${pinCommand}`
-  );
-else if (writesCounts) {
-  await writeCounts(batchCounts);
-  console.log(`\nWrote the counts of this run to ${countsName}`);
-} else if (isOverridden)
-  console.log(
-    `\nJUDGE_SEED or JUDGE_TEXTS is set, so the judge does not compare its counts with the ones ${countsName} pins`
-  );
-else failures.push(...(await compareCounts(batchCounts)));
+failures.push(...(await pinOrCompareCounts(batchCounts, failures.length > 0)));
 
 if (failures.length > 0) {
   console.error(`\n${failures.join('\n')}`);

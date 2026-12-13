@@ -26,7 +26,7 @@ export const describeError = (error) =>
     : `a thrown ${typeof error}`;
 
 /** A call to format, or to the format of a plan, that returned something other than a string. */
-export class NotStringError extends Error {}
+class NotStringError extends Error {}
 
 const describeReturned = (value) =>
   value === undefined || value === null

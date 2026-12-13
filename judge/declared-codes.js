@@ -267,7 +267,6 @@ export const readDeclaredCodes = async () => {
     );
 
   const [{ index: start, depth }] = declarations;
-
   const exported =
     tokens[start - 1]?.text === 'export' ||
     (tokens[start - 1]?.text === 'declare' &&

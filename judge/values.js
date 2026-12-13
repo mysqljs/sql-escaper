@@ -49,7 +49,7 @@ const tallyResults = (report, query, results) => {
   }
 };
 
-export const runBatch = async (batch) => {
+const runValueBatch = async (batch) => {
   const nextText = batch.createTexts(batch.seed);
   const sessions = await openSessions(batch.serverModes);
   const report = {
@@ -101,4 +101,28 @@ export const runBatch = async (batch) => {
   }
 
   return report;
+};
+
+/** Runs a batch of values, and reads its tallies for the counts and failures the judge reports. */
+export const valueBatch = {
+  run: runValueBatch,
+  columnsOf: (tally) => ({
+    answered: tally.answered,
+    rejected: tally.rejected,
+    intact: tally.intact,
+    joined: tally.joined,
+    'read as SQL': tally.readAsSql,
+  }),
+  failureOf: (name, { intact, readAsSql }, isSampled) => {
+    if (readAsSql > 0) return `${name} read ${readAsSql} values as SQL`;
+    if (isSampled && intact === 0)
+      return `no value came back from ${name}, so the batch checked nothing there`;
+
+    return null;
+  },
+  formatsPerText: (batch) => batch.canaryKinds.length,
+  answeredOf: (tally) => tally.answered,
+  intactOf: (tally) => tally.intact,
+  intactItems: 'values',
+  formatFailuresOf: () => [],
 };
