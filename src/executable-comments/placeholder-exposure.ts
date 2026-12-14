@@ -9,6 +9,7 @@ import { charCode } from '../scanning/characters.js';
 import {
   indexOfExecutableCommentOpener,
   indexOfHiddenCommentDelimiter,
+  opensExecutableComment,
 } from '../scanning/comment-syntax.js';
 import {
   dollarSign,
@@ -118,7 +119,7 @@ export const commentReading = {
   // What may open a string, an identifier, dollar-quoted text, or a comment, or end a comment: walking the characters by hand instead cost toPositional 5.5% more CPU instructions on Node for a query with an optimizer hint and an executable comment
   contextOrCommentEnd: /['"`#$]|--|\/\*|\*\//g,
 
-  // Every server ends each executable comment and optimizer hint at its first */ and reads on as SQL when no comment opens in it, no string, identifier, line comment, or dollar-quoted text in it holds a */ or a /*, and no * follows that */
+  // Every server ends each executable comment and optimizer hint where format does and reads on as SQL when the only comments that open in it are plain ones in a /*! comment, no string, identifier, line comment, or dollar-quoted text in it holds a */ or a /*, and no * follows its */
   mayReadDifferently: (
     sql: string,
     firstOpener: number,
@@ -141,7 +142,18 @@ export const commentReading = {
           break;
         }
 
-        if (lastCode === charCode.asterisk) return true;
+        if (lastCode === charCode.asterisk) {
+          const nestedEnd = commentReading.endOfNestedComment(
+            sql,
+            opener,
+            matchEnd - 2
+          );
+
+          if (nestedEnd === -1) return true;
+
+          search.lastIndex = nestedEnd;
+          continue;
+        }
 
         const contextStart =
           lastCode === charCode.dash ? matchEnd - 2 : matchEnd - 1;
@@ -169,6 +181,21 @@ export const commentReading = {
     }
 
     return false;
+  },
+
+  // Every server ends a plain comment nested in a /*! comment at its first */ when no /* opens in it, whether it runs the /*! comment or skips it as a versioned one. Returns the end of the nested comment, or -1
+  endOfNestedComment: (sql: string, opener: number, start: number): number => {
+    if (
+      sql.charCodeAt(opener + 2) !== charCode.exclamation ||
+      opensExecutableComment(sql, start)
+    )
+      return -1;
+
+    const end = sql.indexOf('*/', start + 2);
+
+    return end === -1 || sql.lastIndexOf('/*', end - 1) !== start
+      ? -1
+      : end + 2;
   },
 
   // Blanks the / of each */* and /*/ at which a server ends a comment and goes on reading SQL, once the reader has read the whole query

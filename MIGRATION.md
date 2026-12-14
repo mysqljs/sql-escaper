@@ -153,7 +153,7 @@ format(String(query), [42]);
 
 ## Dollar-quoted text
 
-`format` throws a `TypeError` for a placeholder that would take a value inside `$tag$ ... $tag$` text, after such text or a `$` that servers read differently, or next to a `$`, as [Dollar-quoted text](https://github.com/mysqljs/sql-escaper#dollar-quoted-text) details. It is removed on purpose: **1.x** read such text as SQL, as **MySQL** 8.0 and **MariaDB** do. `toPositional` leaves the placeholders inside the text as written, where **1.x** converted them, and throws the same `TypeError` for a placeholder after text or a `$` that servers read differently, or past a `*/` in text that ends an optimizer hint or an executable comment for a server that does not read the text. Pass the whole body as a value instead:
+`format` throws a `TypeError` for a placeholder that would take a value inside `$tag$ ... $tag$` text, after such text or a `$` that servers read differently, or next to a `$`, as [Dollar-quoted text](https://github.com/mysqljs/sql-escaper#dollar-quoted-text) details. It is removed on purpose: **1.x** read such text as SQL, as **MySQL** 8.0 and **MariaDB** do. `toPositional` leaves the placeholders inside the text as written, where **1.x** converted them, and throws the same `TypeError` for a placeholder after text or a `$` that servers read differently. Past a `*/` or `/*` in text that ends or nests an optimizer hint or an executable comment for a server that does not read the text, it throws a `TypeError` with the same code, `ERR_SQL_ESCAPER_AMBIGUOUS_SQL`. Pass the whole body as a value instead:
 
 ```js
 // 1.x

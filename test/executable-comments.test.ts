@@ -9,6 +9,7 @@ import { dollarQuotedCommentDelimiterAt } from './__utils__/dollarQuotedCommentD
 import { format } from './__utils__/format.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { overlappingCommentEndAt } from './__utils__/overlappingCommentEndAt.ts';
+import { overlappingCommentStartAt } from './__utils__/overlappingCommentStartAt.ts';
 import { placeholderInVersionAt } from './__utils__/placeholderInVersionAt.ts';
 
 const breakout = '*/, 2 AS injected /*';
@@ -1157,6 +1158,51 @@ describe('Executable comments: toPositional rejects the placeholders that server
       sql: 'SELECT /*!100000 */* 0 , " /*/ :b \n/*/"',
       error: overlappingCommentEndAt(17),
     },
+    {
+      name: 'a name between the /*/ that ends a MariaDB comment for MySQL and the */* that ends it for MariaDB',
+      sql: 'SELECT /*M! /*/ /*/ :a */*',
+      error: overlappingCommentStartAt(12),
+    },
+    {
+      name: 'a name that MySQL reads after the */ that ends a MariaDB comment inside dollar-quoted text, since MySQL skips the comment',
+      sql: 'SELECT 0 /*M! $$ */ , :b',
+      error: dollarQuotedCommentDelimiterAt('*/', 17),
+    },
+    {
+      name: 'a name that a server reads after the */ that ends a reversed comment inside dollar-quoted text, since MariaDB 13.0 skips the comment',
+      sql: 'SELECT 0 /*!!99999 $$ */ , :a',
+      error: dollarQuotedCommentDelimiterAt('*/', 22),
+    },
+    {
+      name: 'a name that a server reads after the */ that ends a skipped comment inside dollar-quoted text, after a string that holds */',
+      sql: "SELECT /*! */* '*/' /*!99999 $$ */ , :a",
+      error: dollarQuotedCommentDelimiterAt('*/', 32),
+    },
+    {
+      name: 'a question mark in a string after dollar-quoted text that holds a backtick, at the */ that format reads in the string',
+      sql: 'SELECT /*!99999 $$ ` $$ `$$ "*/ , ?',
+      error: hiddenCommentDelimiterAt('*/', 29),
+    },
+    {
+      name: 'a name after the */ right after dollar-quoted text that holds a backtick, at the */ that format reads in an identifier',
+      sql: 'SELECT /*+ $$ ` $$*/* 0 , :a',
+      error: hiddenCommentDelimiterAt('*/', 18),
+    },
+    {
+      name: 'a name after a plain comment nested in a MariaDB comment, whose */ ends the MariaDB comment for MySQL',
+      sql: 'SELECT /*M!100100 /* c */ :a */',
+      error: divergentCommentEndAt(23),
+    },
+    {
+      name: 'a name after an executable comment nested in a skipped versioned comment, whose */ ends both for a server that runs them',
+      sql: 'SELECT /*!99999 /*! c */ */ , :b',
+      error: divergentCommentEndAt(22),
+    },
+    {
+      name: 'a name after a */ in a string of an executable comment that follows a string holding /*! and /*',
+      sql: "SELECT '/*! /*' /*!50000 \" */ */ , :a",
+      error: hiddenCommentDelimiterAt('*/', 27),
+    },
   ];
   const converted: {
     name: string;
@@ -1213,6 +1259,34 @@ describe('Executable comments: toPositional rejects the placeholders that server
       name: 'no name after dollar-quoted text that holds the */ of a comment every server runs, as in any dollar-quoted text',
       sql: 'SELECT 1 /*! $$ */ , :a',
       expected: { sql: 'SELECT 1 /*! $$ */ , :a', values: [] },
+    },
+    {
+      name: 'no name in dollar-quoted text past the /*/ that ends a MariaDB comment for MySQL, where format reads a comment and writes no value',
+      sql: 'SELECT /*M! $a$ /*/ */* */* :a',
+      expected: { sql: 'SELECT /*M! $a$ /*/ */* */* :a', values: [] },
+    },
+    {
+      name: 'a name right before the /*/ that ends a MariaDB comment for MySQL, which format reads there too',
+      sql: 'SELECT /*M! :b/*/* 0',
+      expected: { sql: 'SELECT /*M! ?/*/* 0', values: [2] },
+    },
+    {
+      name: 'a name before an executable comment that never ends',
+      sql: 'SELECT :a /*!50000 2',
+      expected: { sql: 'SELECT ? /*!50000 2', values: [1] },
+    },
+    {
+      name: 'a name after a stray */, before a comment that holds dollar-quoted text that servers read differently',
+      sql: "SELECT 1 */ , :a /*!50000 $$ it's $$ */",
+      expected: { sql: "SELECT 1 */ , ? /*!50000 $$ it's $$ */", values: [1] },
+    },
+    {
+      name: 'names after a plain comment nested in a versioned comment, which every server ends at the same */',
+      sql: 'SELECT * FROM t /*!50000 FORCE INDEX (i) /* note */ */ WHERE id = :a AND name = :b',
+      expected: {
+        sql: 'SELECT * FROM t /*!50000 FORCE INDEX (i) /* note */ */ WHERE id = ? AND name = ?',
+        values: [1, 2],
+      },
     },
   ];
 
