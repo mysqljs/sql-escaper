@@ -1149,6 +1149,11 @@ describe('Executable comments: toPositional rejects the placeholders that server
       error: dollarQuotedCommentDelimiterAt('*/', 20),
     },
     {
+      name: 'a name in dollar-quoted text that a server that skips the comment reads as SQL past the */ in the text, after a name before that */',
+      sql: 'SELECT /*!99999 $$ :b */ :a $$ */',
+      error: dollarQuotedCommentDelimiterAt('*/', 22),
+    },
+    {
       name: 'a name that a server reads after the */ inside dollar-quoted text that starts right where other text closes',
       sql: 'SELECT /*!99999 $a$ x $a$$b$ */ , :a',
       error: dollarQuotedCommentDelimiterAt('*/', 29),
