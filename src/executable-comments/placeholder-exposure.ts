@@ -1,6 +1,9 @@
 import type { AmbiguousQuoteChecks, CommentReader } from '../types.js';
 import { scanFlag, sqlModeFlag } from '../mode-flags.js';
-import { createAmbiguousQuoteChecks } from '../placeholders/named.js';
+import {
+  createAmbiguousQuoteChecks,
+  findNextNamedOrPositional,
+} from '../placeholders/named.js';
 import { findSwallowedPlaceholder } from '../placeholders/swallowed.js';
 import { charCode } from '../scanning/characters.js';
 import {
@@ -14,7 +17,6 @@ import {
   holdsContextDelimiter,
 } from '../scanning/dollar-tags.js';
 import { skipSqlContext } from '../scanning/sql-context.js';
-import { NOT_SEARCHED } from '../sentinels.js';
 import { commentConflict, rejectCommentConflict } from './conflicts.js';
 import { createCommentReader, recordConflict } from './reader-state.js';
 import {
@@ -287,9 +289,25 @@ export const commentReading = {
       commentConflict.delimiterInDollarQuotedText
     );
 
-    if (readingSkips && reader.exposedPlaceholder !== NOT_SEARCHED) {
+    if (readingSkips && reader.exposedPlaceholder === -1) {
       passSkippingReadings(reader, dollar, bodyEnd, false);
       passSkippingReadings(reader, dollar, bodyEnd, true);
+
+      const exposed = reader.exposedPlaceholder;
+      let placeholder =
+        exposed === -1
+          ? -1
+          : findNextNamedOrPositional(sql, dollar, reader.modeFlags);
+
+      while (placeholder >= 0 && placeholder < exposed)
+        placeholder = findNextNamedOrPositional(
+          sql,
+          placeholder + 1,
+          reader.modeFlags
+        );
+
+      // format refuses only a placeholder it reads, and so fills, in the text
+      if (placeholder !== exposed) reader.exposedPlaceholder = -1;
     }
 
     return textEnd;

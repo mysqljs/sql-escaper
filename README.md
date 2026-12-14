@@ -978,7 +978,7 @@ So that no value lands where one server reads text and another reads SQL, `forma
 
 **MySQL** also accepts a routine body written as a string, so the whole body can be a value, as in `CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT AS ?`.
 
-`toPositional` leaves the placeholders inside dollar-quoted text as written, and throws the same `TypeError` as `format` for a placeholder after text or a `$` that servers read differently. Inside an optimizer hint, or an executable comment that a server may skip, a `*/` in such text ends the comment for a server that does not read the text, so `toPositional` throws when that server reads a placeholder past the `*/`.
+`toPositional` leaves the placeholders inside dollar-quoted text as written, and throws the same `TypeError` as `format` for a placeholder after text or a `$` that servers read differently. Inside an optimizer hint, or an executable comment that a server may skip, a `*/` in such text ends the comment for a server that does not read the text, so `toPositional` throws for a placeholder past that `*/` that both that server and `format` read.
 
 ---
 

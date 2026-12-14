@@ -162,19 +162,48 @@ const rejectPlaceholderAfterAmbiguousQuote = (
     rejectAmbiguousQuote(quotePosition);
 };
 
-// Past a $ from which servers read the rest of the query differently, any placeholder throws as it does in format
+// Past a $ from which servers read the rest of the query differently, any placeholder throws as it does in format, whether MySQL 8.1 and later read it after the text or the other servers read it as format does, from the $ on
 const rejectPlaceholderPastDollarSign = (
   checks: AmbiguousQuoteChecks,
   dollar: number
 ): void => {
   const sql = checks.sql;
   const reader = createDollarQuoteReader(sql, checks.modeFlags);
-  const placeholderPosition = findNextNamedOrPositional(
-    sql,
-    readThroughDivergence(reader, dollar),
+  const divergence = readThroughDivergence(reader, dollar);
+  const readingFlags =
     (checks.modeFlags & ~scanFlag.skipDollarQuotedText) |
-      scanFlag.readAmbiguousQuoteInMode
+    scanFlag.readAmbiguousQuoteInMode;
+  let placeholderPosition = findNextNamedOrPositional(
+    sql,
+    divergence,
+    readingFlags
   );
+
+  if (placeholderPosition >= 0) rejectValueAt(reader, placeholderPosition);
+  if (
+    divergence >= sql.length ||
+    (sql.indexOf('?', divergence) === -1 && sql.indexOf(':', divergence) === -1)
+  )
+    return;
+
+  let position = dollar;
+
+  while (position < divergence) {
+    const code = sql.charCodeAt(position);
+    const contextEnd =
+      code < 128 && MAY_OPEN_QUOTE_OR_COMMENT[code]
+        ? skipSqlContext(sql, position, readingFlags)
+        : -1;
+
+    if (contextEnd < -1) return;
+
+    position = contextEnd === -1 ? position + 1 : contextEnd;
+  }
+
+  // Both readings go on alike unless a string, an identifier, or a comment that opens in the text ends past it
+  if (position === divergence) return;
+
+  placeholderPosition = findNextNamedOrPositional(sql, position, readingFlags);
 
   if (placeholderPosition >= 0) rejectValueAt(reader, placeholderPosition);
 };

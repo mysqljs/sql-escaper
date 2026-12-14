@@ -405,6 +405,12 @@ describe('Dollar-quoted text: toPositional rejects a placeholder after text or a
       position: 32,
       start: 16,
     },
+    {
+      name: 'a name that only servers without dollar-quoted text read, past a comment that opens inside the text and ends inside later text',
+      sql: 'SELECT 1 $$ /* $$ $$/*/ , :a',
+      position: 26,
+      start: 9,
+    },
   ];
   const afterDollarSign: Omit<Rejection, 'values'>[] = [
     {
