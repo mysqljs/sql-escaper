@@ -1391,7 +1391,7 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
     );
   });
 
-  it('should reject in toPositional a quote after a backslash that a name follows, as before, when a name before it already follows a hidden */', () => {
+  it('should reject in toPositional a quote after a backslash that a name follows, rather than a hidden */ that an earlier name follows', () => {
     assert.throws(
       () =>
         toPositional(

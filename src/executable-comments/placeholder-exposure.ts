@@ -65,7 +65,7 @@ export const rejectSwallowedPlaceholder = (
   if (position !== -1) locateInComments(commentReader, position);
 };
 
-// Rejects a placeholder that format reads in a string, identifier, or line comment, but that a server reads as SQL after it skipped a comment up to a */ hidden there
+// Rejects a placeholder that format reads in a string, identifier, or line comment, or under positionalReading in dollar-quoted text, but that a server reads as SQL after it skipped a comment up to a */ hidden there
 export const rejectExposedPlaceholder = (
   sql: string,
   modeFlags: number,
@@ -114,7 +114,7 @@ export const rejectPlaceholderPastAmbiguousQuotes = (
   rejectExposedPlaceholder(sql, scanFlags, firstOpener, start);
 };
 
-/** What toPositional reads of the executable comments and optimizer hints beyond format's reading. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
+/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, and the blanking of overlapping slashes that both use. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
 export const commentReading = {
   // What may open a string, an identifier, dollar-quoted text, or a comment, or end a comment: walking the characters by hand instead cost toPositional 5.5% more CPU instructions on Node for a query with an optimizer hint and an executable comment
   contextOrCommentEnd: /['"`#$]|--|\/\*|\*\//g,
@@ -347,7 +347,6 @@ export const commentReading = {
     readsFormatOnly: boolean
   ): void => {
     const sql = reader.sql;
-    const conflictPosition = reader.conflictPosition;
 
     if (readsFormatOnly) {
       const formatReader = createCommentReader(
@@ -363,6 +362,8 @@ export const commentReading = {
         formatReader.conflictPosition
       );
     }
+
+    const conflictPosition = reader.conflictPosition;
 
     if (conflictPosition === -1) return;
     if (conflictPosition < end)

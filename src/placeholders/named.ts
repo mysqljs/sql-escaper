@@ -195,8 +195,6 @@ const rejectPlaceholderPastDollarSign = (
         ? skipSqlContext(sql, position, readingFlags)
         : -1;
 
-    if (contextEnd < -1) return;
-
     position = contextEnd === -1 ? position + 1 : contextEnd;
   }
 

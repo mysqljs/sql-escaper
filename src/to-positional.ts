@@ -75,8 +75,8 @@ export const toPositional = (
     );
   }
 
-  let readsOverlaps = executableOpenersScanned === openersBefore;
-  let commentReader = readsOverlaps
+  let commentsUnread = executableOpenersScanned === openersBefore;
+  let commentReader = commentsUnread
     ? undefined
     : commentReading.read(sql, inModeFlags);
   let maskedSql =
@@ -153,8 +153,8 @@ export const toPositional = (
       else if (position > firstOverlap) readsFormatOnly = true;
     }
 
-    if (readsOverlaps && executableOpenersScanned !== openersBefore) {
-      readsOverlaps = false;
+    if (commentsUnread && executableOpenersScanned !== openersBefore) {
+      commentsUnread = false;
       commentReader = commentReading.read(sql, inModeFlags);
 
       if (commentReader !== undefined)

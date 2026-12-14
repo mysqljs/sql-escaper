@@ -203,7 +203,7 @@ describe('Migrating from 1.x: a value inside dollar-quoted text throws, and a ro
 });
 
 describe('Migrating from 1.x: toPositional throws where servers read a placeholder differently around an executable comment', () => {
-  it('should throw for a name after a line comment that holds the */ of the comment, which toPositional dropped', () => {
+  it('should throw for a name after a line comment that holds the */ of the comment, which toPositional left as written', () => {
     assert.throws(
       () =>
         toPositional(
