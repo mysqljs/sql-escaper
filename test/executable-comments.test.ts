@@ -1119,6 +1119,11 @@ describe('Executable comments: toPositional rejects the placeholders that server
       error: hiddenCommentDelimiterAt('*/', 33),
     },
     {
+      name: 'a name after a hidden */, when a $ inside a name comes before the comment',
+      sql: "SELECT a$b, /*!99999 '*/' */ :x",
+      error: hiddenCommentDelimiterAt('*/', 22),
+    },
+    {
       name: 'a name in dollar-quoted text after a hidden */, which servers before MySQL 8.1 read as SQL',
       sql: "SELECT 1 /*!99999 '*/ $$ :a $$' */",
       error: hiddenCommentDelimiterAt('*/', 19),
@@ -1137,6 +1142,11 @@ describe('Executable comments: toPositional rejects the placeholders that server
       name: 'a name that a server reads after the */ that ends a skipped comment inside dollar-quoted text that closes past it',
       sql: 'SELECT 1 /*!99999 $$ */ , :a $$',
       error: dollarQuotedCommentDelimiterAt('*/', 21),
+    },
+    {
+      name: 'a name in dollar-quoted text after a quote, which a server that skips the comment reads as SQL past the */ in the text',
+      sql: "SELECT /*!99999 $$ '*/ :a $$ */",
+      error: dollarQuotedCommentDelimiterAt('*/', 20),
     },
     {
       name: 'a name that a server reads after the */ inside dollar-quoted text that starts right where other text closes',
@@ -1213,6 +1223,11 @@ describe('Executable comments: toPositional rejects the placeholders that server
       name: 'a name before a comment whose hidden */ leaves no placeholder after it',
       sql: "SELECT :a /*!99999 '*/' */",
       expected: { sql: "SELECT ? /*!99999 '*/' */", values: [1] },
+    },
+    {
+      name: 'a name before a $ after a dot, which servers read differently, when no placeholder follows the hidden */ of the comment past it',
+      sql: "SELECT :a , 1.$a$ /*!99999 '*/' */",
+      expected: { sql: "SELECT ? , 1.$a$ /*!99999 '*/' */", values: [1] },
     },
     {
       name: 'no name after a hidden */ that ends only the nested level, since the skipped comment still holds it',

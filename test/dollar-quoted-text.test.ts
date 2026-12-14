@@ -458,6 +458,15 @@ describe('Dollar-quoted text: toPositional rejects a placeholder after text or a
       placeholderAfterDollarQuotedTextAt(20, 11)
     );
   });
+
+  it('should leave a question mark in a string after text that holds a whole string, since every server reads that string alike', () => {
+    const actual = toPositional("SELECT $a$ 'x' $a$ , 'y?'", {});
+
+    assert.deepStrictEqual(actual, {
+      sql: "SELECT $a$ 'x' $a$ , 'y?'",
+      values: [],
+    });
+  });
 });
 
 describe('Dollar-quoted text: toPositional leaves the placeholders inside it as written', () => {
