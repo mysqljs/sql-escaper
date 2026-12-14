@@ -11,55 +11,55 @@
       "source": "wellwelwel/lagune",
       "sourceType": "github",
       "skillPath": "skills/lagune/SKILL.md",
-      "computedHash": "24a25413b81420a453684fac49491cff7102d1b43e5ea4bc9e4a4ab9088f88c6"
+      "computedHash": "8c218f86e1a268a28306e3ace8a16a3b95824eea22ca8fc12c5ffffde2709d19"
     },
     "lagune-charter": {
       "source": "wellwelwel/lagune",
       "sourceType": "github",
       "skillPath": "skills/lagune-charter/SKILL.md",
-      "computedHash": "1c5cf29d751bbd3ef680ee02161e29b7e4cda03fbf269c7fd631039045a30bce"
+      "computedHash": "3a3f7d2d0f48a61da407c64177c79ab4b0fbbe7ecbef24c2412a8ee94159ecf4"
     },
     "lagune-detect": {
       "source": "wellwelwel/lagune",
       "sourceType": "github",
       "skillPath": "skills/lagune-detect/SKILL.md",
-      "computedHash": "81ddecb09433a31321f680bfc4dd5c3fe8915563ac5f54d75e958e68ccfb6131"
+      "computedHash": "23251f70801fba42cf1b968ed01f1274e61204a73ab04eeff3bdb3716dc8c628"
     },
     "lagune-harden": {
       "source": "wellwelwel/lagune",
       "sourceType": "github",
       "skillPath": "skills/lagune-harden/SKILL.md",
-      "computedHash": "ca911c9006967f0935302ee126bbebb494872aa94b4076e683182cc07745fd50"
+      "computedHash": "e444516ac70f006aed268b272b0de037d305814fb08fdebf21b896058ba3cd3a"
     },
     "lagune-plan": {
       "source": "wellwelwel/lagune",
       "sourceType": "github",
       "skillPath": "skills/lagune-plan/SKILL.md",
-      "computedHash": "2779535808b55ed7fca64192d62955e31ee2a050e54d864ac708eb171ee21cd3"
+      "computedHash": "b4793bf5ecd2332680e20d132c41ce9c9869a7f2959c2af49be3b1c59a3e6449"
     },
     "lagune-prove": {
       "source": "wellwelwel/lagune",
       "sourceType": "github",
       "skillPath": "skills/lagune-prove/SKILL.md",
-      "computedHash": "a94819d422972cb269ff4cbc842d702272f002011ad04f9363b68a8bb18786d4"
+      "computedHash": "d5bc6d9e972de998f8aa577fdba0a8bd3cd0517cec1754002ef145ece2af10de"
     },
     "lagune-repair": {
       "source": "wellwelwel/lagune",
       "sourceType": "github",
       "skillPath": "skills/lagune-repair/SKILL.md",
-      "computedHash": "f9d78fe50421a8978f5715b8182172fd2d1bdb3995ac19a9c13e6b81253f9b44"
+      "computedHash": "b24a8b67ef1eb21801266aa1e63ff09a4cfdc46c44c3bcfc905360e7c0ab9aa8"
     },
     "lagune-specialize": {
       "source": "wellwelwel/lagune",
       "sourceType": "github",
       "skillPath": "skills/lagune-specialize/SKILL.md",
-      "computedHash": "8d5b5c79ac267b8300f5d0f816243da3a1f70bedb033d6de96ec6e3c3b74def6"
+      "computedHash": "8c0e60c3048ba9dd5a828eea5adea49974e9a83ef4825ecf237d04829def7efc"
     },
     "lagune-verify": {
       "source": "wellwelwel/lagune",
       "sourceType": "github",
       "skillPath": "skills/lagune-verify/SKILL.md",
-      "computedHash": "69e7dfd539b08f746f833fff97ce9a3b3956967bfe48b6e7a9deb23f3ad80f52"
+      "computedHash": "42e993b29758d70330134ca52b44f360753d150cc49ef516e7bb61bbff2411ca"
     },
     "testing": {
       "source": "wellwelwel/skills",
