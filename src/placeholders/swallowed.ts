@@ -23,6 +23,8 @@ export const findSwallowedPlaceholder = (
 ): number => {
   let position = findNextSwallowed(sql, start, modeFlags);
 
+  if ((modeFlags & scanFlag.positionalReading) !== 0) return position;
+
   while (position !== -1) {
     let end = position + 1;
 

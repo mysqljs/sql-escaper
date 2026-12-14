@@ -716,6 +716,8 @@ A query without a placeholder is returned as written with no values, whatever `v
 
 With `noBackslashEscapes` set in the [SQL mode](#sql-mode), a quote after an odd number of backslashes throws the same `TypeError` as in `format` only when a placeholder follows it, since only then could the two modes place a value differently.
 
+Around executable comments and optimizer hints, it throws a `TypeError` with the code `ERR_SQL_ESCAPER_AMBIGUOUS_SQL` for a placeholder that servers read differently, as [Executable comments](#executable-comments) and [Dollar-quoted text](#dollar-quoted-text) detail. It still converts a placeholder in the version of an executable comment, which `format` rejects since the value it writes there would decide which servers run the comment.
+
 ---
 
 ### Unsafe uses
@@ -943,7 +945,7 @@ As an identifier (`??`, `escapeId`, or a `Map` key), `NaN` is a name like any ot
 
 Executable comments (`/*! */` and `/*M! */`) and optimizer hints (`/*+ */`) are read as SQL, so their placeholders are replaced, even in a `/*M! */`, which **MySQL** always skips. This includes the reversed `/*!!NNNNN */` and `/*M!!NNNNN */`, which **MariaDB** 13.0 and later run only when their version is lower than `NNNNN`. A `/*M! */` that every server ends right before `*`, as in `/*M! STRAIGHT_JOIN */*`, stays the plain comment **MySQL** reads.
 
-A server may still skip any of these as a plain comment, so `format` throws a `TypeError` when `*/` or `/*` could end the comment somewhere else: in a value written inside it, `raw` included, or in a string, identifier, or line comment inside it that a placeholder follows. When a value is left over, a placeholder that `format` leaves as it is counts too if a server that skips the comment reads it as SQL.
+A server may still skip an executable comment as a plain comment. Every server ends an optimizer hint at its first `*/`, whether it runs the hint or skips it, so a quote, a backtick, `#`, or `--` inside a hint never hides that `*/` from any server. `format` throws a `TypeError` when `*/` or `/*` could end the comment somewhere else: in a value written inside it, `raw` included, or in a string, identifier, or line comment inside it that a placeholder follows. When a value is left over, a placeholder that `format` leaves as it is counts too if a server that ends the comment there reads it as SQL.
 
 `format` also throws for a placeholder in the version of an executable comment, since its value would decide which servers run the comment.
 
@@ -955,7 +957,7 @@ Servers do not nest these comments alike:
 - A skipped versioned comment holds exactly one nested comment of any kind.
 - An optimizer hint, like a `/*M! */` on **MySQL**, holds none.
 
-`format` throws for every placeholder after a `*/` that servers read as the end of different comments. It also throws for a placeholder after a `*/*` that ends a comment, or after a `/*/` that ends one which does not nest, since a server ends the comment there but `format` reads the start of another. `toPositional` converts the placeholders that a server reads as SQL after such a `*/*` or `/*/`.
+`format` throws for every placeholder after a `*/` that servers read as the end of different comments. It also throws for a placeholder after a `*/*` that ends a comment, or after a `/*/` that ends one which does not nest, since a server ends the comment there but `format` reads the start of another. `toPositional` converts the placeholders that a server reads as SQL after such a `*/*` or `/*/` and throws for one that only `format` reads there, and it throws for a placeholder after a `*/` that servers read as the end of different comments only where one of them skips the text that another reads as SQL.
 
 #### Values that start a comment
 
@@ -976,7 +978,7 @@ So that no value lands where one server reads text and another reads SQL, `forma
 
 **MySQL** also accepts a routine body written as a string, so the whole body can be a value, as in `CREATE PROCEDURE greet() LANGUAGE JAVASCRIPT AS ?`.
 
-`toPositional` leaves the placeholders inside dollar-quoted text as written, and throws the same `TypeError` as `format` for a placeholder after text or a `$` that servers read differently.
+`toPositional` leaves the placeholders inside dollar-quoted text as written, and throws the same `TypeError` as `format` for a placeholder after text or a `$` that servers read differently. Inside an optimizer hint, or an executable comment that a server may skip, a `*/` in such text ends the comment for a server that does not read the text, and a `/*` nests one in a versioned comment that it skips, so `toPositional` throws for a placeholder past it that both that server and `format` read.
 
 ---
 

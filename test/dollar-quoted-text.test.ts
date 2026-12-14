@@ -405,6 +405,12 @@ describe('Dollar-quoted text: toPositional rejects a placeholder after text or a
       position: 32,
       start: 16,
     },
+    {
+      name: 'a name that only servers without dollar-quoted text read, past a comment that opens inside the text and ends inside later text',
+      sql: 'SELECT 1 $$ /* $$ $$/*/ , :a',
+      position: 26,
+      start: 9,
+    },
   ];
   const afterDollarSign: Omit<Rejection, 'values'>[] = [
     {
@@ -451,6 +457,15 @@ describe('Dollar-quoted text: toPositional rejects a placeholder after text or a
       () => toPositional("SELECT :a, $$ ' $$, :b", values),
       placeholderAfterDollarQuotedTextAt(20, 11)
     );
+  });
+
+  it('should leave a question mark in a string after text that holds a whole string, since every server reads that string alike', () => {
+    const actual = toPositional("SELECT $a$ 'x' $a$ , 'y?'", {});
+
+    assert.deepStrictEqual(actual, {
+      sql: "SELECT $a$ 'x' $a$ , 'y?'",
+      values: [],
+    });
   });
 });
 

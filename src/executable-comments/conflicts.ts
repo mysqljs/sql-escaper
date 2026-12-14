@@ -6,6 +6,7 @@ export const commentConflict = {
   overlappingEnd: 1,
   overlappingStart: 2,
   divergentEnd: 3,
+  delimiterInDollarQuotedText: 4,
 } as const;
 
 const writesCommentDelimiter = (
@@ -60,6 +61,12 @@ export const rejectCommentConflict = (
       throw ambiguousSql(
         new TypeError(
           `argument sql has ${sql.slice(position, position + 2)} at position ${position} in a string, identifier, or line comment inside an executable comment or optimizer hint, which a server that skips the comment reads as comment syntax: remove it from the comment`
+        )
+      );
+    case commentConflict.delimiterInDollarQuotedText:
+      throw ambiguousSql(
+        new TypeError(
+          `argument sql has ${sql.slice(position, position + 2)} at position ${position} in dollar-quoted text inside an executable comment or optimizer hint, which a server that skips the comment reads as comment syntax: move the text out of the comment`
         )
       );
     case commentConflict.overlappingEnd:

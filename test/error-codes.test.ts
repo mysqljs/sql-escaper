@@ -218,6 +218,14 @@ const ambiguousSql: CodedCall[] = [
     call: () => format("SELECT 1 /*!99999 '*/', ? */", ['x']),
   },
   {
+    name: 'a */ in a string inside an executable comment, before a name in toPositional',
+    call: () => toPositional("SELECT /*!40101 '*/' */ :id", { id: 1 }),
+  },
+  {
+    name: 'a */ in dollar-quoted text inside an optimizer hint, before a name in toPositional',
+    call: () => toPositional('SELECT /*+ $$ */ 1 , :id', { id: 1 }),
+  },
+  {
     name: 'a */* that ends an optimizer hint',
     call: () => format('SELECT /*+ BKA(t) */* FROM t WHERE id = ?', [7]),
   },

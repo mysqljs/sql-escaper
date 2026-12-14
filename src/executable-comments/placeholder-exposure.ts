@@ -1,12 +1,36 @@
-import type { CommentReader } from '../types.js';
-import { scanFlag } from '../mode-flags.js';
+import type { AmbiguousQuoteChecks, CommentReader } from '../types.js';
+import { scanFlag, sqlModeFlag } from '../mode-flags.js';
+import {
+  createAmbiguousQuoteChecks,
+  findNextNamedOrPositional,
+} from '../placeholders/named.js';
 import { findSwallowedPlaceholder } from '../placeholders/swallowed.js';
-import { indexOfExecutableCommentOpener } from '../scanning/comment-syntax.js';
-import { rejectCommentConflict } from './conflicts.js';
-import { createCommentReader } from './reader-state.js';
-import { advanceReader, locateInComments } from './reader.js';
+import { charCode } from '../scanning/characters.js';
+import {
+  indexOfExecutableCommentOpener,
+  indexOfHiddenCommentDelimiter,
+  opensExecutableComment,
+} from '../scanning/comment-syntax.js';
+import {
+  dollarSign,
+  findOpenedTagEnd,
+  findTextEnd,
+  holdsContextDelimiter,
+} from '../scanning/dollar-tags.js';
+import { skipSqlContext } from '../scanning/sql-context.js';
+import { commentConflict, rejectCommentConflict } from './conflicts.js';
+import { createCommentReader, recordConflict } from './reader-state.js';
+import {
+  advanceReader,
+  isOutsideEveryComment,
+  locateInComments,
+  nextOpenerFrom,
+  readAt,
+} from './reader.js';
+import { NESTING_STATES, SKIPPING_STATES } from './reading-states.js';
+import { passSkippingReadings } from './skipped-text.js';
+import { stackedSkipperNests } from './stacked-comments.js';
 
-// Blanks the / of each */* and /*/ at which a server ends a comment and goes on reading SQL
 export const maskOverlappingSlashes = (
   sql: string,
   modeFlags: number,
@@ -27,22 +51,7 @@ export const maskOverlappingSlashes = (
 
   advanceReader(reader, sql.length, false);
 
-  const slashes = reader.overlappingSlashes;
-  const count = slashes.length;
-
-  if (count === 0) return sql;
-
-  let masked = '';
-  let chunkStart = 0;
-
-  for (let index = 0; index < count; index++) {
-    const slash = slashes[index]!;
-
-    masked += sql.slice(chunkStart, slash) + ' ';
-    chunkStart = slash + 1;
-  }
-
-  return masked + sql.slice(chunkStart);
+  return commentReading.blankOverlappingSlashes(reader);
 };
 
 export const rejectSwallowedPlaceholder = (
@@ -56,7 +65,7 @@ export const rejectSwallowedPlaceholder = (
   if (position !== -1) locateInComments(commentReader, position);
 };
 
-// Rejects a placeholder that format reads in a string, identifier, or line comment, but that a server reads as SQL after it skipped a comment up to a */ hidden there
+// Rejects a placeholder that format reads in a string, identifier, or line comment, or under positionalReading in dollar-quoted text, but that a server reads as SQL after it skipped a comment up to a */ hidden there
 export const rejectExposedPlaceholder = (
   sql: string,
   modeFlags: number,
@@ -65,7 +74,13 @@ export const rejectExposedPlaceholder = (
 ): void => {
   const firstEnd = sql.indexOf('*/', start);
 
-  if (firstEnd === -1 || sql.indexOf('?', firstEnd + 2) === -1) return;
+  if (
+    firstEnd === -1 ||
+    (sql.indexOf('?', firstEnd + 2) === -1 &&
+      ((modeFlags & scanFlag.positionalReading) === 0 ||
+        sql.indexOf(':', firstEnd + 2) === -1))
+  )
+    return;
 
   const reader = createCommentReader(
     sql,
@@ -74,7 +89,10 @@ export const rejectExposedPlaceholder = (
   );
 
   reader.exposedPlaceholder = -1;
-  advanceReader(reader, sql.length, false);
+
+  if ((modeFlags & scanFlag.positionalReading) === 0)
+    advanceReader(reader, sql.length, false);
+  else commentReading.readToEnd(reader);
 
   if (reader.exposedPlaceholder !== -1)
     rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
@@ -96,9 +114,266 @@ export const rejectPlaceholderPastAmbiguousQuotes = (
   rejectExposedPlaceholder(sql, scanFlags, firstOpener, start);
 };
 
-export const maskForPositional = (sql: string, modeFlags: number): string =>
-  maskOverlappingSlashes(
-    sql,
-    modeFlags,
-    indexOfExecutableCommentOpener(sql, 0)
-  );
+/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, and the blanking of overlapping slashes that both use. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
+export const commentReading = {
+  // What may open a string, an identifier, dollar-quoted text, or a comment, or end a comment: walking the characters by hand instead cost toPositional 5.5% more CPU instructions on Node for a query with an optimizer hint and an executable comment
+  contextOrCommentEnd: /['"`#$]|--|\/\*|\*\//g,
+
+  // Every server ends each executable comment and optimizer hint where format does and reads on as SQL when the only comments that open in it are plain ones in a /*! comment, no string, identifier, line comment, or dollar-quoted text in it holds a */ or a /*, and no * follows its */
+  mayReadDifferently: (
+    sql: string,
+    firstOpener: number,
+    modeFlags: number
+  ): boolean => {
+    const search = commentReading.contextOrCommentEnd;
+    let opener = firstOpener;
+
+    while (opener !== -1) {
+      let end = -1;
+
+      search.lastIndex = opener + 2;
+
+      while (search.test(sql)) {
+        const matchEnd = search.lastIndex;
+        const lastCode = sql.charCodeAt(matchEnd - 1);
+
+        if (lastCode === charCode.slash) {
+          end = matchEnd - 2;
+          break;
+        }
+
+        if (lastCode === charCode.asterisk) {
+          const nestedEnd = commentReading.endOfNestedComment(
+            sql,
+            opener,
+            matchEnd - 2
+          );
+
+          if (nestedEnd === -1) return true;
+
+          search.lastIndex = nestedEnd;
+          continue;
+        }
+
+        const contextStart =
+          lastCode === charCode.dash ? matchEnd - 2 : matchEnd - 1;
+        const contextEnd = skipSqlContext(sql, contextStart, modeFlags);
+
+        if (contextEnd === -1) {
+          search.lastIndex = contextStart + 1;
+          continue;
+        }
+
+        if (
+          contextEnd < -1 ||
+          indexOfHiddenCommentDelimiter(sql, contextStart, contextEnd, true) !==
+            -1
+        )
+          return true;
+
+        search.lastIndex = contextEnd;
+      }
+
+      if (end === -1 || sql.charCodeAt(end + 2) === charCode.asterisk)
+        return true;
+
+      opener = indexOfExecutableCommentOpener(sql, end + 2);
+    }
+
+    return false;
+  },
+
+  // Every server ends a plain comment nested in a /*! comment at its first */ when no /* opens in it, whether it runs the /*! comment or skips it as a versioned one. Returns the end of the nested comment, or -1
+  endOfNestedComment: (sql: string, opener: number, start: number): number => {
+    if (
+      sql.charCodeAt(opener + 2) !== charCode.exclamation ||
+      opensExecutableComment(sql, start)
+    )
+      return -1;
+
+    const end = sql.indexOf('*/', start + 2);
+
+    return end === -1 || sql.lastIndexOf('/*', end - 1) !== start
+      ? -1
+      : end + 2;
+  },
+
+  // Blanks the / of each */* and /*/ at which a server ends a comment and goes on reading SQL, once the reader has read the whole query
+  blankOverlappingSlashes: (reader: CommentReader): string => {
+    const sql = reader.sql;
+    const slashes = reader.overlappingSlashes;
+    const count = slashes.length;
+
+    if (count === 0) return sql;
+
+    let masked = '';
+    let chunkStart = 0;
+
+    for (let index = 0; index < count; index++) {
+      const slash = slashes[index]!;
+
+      masked += sql.slice(chunkStart, slash) + ' ';
+      chunkStart = slash + 1;
+    }
+
+    return masked + sql.slice(chunkStart);
+  },
+
+  createQuoteChecks: (sql: string, modeFlags: number): AmbiguousQuoteChecks =>
+    createAmbiguousQuoteChecks(
+      sql,
+      modeFlags,
+      maskOverlappingSlashes(
+        sql,
+        modeFlags & ~sqlModeFlag.noBackslashEscapes,
+        indexOfExecutableCommentOpener(sql, 0)
+      )
+    ),
+
+  // Reads the whole query as toPositional does, unless every server ends each comment at its first */ and reads on as SQL
+  read: (sql: string, modeFlags: number): CommentReader | undefined => {
+    const firstOpener = indexOfExecutableCommentOpener(sql, 0);
+
+    if (!commentReading.mayReadDifferently(sql, firstOpener, modeFlags))
+      return undefined;
+
+    const reader = createCommentReader(
+      sql,
+      (modeFlags & ~scanFlag.skipDollarQuotedText) | scanFlag.positionalReading,
+      firstOpener
+    );
+
+    commentReading.readToEnd(reader);
+
+    return reader;
+  },
+
+  // Reads as advanceReader does, and at each $ also reads the dollar-quoted text that starts there as MySQL 8.1 and later do, while format's reading of each character inside goes on
+  readToEnd: (reader: CommentReader): void => {
+    const sql = reader.sql;
+    const length = sql.length;
+    let position = reader.position;
+    let textEnd = -1;
+
+    while (position < length) {
+      if (
+        isOutsideEveryComment(reader) &&
+        nextOpenerFrom(reader, position) === -1
+      ) {
+        position = length;
+        break;
+      }
+
+      if (sql.charCodeAt(position) === charCode.dollar && position >= textEnd)
+        textEnd = commentReading.readDollarQuotedText(
+          reader,
+          position,
+          position === textEnd
+        );
+
+      position = readAt(reader, position);
+    }
+
+    reader.position = position;
+  },
+
+  // A server that skips the comment around dollar-quoted text ends or nests that comment at a */ or /* in the text. Returns where the text ends, -1 for a $ in a name, or the end of the query past a $ from which servers read the rest differently, where toPositional's search stops reading such text
+  readDollarQuotedText: (
+    reader: CommentReader,
+    dollar: number,
+    followsText: boolean
+  ): number => {
+    const sql = reader.sql;
+    const tagEnd = findOpenedTagEnd(sql, dollar, followsText);
+
+    if (tagEnd === dollarSign.inName) return -1;
+    if (tagEnd === dollarSign.divergent) return sql.length;
+
+    const closingEnd = findTextEnd(sql, dollar, tagEnd);
+    const textEnd =
+      closingEnd === -1 ||
+      holdsContextDelimiter(sql, dollar, tagEnd, closingEnd)
+        ? sql.length
+        : closingEnd;
+    const states = reader.mySqlStates | reader.mariaDbStates;
+    const readingSkips = (states & SKIPPING_STATES) !== 0;
+
+    if (!readingSkips && reader.stackedSkippableDepth === 0) return textEnd;
+
+    const bodyEnd = closingEnd === -1 ? sql.length : closingEnd;
+    const delimiter = indexOfHiddenCommentDelimiter(
+      sql,
+      dollar,
+      bodyEnd,
+      (states & NESTING_STATES) !== 0 || stackedSkipperNests(reader)
+    );
+
+    if (delimiter === -1) return textEnd;
+
+    recordConflict(
+      reader,
+      delimiter,
+      commentConflict.delimiterInDollarQuotedText
+    );
+
+    if (readingSkips && reader.exposedPlaceholder === -1) {
+      passSkippingReadings(reader, dollar, bodyEnd, false);
+      passSkippingReadings(reader, dollar, bodyEnd, true);
+
+      const exposed = reader.exposedPlaceholder;
+      let placeholder =
+        exposed === -1
+          ? -1
+          : findNextNamedOrPositional(sql, dollar, reader.modeFlags);
+
+      while (placeholder >= 0 && placeholder < exposed)
+        placeholder = findNextNamedOrPositional(
+          sql,
+          placeholder + 1,
+          reader.modeFlags
+        );
+
+      // format refuses only a placeholder it reads, and so fills, in the text
+      if (placeholder !== exposed) reader.exposedPlaceholder = -1;
+    }
+
+    return textEnd;
+  },
+
+  // Throws, once toPositional has converted every placeholder up to `end`, where format throws for the same reading: as format does for a placeholder that only format reads after a */* or /*/, for a placeholder after a conflict that toPositional cannot read past, and for one that toPositional leaves as written but a server reads as SQL past a hidden */
+  rejectReadDifferently: (
+    reader: CommentReader,
+    end: number,
+    readsFormatOnly: boolean
+  ): void => {
+    const sql = reader.sql;
+
+    if (readsFormatOnly) {
+      const formatReader = createCommentReader(
+        sql,
+        reader.modeFlags & ~scanFlag.positionalReading,
+        indexOfExecutableCommentOpener(sql, 0)
+      );
+
+      advanceReader(formatReader, end, true);
+      rejectCommentConflict(
+        sql,
+        formatReader.conflict,
+        formatReader.conflictPosition
+      );
+    }
+
+    const conflictPosition = reader.conflictPosition;
+
+    if (conflictPosition === -1) return;
+    if (conflictPosition < end)
+      rejectCommentConflict(sql, reader.conflict, conflictPosition);
+
+    rejectExposedPlaceholder(
+      sql,
+      reader.modeFlags,
+      indexOfExecutableCommentOpener(sql, 0),
+      end
+    );
+  },
+};

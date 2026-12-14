@@ -26,7 +26,7 @@ export const executableCommentLocation = {
   inVersion: 5,
 } as const;
 
-const readAt = (reader: CommentReader, at: number): number => {
+export const readAt = (reader: CommentReader, at: number): number => {
   const sql = reader.sql;
   const code = sql.charCodeAt(at);
 
@@ -52,11 +52,14 @@ const readAt = (reader: CommentReader, at: number): number => {
   return contextEnd;
 };
 
-const isOutsideEveryComment = (reader: CommentReader): boolean =>
+export const isOutsideEveryComment = (reader: CommentReader): boolean =>
   reader.stackedDepth === 0 &&
   ((reader.mySqlStates | reader.mariaDbStates) & ~readingState.outside) === 0;
 
-const nextOpenerFrom = (reader: CommentReader, position: number): number => {
+export const nextOpenerFrom = (
+  reader: CommentReader,
+  position: number
+): number => {
   if (reader.nextOpener !== -1 && reader.nextOpener < position)
     reader.nextOpener = indexOfExecutableCommentOpener(reader.sql, position);
 
