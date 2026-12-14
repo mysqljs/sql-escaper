@@ -16,6 +16,7 @@ import {
   createTextGenerator,
 } from './generator.js';
 import { nameBatch } from './names.js';
+import { parameterFailuresOf, printParameters } from './parameters.js';
 import { describePlanTally } from './plans.js';
 import { routineBatch } from './routines.js';
 import { ServerFailure } from './servers.js';
@@ -47,14 +48,14 @@ const texts = readOverride('JUDGE_TEXTS', 1, Number.MAX_SAFE_INTEGER);
 const isOverridden = seed !== null || texts !== null;
 // Under this many texts, chance alone can take a server under its floor, or leave a batch nothing to check
 const minimumTexts = 1000;
-// Each floor is a share of every query the batch formats, one for each text and kind of canary, set about three quarters of the lowest share a server reaches with the default seed and texts
+// Each floor is set about three quarters of a share reached with the default seed and texts: for answered and intact, the lowest share a server reaches of every query the batch formats, one for each text and kind of canary, and for prepared, the share of texts every server prepares
 const batches = [
   {
     ...valueBatch,
     title: 'format and servers in the default mode',
     seed: 11,
     total: 60_000,
-    floors: { answered: 0.25, intact: 0.49 },
+    floors: { answered: 0.25, intact: 0.49, prepared: 0.35 },
     sqlMode: undefined,
     serverModes: [],
     canaryKinds: ['quote', 'comment'],
@@ -65,7 +66,7 @@ const batches = [
     title: 'noBackslashEscapes on servers with NO_BACKSLASH_ESCAPES',
     seed: 13,
     total: 20_000,
-    floors: { answered: 0.26, intact: 0.48 },
+    floors: { answered: 0.26, intact: 0.48, prepared: 0.35 },
     sqlMode: { noBackslashEscapes: true },
     serverModes: ['NO_BACKSLASH_ESCAPES'],
     canaryKinds: ['quote', 'backslash'],
@@ -76,7 +77,7 @@ const batches = [
     title: 'noBackslashEscapes on servers in the default mode',
     seed: 14,
     total: 20_000,
-    floors: { answered: 0.26, intact: 0.49 },
+    floors: { answered: 0.26, intact: 0.49, prepared: 0.31 },
     sqlMode: { noBackslashEscapes: true },
     serverModes: [],
     canaryKinds: ['quote', 'backslash'],
@@ -87,7 +88,7 @@ const batches = [
     title: 'more reversed comments in the default mode',
     seed: 15,
     total: 20_000,
-    floors: { answered: 0.25, intact: 0.48 },
+    floors: { answered: 0.25, intact: 0.48, prepared: 0.32 },
     sqlMode: undefined,
     serverModes: [],
     canaryKinds: ['quote', 'comment'],
@@ -111,7 +112,7 @@ const batches = [
     title: 'ansiQuotes on servers with ANSI_QUOTES',
     seed: 19,
     total: 20_000,
-    floors: { answered: 0.25, intact: 0.49 },
+    floors: { answered: 0.25, intact: 0.49, prepared: 0.34 },
     sqlMode: { ansiQuotes: true },
     serverModes: ['ANSI_QUOTES'],
     canaryKinds: ['doubleQuote', 'comment'],
@@ -123,7 +124,7 @@ const batches = [
       'ansiQuotes and noBackslashEscapes on servers with ANSI_QUOTES and NO_BACKSLASH_ESCAPES',
     seed: 21,
     total: 20_000,
-    floors: { answered: 0.3, intact: 0.56 },
+    floors: { answered: 0.3, intact: 0.56, prepared: 0.35 },
     sqlMode: { ansiQuotes: true, noBackslashEscapes: true },
     serverModes: ['ANSI_QUOTES', 'NO_BACKSLASH_ESCAPES'],
     canaryKinds: ['doubleQuote', 'backslash'],
@@ -160,6 +161,11 @@ const floorFailuresOf = (batch, name, tally) => {
   ];
 };
 
+const preparedFloorFailureOf = (batch, { preparedByEveryServer }) =>
+  preparedByEveryServer >= batch.floors.prepared * batch.total
+    ? null
+    : `every server prepared ${preparedByEveryServer} of the ${batch.total} texts the batch generated, ${percent(preparedByEveryServer / batch.total)}, under the batch's floor of ${percent(batch.floors.prepared)}`;
+
 const failuresOf = (batch, report) => {
   const { sessions, tallies, planTally } = report;
   const isSampled = batch.total >= minimumTexts;
@@ -170,6 +176,12 @@ const failuresOf = (batch, report) => {
       ({ key, value, expected }) => `${key} is ${value}, not ${expected}`
     ),
     ...batch.formatFailuresOf(report),
+    ...(report.parameters === undefined
+      ? []
+      : [
+          ...parameterFailuresOf(report.parameters),
+          isSampled ? preparedFloorFailureOf(batch, report.parameters) : null,
+        ]),
     ...sessions.flatMap(({ name }, index) => [
       ...(isSampled ? floorFailuresOf(batch, name, tallies[index]) : []),
       batch.failureOf(name, tallies[index], isSampled),
@@ -205,6 +217,9 @@ const printBatch = (batch, report, seconds) => {
   console.table(serverCountsOf(batch, report));
 
   for (const finding of findings) console.log(JSON.stringify(finding));
+
+  if (report.parameters !== undefined)
+    printParameters(batch, report.parameters);
 };
 
 const stopOnSignal = (signal) => {

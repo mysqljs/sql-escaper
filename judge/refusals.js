@@ -23,19 +23,32 @@ export const describeError = (error) =>
     ? `${error.name}${codeInBrackets(error)}: ${error.message}`
     : `a thrown ${typeof error}`;
 
-/** A call to format, or to the format of a plan, that returned something other than a string. */
-class NotStringError extends Error {}
+/** A call to format, to the format of a plan, or to toPositional that returned something other than what the judge reads. */
+class UnexpectedResultError extends Error {}
 
 const describeReturned = (value) =>
   value === undefined || value === null
     ? String(value)
     : `a value of type ${typeof value}`;
 
-/** Throws a `NotStringError` that names the caller, unless the outcome is a string or an error. */
+/** Throws an `UnexpectedResultError` that names the caller, unless the outcome is a string or an error. */
 export const expectString = (outcome, caller) => {
   if (!outcome.threw && typeof outcome.result !== 'string')
-    throw new NotStringError(
-      `${caller} returned ${describeReturned(outcome.result)}`
+    throw new UnexpectedResultError(
+      `${caller} returned ${describeReturned(outcome.result)}, where the judge reads only a string`
+    );
+};
+
+/** Throws an `UnexpectedResultError` unless toPositional returned an object with the query as a string and the values as an array. */
+export const expectPositionalQuery = (result) => {
+  if (
+    typeof result !== 'object' ||
+    result === null ||
+    typeof result.sql !== 'string' ||
+    !Array.isArray(result.values)
+  )
+    throw new UnexpectedResultError(
+      `toPositional returned ${describeReturned(result)}, where the judge reads only an object with the query as a string and the values as an array`
     );
 };
 
@@ -59,15 +72,18 @@ const describeNonRefusal = (error) => {
 };
 
 /** Returns the code of the package's refusal, or stops the judge with the batch, the template, the values, and the error, for an error that is no refusal. */
-const expectRefusal = (error, { title, template, values }) => {
+export const expectRefusal = (
+  error,
+  { title, template, values, caller = 'format' }
+) => {
   const code = refusalCodeOf(error);
 
   if (code !== undefined) return code;
 
   const failure =
-    error instanceof NotStringError
-      ? `${error.message}, where the judge reads only a string: fix the package`
-      : `format threw ${describeNonRefusal(error)}`;
+    error instanceof UnexpectedResultError
+      ? `${error.message}: fix the package`
+      : `${caller} threw ${describeNonRefusal(error)}`;
 
   throw new Error(
     `${title}: ${failure}\ntemplate: ${JSON.stringify(template)}\nvalues: ${JSON.stringify(values)}\nerror: ${describeError(error)}`,

@@ -1,4 +1,5 @@
 import { canaries, readRow } from './canaries.js';
+import { checkParameters, createParameterReport } from './parameters.js';
 import { createPlanCheck, createPlanTally } from './plans.js';
 import { createRefusalTally, formatFirstWritten } from './refusals.js';
 import { closeSessions, openSessions, resultOf } from './servers.js';
@@ -49,9 +50,38 @@ const tallyResults = (report, query, results) => {
   }
 };
 
+const runCanaries = async (batch, report, template) => {
+  for (const kind of batch.canaryKinds) {
+    const { sql, code } = formatWithCanaries(
+      batch,
+      report.planTally,
+      template,
+      kind
+    );
+
+    if (sql === undefined) {
+      report.formatting.refused[code]++;
+      continue;
+    }
+
+    if (sql === template) {
+      report.formatting.unchanged++;
+      continue;
+    }
+
+    const results = await Promise.all(
+      report.sessions.map((session) => resultOf(session, sql))
+    );
+
+    report.formatting.written++;
+    tallyResults(report, { kind, template, sql }, results);
+  }
+};
+
 const runValueBatch = async (batch) => {
   const nextText = batch.createTexts(batch.seed);
   const sessions = await openSessions(batch.serverModes);
+  const preparing = await openSessions(batch.serverModes);
   const report = {
     sessions,
     formatting: { refused: createRefusalTally(), unchanged: 0, written: 0 },
@@ -64,40 +94,22 @@ const runValueBatch = async (batch) => {
       readAsSql: 0,
     })),
     findings: [],
+    parameters: createParameterReport(batch, preparing),
   };
 
   try {
     for (let round = 0; round < batch.total; round++) {
       const template = nextText();
 
-      for (const kind of batch.canaryKinds) {
-        const { sql, code } = formatWithCanaries(
-          batch,
-          report.planTally,
-          template,
-          kind
-        );
-
-        if (sql === undefined) {
-          report.formatting.refused[code]++;
-          continue;
-        }
-
-        if (sql === template) {
-          report.formatting.unchanged++;
-          continue;
-        }
-
-        const results = await Promise.all(
-          sessions.map((session) => resultOf(session, sql))
-        );
-
-        report.formatting.written++;
-        tallyResults(report, { kind, template, sql }, results);
-      }
+      // Each server prepares the template on a connection of its own while it runs the canaries
+      await Promise.all([
+        runCanaries(batch, report, template),
+        checkParameters(batch, report.parameters, template),
+      ]);
     }
   } finally {
     closeSessions(sessions);
+    closeSessions(preparing);
   }
 
   return report;

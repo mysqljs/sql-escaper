@@ -105,6 +105,19 @@ const endsSession = (family, { sqlState, errno }) =>
   sqlState === '70100' ||
   (family === 'MySQL' && mySqlEndingErrnos.includes(errno));
 
+/** Returns when the server rejected the query, and throws a `ServerFailure` for an error that ends the session or interrupts the query, which is no rejection. */
+const expectRejection = ({ name, family }, error) => {
+  if (typeof error.sqlState !== 'string' || error.fatal === true)
+    throw new ServerFailure(`${name} stopped answering: ${error.message}`, {
+      cause: error,
+    });
+  if (endsSession(family, error))
+    throw new ServerFailure(
+      `${name} ended the session or interrupted the query: ${error.message}`,
+      { cause: error }
+    );
+};
+
 /** Runs a formatted query, and returns its result, or null when the server rejects it: an error that ends the session or interrupts the query is no rejection, but a failure of the server. */
 export const runFormattedQuery = async (
   { name, family, connection },
@@ -113,18 +126,30 @@ export const runFormattedQuery = async (
   try {
     return await connection.query(query);
   } catch (error) {
-    if (typeof error.sqlState !== 'string' || error.fatal === true)
-      throw new ServerFailure(`${name} stopped answering: ${error.message}`, {
-        cause: error,
-      });
-    if (endsSession(family, error))
-      throw new ServerFailure(
-        `${name} ended the session or interrupted the query: ${error.message}`,
-        { cause: error }
-      );
+    expectRejection({ name, family }, error);
 
     return null;
   }
+};
+
+/** Prepares a query on the server, which runs nothing, and returns how many parameters the server reads in it, or null when the server rejects it. */
+export const countParameters = async ({ name, family, connection }, sql) => {
+  let prepared;
+
+  try {
+    prepared = await connection.prepare(sql);
+  } catch (error) {
+    expectRejection({ name, family }, error);
+
+    return null;
+  }
+
+  // The count comes from the server's reply, and a statement prepared by hand stays open on the server, which limits how many are open, until it is closed
+  const count = prepared.statement.parameterCount;
+
+  await prepared.close();
+
+  return count;
 };
 
 /** The first row and the fields of what a formatted query returns, or null when the server rejects it. */
