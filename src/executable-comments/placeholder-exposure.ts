@@ -396,7 +396,7 @@ export const commentReading = {
     commentReader: CommentReader | undefined,
     sql: string,
     blanksSlashes: boolean,
-    stoppedAtQuote: boolean,
+    searchStopped: boolean,
     modeFlags: number
   ): void => {
     const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
@@ -410,7 +410,7 @@ export const commentReading = {
         );
       commentReading.rejectReadPastSlashStar(commentReader!, inModeFlags);
     }
-    if (stoppedAtQuote && declaresMode)
+    if (searchStopped && declaresMode)
       commentReading.rejectEscapedReadPastSlashStar(sql, inModeFlags);
   },
 
