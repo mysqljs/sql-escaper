@@ -62,7 +62,7 @@ export const toPositional = (
     scanFlag.reportAmbiguousCommentEnd |
     scanFlag.skipDollarQuotedText;
   const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
-  const openersBefore = executableOpenersScanned;
+  const openersBefore = executableOpenersScanned.count;
   let ambiguousQuoteChecks: AmbiguousQuoteChecks | undefined;
   let placeholderPosition = findNextNamedOrPositional(sql, 0, modeFlags);
 
@@ -75,7 +75,7 @@ export const toPositional = (
     );
   }
 
-  let commentsUnread = executableOpenersScanned === openersBefore;
+  let commentsUnread = executableOpenersScanned.count === openersBefore;
   let commentReader = commentsUnread
     ? undefined
     : commentReading.read(sql, inModeFlags);
@@ -158,7 +158,7 @@ export const toPositional = (
       else if (position > firstOverlap) readsFormatOnly = true;
     }
 
-    if (commentsUnread && executableOpenersScanned !== openersBefore) {
+    if (commentsUnread && executableOpenersScanned.count !== openersBefore) {
       commentsUnread = false;
       commentReader = commentReading.read(sql, inModeFlags);
 

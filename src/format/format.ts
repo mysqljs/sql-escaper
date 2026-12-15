@@ -448,14 +448,15 @@ export const format: (
   const modeFlags = readOptions(options, escapeOptions);
   const valueCount = values.length;
   const dollarSignsBefore = dollarSignsScanned.count;
-  const readsBackslashQuotes =
-    (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0;
-  const openersBefore = readsBackslashQuotes ? executableOpenersScanned : 0;
+  const openersBefore = executableOpenersScanned.count;
   const query = writeQuery(sql, values, modeFlags);
 
   if (dollarSignsScanned.count !== dollarSignsBefore)
     rejectValuesAtDollarQuotedText(sql, modeFlags, valueCount);
-  if (readsBackslashQuotes && executableOpenersScanned !== openersBefore)
+  if (
+    (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0 &&
+    executableOpenersScanned.count !== openersBefore
+  )
     commentReading.rejectAmbiguousQuotePastOverlaps(sql, modeFlags);
 
   return query;
