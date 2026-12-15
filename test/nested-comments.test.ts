@@ -543,6 +543,12 @@ describe('Nested comments: a server that ends a comment at a /*/ right before * 
     );
   });
 
+  it('should write a value left over for the placeholder right after the * of a later /*/* when the first */* or /*/ is a */* that ends an optimizer hint', () => {
+    const actual = format('SELECT 0 /*+ a */* 2 */ /*+ b /*/*? -- */', [1]);
+
+    assert.strictEqual(actual, 'SELECT 0 /*+ a */* 2 */ /*+ b /*/*? -- */');
+  });
+
   it('should write a query whose value formats a query that leaves a value over past a /*/ right before *', () => {
     const value = {
       toString: () => format('SELECT ? /*+ a /*/* 2 */', [1, 2]),
@@ -569,6 +575,21 @@ describe('Nested comments: a server that ends a comment at a /*/ right before * 
     const actual = format('SELECT ? , ? /*+ a /*/* 2 */', values);
 
     assert.strictEqual(actual, 'SELECT 1 , 2 /*+ a /*/* 2 */');
+  });
+
+  it('should write a query whose value catches the refusal of a query that it formats with a value left over past a /*/ right before *', () => {
+    const value = {
+      toString: () => {
+        try {
+          return format('SELECT 0 /*+ a /*/*? -- */', [1]);
+        } catch {
+          return 'refused';
+        }
+      },
+    };
+    const actual = format('SELECT ? , ? /*+ a /*/* 2 */', [value, 2]);
+
+    assert.strictEqual(actual, "SELECT 'refused' , 2 /*+ a /*/* 2 */");
   });
 
   it('should convert a name that every server reads after the * past a /*/ that ends an optimizer hint holding a MariaDB comment', () => {
