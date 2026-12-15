@@ -340,7 +340,6 @@ export const commentReading = {
 
     return slash !== undefined &&
       sql.charCodeAt(slash - 1) !== charCode.asterisk &&
-      sql.charCodeAt(slash + 2) === charCode.slash &&
       sql.charCodeAt(slash + 3) === charCode.asterisk
       ? slash + 3
       : -1;
@@ -361,52 +360,28 @@ export const commentReading = {
     modeFlags: number,
     start: number
   ): void => {
-    const firstOpener = indexOfExecutableCommentOpener(sql, 0);
     const reader = createCommentReader(
       sql,
       modeFlags | scanFlag.reportAmbiguousQuote,
-      firstOpener
+      indexOfExecutableCommentOpener(sql, 0)
     );
 
     advanceReader(reader, sql.length, false);
 
     const slashStar = commentReading.findSlashStar(reader);
 
-    if (slashStar === -1) return;
-
-    let placeholder = findSwallowedPlaceholder(
-      commentReading.blankSlashStar(reader, slashStar),
-      start,
-      modeFlags
-    );
-
     if (
-      placeholder === -1 &&
-      (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0
-    ) {
-      const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
-      const inModeReader = createCommentReader(
-        sql,
-        inModeFlags | scanFlag.reportAmbiguousQuote,
-        firstOpener
-      );
-
-      advanceReader(inModeReader, sql.length, false);
-      placeholder = findSwallowedPlaceholder(
-        commentReading.blankSlashStar(
-          inModeReader,
-          commentReading.findSlashStar(inModeReader)
-        ),
+      slashStar !== -1 &&
+      findSwallowedPlaceholder(
+        commentReading.blankSlashStar(reader, slashStar),
         start,
-        inModeFlags
-      );
-    }
-
-    if (placeholder !== -1)
+        modeFlags
+      ) !== -1
+    )
       rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
   },
 
-  // Throws, once toPositional has read the masked query, where it reads the placeholders past a /*/ right before * otherwise than a server that ends the comment at that /*/ and reads the * as SQL
+  // Throws, once toPositional has read the masked query, where the first placeholder its search reads past a /*/ right before * is not the one it reads with that * read as SQL, as a server that ends the comment at that /*/ does
   rejectReadPastSlashStar: (reader: CommentReader, modeFlags: number): void => {
     const sql = reader.sql;
     const slashStar = commentReading.findSlashStar(reader);
@@ -414,21 +389,16 @@ export const commentReading = {
     if (slashStar === -1) return;
 
     const slash = slashStar - 3;
-    const maskedSql = commentReading.blankOverlappingSlashes(reader);
-    const readMasked = commentReading.blankSlashStar(reader, slashStar);
-    let read = commentReading.findSwallowedAfter(maskedSql, slash, modeFlags);
-    let readByServer = commentReading.findSwallowedAfter(
-      readMasked,
+    const read = commentReading.findSwallowedAfter(
+      commentReading.blankOverlappingSlashes(reader),
       slash,
       modeFlags
     );
-
-    while (read === readByServer && read !== -1) {
-      const end = commentReading.placeholderEnd(sql, read);
-
-      read = findNextSwallowed(maskedSql, end, modeFlags);
-      readByServer = findNextSwallowed(readMasked, end, modeFlags);
-    }
+    const readByServer = commentReading.findSwallowedAfter(
+      commentReading.blankSlashStar(reader, slashStar),
+      slash,
+      modeFlags
+    );
 
     if (read !== readByServer)
       rejectCommentConflict(sql, commentConflict.overlappingStart, slash);
