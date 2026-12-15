@@ -422,6 +422,12 @@ describe('Nested comments: a server that ends a comment at a /*/ right before * 
       error: ambiguousQuoteAt(27),
     },
     {
+      name: 'a value left over for the placeholder that every server reads right after the * past the /*/ that ends an optimizer hint',
+      sql: 'SELECT 0 /*+ a /*/*? -- */',
+      values: [1],
+      error: overlappingCommentStartAt(15),
+    },
+    {
       name: 'a value left over for the placeholder that every server reads after an optimizer hint, at the first */ that servers read otherwise, in an identifier inside an executable comment before it',
       sql: 'SELECT 0 /*!50700 `*/` */ /*+ a /*/* 2 , ? -- */ */',
       values: [1],
@@ -466,6 +472,12 @@ describe('Nested comments: a server that ends a comment at a /*/ right before * 
       values: [1],
       sqlMode: noBackslashEscapes,
       position: 20,
+    },
+    {
+      name: 'a name that every server reads right after the * past the /*/ that ends an optimizer hint',
+      sql: 'SELECT 0 /*+ a /*/*:b -- */',
+      values: { b: 1 },
+      position: 15,
     },
     {
       name: 'a placeholder that a server reading backslash escapes reads after the optimizer hint that a string before it ends in the declared mode, with a placeholder converted before the string',
@@ -513,16 +525,22 @@ describe('Nested comments: a server that ends a comment at a /*/ right before * 
     assert.strictEqual(actual, "SELECT /*! 1 */ /* \\' */ , 1");
   });
 
-  it('should write a value left over when the placeholder written before the optimizer hint is the only one that a server reads', () => {
-    const actual = format('SELECT ? , 0 /*+ a /*/* 2 , 3 -- */ */', [1, 2]);
+  it('should write a value left over when the placeholder written before the optimizer hint is the only one that a server reads, with a ? in a string past the /*/*', () => {
+    const actual = format("SELECT ? , 0 /*+ a /*/* 2 , '?' -- */ */", [1, 2]);
 
-    assert.strictEqual(actual, 'SELECT 1 , 0 /*+ a /*/* 2 , 3 -- */ */');
+    assert.strictEqual(actual, "SELECT 1 , 0 /*+ a /*/* 2 , '?' -- */ */");
   });
 
-  it('should write a value left over when a quote rather than * follows the /*/, since every server reads the placeholder after it in a string', () => {
-    const actual = format("SELECT ? /*+ a /*/' , ? ' -- */", [1, 2]);
+  it('should write a value left over when a quote rather than * follows the first /*/, since every server reads the placeholder after it in a string, even with a /*/* later', () => {
+    const actual = format(
+      "SELECT ? /*+ a /*/' , ? ' , 2 /*+ b /*/* 3 -- */ */",
+      [1, 2]
+    );
 
-    assert.strictEqual(actual, "SELECT 1 /*+ a /*/' , ? ' -- */");
+    assert.strictEqual(
+      actual,
+      "SELECT 1 /*+ a /*/' , ? ' , 2 /*+ b /*/* 3 -- */ */"
+    );
   });
 
   it('should write a query whose value formats a query that leaves a value over past a /*/ right before *', () => {
