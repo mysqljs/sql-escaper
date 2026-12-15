@@ -3,8 +3,12 @@ import { scanFlag, sqlModeFlag } from '../mode-flags.js';
 import {
   createAmbiguousQuoteChecks,
   findNextNamedOrPositional,
+  readNameEnd,
 } from '../placeholders/named.js';
-import { findSwallowedPlaceholder } from '../placeholders/swallowed.js';
+import {
+  findNextSwallowed,
+  findSwallowedPlaceholder,
+} from '../placeholders/swallowed.js';
 import { charCode } from '../scanning/characters.js';
 import {
   indexOfExecutableCommentOpener,
@@ -37,7 +41,8 @@ import { stackedSkipperNests } from './stacked-comments.js';
 export const maskOverlappingSlashes = (
   sql: string,
   modeFlags: number,
-  firstOpener: number
+  firstOpener: number,
+  blanksAsterisks: boolean
 ): string => {
   if (
     firstOpener === -1 ||
@@ -54,7 +59,12 @@ export const maskOverlappingSlashes = (
 
   advanceReader(reader, sql.length, false);
 
-  return commentReading.blankOverlappingSlashes(reader);
+  return blanksAsterisks
+    ? commentReading.blankSlashStar(
+        reader,
+        commentReading.findSlashStar(reader)
+      )
+    : commentReading.blankOverlappingSlashes(reader);
 };
 
 export const rejectSwallowedPlaceholder = (
@@ -109,7 +119,7 @@ export const rejectPlaceholderPastAmbiguousQuotes = (
 ): void => {
   const sql = commentReader.sql;
   const scanFlags = commentReader.modeFlags | scanFlag.readAmbiguousQuoteInMode;
-  const maskedSql = maskOverlappingSlashes(sql, scanFlags, firstOpener);
+  const maskedSql = maskOverlappingSlashes(sql, scanFlags, firstOpener, false);
 
   if (maskedSql !== sql)
     rejectSwallowedPlaceholder(maskedSql, start, scanFlags, commentReader);
@@ -229,7 +239,8 @@ export const commentReading = {
       maskOverlappingSlashes(
         sql,
         modeFlags & ~sqlModeFlag.noBackslashEscapes,
-        indexOfExecutableCommentOpener(sql, 0)
+        indexOfExecutableCommentOpener(sql, 0),
+        false
       )
     ),
 
@@ -257,10 +268,31 @@ export const commentReading = {
 
   // Under noBackslashEscapes, the first quote after an odd number of backslashes that a server which ends a comment at a */* or /*/ reads as SQL, when a placeholder follows it in either mode, or -1. Under positionalReading, a placeholder includes a name
   findAmbiguousQuotePastOverlaps: (sql: string, modeFlags: number): number => {
+    const quote = commentReading.findAmbiguousQuoteInMask(
+      sql,
+      modeFlags,
+      false
+    );
+
+    return quote !== -1 || !sql.includes('/*/*')
+      ? quote
+      : commentReading.findAmbiguousQuoteInMask(sql, modeFlags, true);
+  },
+
+  findAmbiguousQuoteInMask: (
+    sql: string,
+    modeFlags: number,
+    blanksAsterisks: boolean
+  ): number => {
     const firstOpener = indexOfExecutableCommentOpener(sql, 0);
     const readingFlags = modeFlags & ~scanFlag.reportAmbiguousCommentEnd;
     const inModeFlags = readingFlags | scanFlag.readAmbiguousQuoteInMode;
-    const maskedInMode = maskOverlappingSlashes(sql, inModeFlags, firstOpener);
+    const maskedInMode = maskOverlappingSlashes(
+      sql,
+      inModeFlags,
+      firstOpener,
+      blanksAsterisks
+    );
 
     if (maskedInMode === sql) return -1;
 
@@ -281,7 +313,8 @@ export const commentReading = {
     const maskedWithBackslashEscapes = maskOverlappingSlashes(
       sql,
       withBackslashEscapes,
-      firstOpener
+      firstOpener,
+      blanksAsterisks
     );
     const placeholderWithBackslashEscapes = findSwallowedPlaceholder(
       maskedWithBackslashEscapes,
@@ -298,6 +331,143 @@ export const commentReading = {
     const quote = commentReading.findAmbiguousQuotePastOverlaps(sql, modeFlags);
 
     if (quote !== -1) rejectAmbiguousQuote(quote);
+  },
+
+  // The * right after the first overlapping slash when that slash opens a /*/, which a server that ends the comment there reads as SQL, or -1. The / of a */* follows a *
+  findSlashStar: (reader: CommentReader): number => {
+    const sql = reader.sql;
+    const slash = reader.overlappingSlashes[0];
+
+    return slash !== undefined &&
+      sql.charCodeAt(slash - 1) !== charCode.asterisk &&
+      sql.charCodeAt(slash + 2) === charCode.slash &&
+      sql.charCodeAt(slash + 3) === charCode.asterisk
+      ? slash + 3
+      : -1;
+  },
+
+  // Blanks the overlapping slashes and that *, which would otherwise leave a */* whose / a search reads as the start of another comment
+  blankSlashStar: (reader: CommentReader, slashStar: number): string => {
+    const masked = commentReading.blankOverlappingSlashes(reader);
+
+    return slashStar === -1
+      ? masked
+      : masked.slice(0, slashStar) + ' ' + masked.slice(slashStar + 1);
+  },
+
+  // Throws, after every other check of format or a plan with values left over, for a placeholder that format leaves without a value but that a server reads as SQL past a /*/ right before *, where it ends the comment and reads the * as SQL
+  rejectPlaceholderPastSlashStar: (
+    sql: string,
+    modeFlags: number,
+    start: number
+  ): void => {
+    const firstOpener = indexOfExecutableCommentOpener(sql, 0);
+    const reader = createCommentReader(
+      sql,
+      modeFlags | scanFlag.reportAmbiguousQuote,
+      firstOpener
+    );
+
+    advanceReader(reader, sql.length, false);
+
+    const slashStar = commentReading.findSlashStar(reader);
+
+    if (slashStar === -1) return;
+
+    let placeholder = findSwallowedPlaceholder(
+      commentReading.blankSlashStar(reader, slashStar),
+      start,
+      modeFlags
+    );
+
+    if (
+      placeholder === -1 &&
+      (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0
+    ) {
+      const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
+      const inModeReader = createCommentReader(
+        sql,
+        inModeFlags | scanFlag.reportAmbiguousQuote,
+        firstOpener
+      );
+
+      advanceReader(inModeReader, sql.length, false);
+      placeholder = findSwallowedPlaceholder(
+        commentReading.blankSlashStar(
+          inModeReader,
+          commentReading.findSlashStar(inModeReader)
+        ),
+        start,
+        inModeFlags
+      );
+    }
+
+    if (placeholder !== -1)
+      rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
+  },
+
+  // Throws, once toPositional has read the masked query, where it reads the placeholders past a /*/ right before * otherwise than a server that ends the comment at that /*/ and reads the * as SQL
+  rejectReadPastSlashStar: (reader: CommentReader, modeFlags: number): void => {
+    const sql = reader.sql;
+    const slashStar = commentReading.findSlashStar(reader);
+
+    if (slashStar === -1) return;
+
+    const slash = slashStar - 3;
+    const maskedSql = commentReading.blankOverlappingSlashes(reader);
+    const readMasked = commentReading.blankSlashStar(reader, slashStar);
+    let read = commentReading.findSwallowedAfter(maskedSql, slash, modeFlags);
+    let readByServer = commentReading.findSwallowedAfter(
+      readMasked,
+      slash,
+      modeFlags
+    );
+
+    while (read === readByServer && read !== -1) {
+      const end = commentReading.placeholderEnd(sql, read);
+
+      read = findNextSwallowed(maskedSql, end, modeFlags);
+      readByServer = findNextSwallowed(readMasked, end, modeFlags);
+    }
+
+    if (read !== readByServer)
+      rejectCommentConflict(sql, commentConflict.overlappingStart, slash);
+  },
+
+  // Under noBackslashEscapes, a server that reads backslash escapes may reach a comment past a quote that ends no string in the declared mode
+  rejectEscapedReadPastSlashStar: (sql: string, inModeFlags: number): void => {
+    if (!sql.includes('/*/*')) return;
+
+    const escapingFlags =
+      inModeFlags &
+      ~(sqlModeFlag.noBackslashEscapes | scanFlag.readAmbiguousQuoteInMode);
+    const escapingReader = commentReading.read(sql, escapingFlags);
+
+    if (escapingReader !== undefined)
+      commentReading.rejectReadPastSlashStar(escapingReader, escapingFlags);
+  },
+
+  placeholderEnd: (sql: string, position: number): number =>
+    sql.charCodeAt(position) === charCode.questionMark
+      ? position + 1
+      : readNameEnd(sql, position + 1),
+
+  // The first placeholder past `after` that a search of the masked query from its start reads, or -1: a search that starts inside a comment would read it as SQL
+  findSwallowedAfter: (
+    maskedSql: string,
+    after: number,
+    modeFlags: number
+  ): number => {
+    let position = findNextSwallowed(maskedSql, 0, modeFlags);
+
+    while (position !== -1 && position <= after)
+      position = findNextSwallowed(
+        maskedSql,
+        commentReading.placeholderEnd(maskedSql, position),
+        modeFlags
+      );
+
+    return position;
   },
 
   // Reads the whole query as toPositional does, unless every server ends each comment at its first */ and reads on as SQL

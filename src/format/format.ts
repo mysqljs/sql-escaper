@@ -100,6 +100,9 @@ export const rejectValuesNotArray = (values: unknown): never => {
   );
 };
 
+// Counts the calls that leave a value over past a */* or /*/, with the end of the last value written, so that format checks them after every other check
+const leftOverPastOverlaps = { count: 0, start: 0 };
+
 // Kept apart from format: the options reader, inlined into this loop, took the inlining budget its callees need.
 const writeQuery = (
   sql: string,
@@ -390,7 +393,8 @@ const writeQuery = (
     const maskedSql = maskOverlappingSlashes(
       sql,
       modeFlags,
-      firstExecutableCommentOpener
+      firstExecutableCommentOpener,
+      false
     );
 
     if (maskedSql !== sql)
@@ -414,6 +418,11 @@ const writeQuery = (
         firstExecutableCommentOpener,
         chunkIndex
       );
+
+    if (maskedSql !== sql) {
+      leftOverPastOverlaps.start = chunkIndex;
+      leftOverPastOverlaps.count = (leftOverPastOverlaps.count + 1) | 0;
+    }
   }
 
   if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
@@ -449,6 +458,7 @@ export const format: (
   const valueCount = values.length;
   const dollarSignsBefore = dollarSignsScanned.count;
   const openersBefore = executableOpenersScanned.count;
+  const leftOverBefore = leftOverPastOverlaps.count;
   const query = writeQuery(sql, values, modeFlags);
 
   if (dollarSignsScanned.count !== dollarSignsBefore)
@@ -458,6 +468,12 @@ export const format: (
     executableOpenersScanned.count !== openersBefore
   )
     commentReading.rejectAmbiguousQuotePastOverlaps(sql, modeFlags);
+  if (leftOverPastOverlaps.count !== leftOverBefore)
+    commentReading.rejectPlaceholderPastSlashStar(
+      sql,
+      modeFlags,
+      leftOverPastOverlaps.start
+    );
 
   return query;
 };

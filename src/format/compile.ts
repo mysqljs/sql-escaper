@@ -29,6 +29,7 @@ import {
   rejectPlaceholderInVersion,
 } from '../executable-comments/conflicts.js';
 import {
+  commentReading,
   maskOverlappingSlashes,
   rejectExposedPlaceholder,
   rejectPlaceholderPastAmbiguousQuotes,
@@ -354,7 +355,7 @@ const rejectHiddenPlaceholdersOnce = (
   const firstOpener = map.firstExecutableCommentOpener;
   const placeholderCount = map.placeholderCount;
   const start = placeholderCount === 0 ? 0 : endOf(map, placeholderCount - 1);
-  const maskedSql = maskOverlappingSlashes(sql, modeFlags, firstOpener);
+  const maskedSql = maskOverlappingSlashes(sql, modeFlags, firstOpener, false);
 
   if (maskedSql !== sql)
     rejectSwallowedPlaceholder(maskedSql, start, modeFlags, commentReader);
@@ -426,13 +427,35 @@ const writeQueryPastOverlaps = (
   return rejectAmbiguousQuote(map.ambiguousQuotePastOverlaps);
 };
 
-const writerOf = (map: SegmentMap): typeof writeQuery => {
+// Throws once the writer it wraps has checked everything else, as format does
+const withPlaceholderPastSlashStar =
+  (write: typeof writeQuery): typeof writeQuery =>
+  (map, valuesArray) => {
+    const query = write(map, valuesArray);
+    const placeholderCount = map.placeholderCount;
+
+    if (valuesArray.length > placeholderCount)
+      commentReading.rejectPlaceholderPastSlashStar(
+        map.sql,
+        map.modeFlags,
+        placeholderCount === 0 ? 0 : endOf(map, placeholderCount - 1)
+      );
+
+    return query;
+  };
+
+const plainWriterOf = (map: SegmentMap): typeof writeQuery => {
   if (map.ambiguousQuotePastOverlaps !== -1) return writeQueryPastOverlaps;
 
   return map.firstValueAtDollarQuotedText === map.placeholderCount
     ? writeQuery
     : writeQueryAroundDollarQuotedText;
 };
+
+const writerOf = (map: SegmentMap): typeof writeQuery =>
+  map.firstExecutableCommentOpener === -1 || !map.sql.includes('/*/*')
+    ? plainWriterOf(map)
+    : withPlaceholderPastSlashStar(plainWriterOf(map));
 
 // Returned unnamed: a transpiler that keeps function names would name each plan's function through a descriptor that a get or a set on Object.prototype breaks
 const createPlanFormat =

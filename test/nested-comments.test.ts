@@ -1,6 +1,7 @@
 import type { SqlMode, SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { raw, toPositional } from '../src/index.ts';
+import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { commentDelimiterAt } from './__utils__/commentDelimiterAt.ts';
 import { divergentCommentEndAt } from './__utils__/divergentCommentEndAt.ts';
 import { format } from './__utils__/format.ts';
@@ -382,6 +383,122 @@ describe('Nested comments: /*/ that ends a comment which does not nest is reject
     assert.deepStrictEqual(actual, {
       sql: 'SELECT /*!99999 /*! /*/ :b */ 1 */',
       values: [],
+    });
+  });
+});
+
+describe('Nested comments: a server that ends a comment at a /*/ right before * reads that * as SQL', () => {
+  const noBackslashEscapes: SqlMode = { noBackslashEscapes: true };
+  const rejected: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    sqlMode?: SqlMode;
+    error: { name: string; message: string };
+  }[] = [
+    {
+      name: 'values left over for the placeholders that MySQL reads after a MariaDB comment that MariaDB nests, when one comes before the /*/*',
+      sql: 'SELECT 0/*M!100100 , ?/*/* 2 , ? , ? -- */ */',
+      values: [1, 2, 3],
+      error: overlappingCommentStartAt(22),
+    },
+    {
+      name: 'values left over for the names that MySQL reads after a MariaDB comment that MariaDB nests',
+      sql: 'SELECT 0/*M!100100  , ??/*/* , ?? , ?',
+      values: ['a', 'b', 1],
+      error: overlappingCommentStartAt(24),
+    },
+    {
+      name: 'a value left over for the placeholder that every server reads after an optimizer hint',
+      sql: 'SELECT 0/*+ a , ?/*/* 2 , ? -- */ */',
+      values: [1, 2],
+      error: overlappingCommentStartAt(17),
+    },
+    {
+      name: 'a placeholder that a server reading backslash escapes reads after the string past the /*/* that ends an optimizer hint',
+      sql: "SELECT 0 /*+ a /*/* 2 , 'x\\' ' , ?",
+      values: [1],
+      sqlMode: noBackslashEscapes,
+      error: ambiguousQuoteAt(27),
+    },
+  ];
+  const rejectedInToPositional: {
+    name: string;
+    sql: string;
+    values: object;
+    sqlMode?: SqlMode;
+    position: number;
+  }[] = [
+    {
+      name: 'a name that every server reads in a line comment, while it reads the placeholder before it after the optimizer hint',
+      sql: 'SELECT 0/*+ a /*/* 2 , ? -- */ */ , :b',
+      values: { 0: 'Q', b: 'B' },
+      position: 14,
+    },
+    {
+      name: 'the placeholders that every server reads after an optimizer hint, with one inside the hint',
+      sql: 'SELECT 0 /*+ , ?/*/* 2 , ? , ?',
+      values: [1, 2, 3],
+      position: 16,
+    },
+    {
+      name: 'a placeholder that every server reads after an optimizer hint, with none converted',
+      sql: 'SELECT 0 /*+ a /*/* 2 , ?',
+      values: [1],
+      position: 15,
+    },
+    {
+      name: 'a placeholder that a server reading backslash escapes reads after the optimizer hint that a string before it ends in the declared mode',
+      sql: "SELECT 'x\\' ' /*+ a /*/* 2 , ?",
+      values: [1],
+      sqlMode: noBackslashEscapes,
+      position: 20,
+    },
+  ];
+
+  for (const { name, sql, values, sqlMode, error } of rejected)
+    it(`should reject ${name}`, () => {
+      assert.throws(() => format(sql, values, { sqlMode }), error);
+    });
+
+  for (const { name, sql, values, sqlMode, position } of rejectedInToPositional)
+    it(`should reject in toPositional ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values, { sqlMode }),
+        overlappingCommentStartAt(position)
+      );
+    });
+
+  it('should reject in toPositional a placeholder after the string that a server reading backslash escapes reads past the /*/* that ends an optimizer hint', () => {
+    assert.throws(
+      () =>
+        toPositional("SELECT 0 /*+ a /*/* 2 , 'x\\' ' , ?", [1], {
+          sqlMode: noBackslashEscapes,
+        }),
+      ambiguousQuoteAt(27)
+    );
+  });
+
+  it('should write the values when none is left over for a placeholder after the /*/*', () => {
+    const actual = format('SELECT 0/*M!100100 , ?/*/* 2 , ? , ? -- */ */', [1]);
+
+    assert.strictEqual(actual, 'SELECT 0/*M!100100 , 1/*/* 2 , ? , ? -- */ */');
+  });
+
+  it('should write a value under noBackslashEscapes when the quote after a backslash sits in a comment that no server ends early', () => {
+    const actual = format("SELECT /*! 1 */ /* \\' */ , ?", [1], {
+      sqlMode: noBackslashEscapes,
+    });
+
+    assert.strictEqual(actual, "SELECT /*! 1 */ /* \\' */ , 1");
+  });
+
+  it('should convert a name after a */* that ends an executable comment right before a plain comment, whose / opens no /*/', () => {
+    const actual = toPositional('SELECT 2 /*! * 3 */*/* c */ 4 , :a', { a: 1 });
+
+    assert.deepStrictEqual(actual, {
+      sql: 'SELECT 2 /*! * 3 */*/* c */ 4 , ?',
+      values: [1],
     });
   });
 });

@@ -90,11 +90,23 @@ export const toPositional = (
   if (position === -1) {
     if (commentReader !== undefined)
       commentReading.rejectReadDifferently(commentReader, 0, false);
-    if (maskedSql !== sql && (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
-      commentReading.rejectAmbiguousQuotePastOverlaps(
-        sql,
-        modeFlags | scanFlag.positionalReading
-      );
+    if (maskedSql !== sql) {
+      if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
+        commentReading.rejectAmbiguousQuotePastOverlaps(
+          sql,
+          modeFlags | scanFlag.positionalReading
+        );
+      if (
+        sql.charCodeAt(commentReader!.overlappingSlashes[0]! + 3) ===
+        charCode.asterisk
+      )
+        commentReading.rejectReadPastSlashStar(commentReader!, inModeFlags);
+    }
+    if (
+      ambiguousQuoteChecks !== undefined &&
+      (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0
+    )
+      commentReading.rejectEscapedReadPastSlashStar(sql, inModeFlags);
 
     return { sql, values: [] };
   }
@@ -184,11 +196,20 @@ export const toPositional = (
       chunkStart,
       readsFormatOnly
     );
-  if (maskedSql !== sql && (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
-    commentReading.rejectAmbiguousQuotePastOverlaps(
-      sql,
-      modeFlags | scanFlag.positionalReading
-    );
+  if (maskedSql !== sql) {
+    if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
+      commentReading.rejectAmbiguousQuotePastOverlaps(
+        sql,
+        modeFlags | scanFlag.positionalReading
+      );
+    if (sql.charCodeAt(firstOverlap + 3) === charCode.asterisk)
+      commentReading.rejectReadPastSlashStar(commentReader!, inModeFlags);
+  }
+  if (
+    ambiguousQuoteChecks !== undefined &&
+    (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0
+  )
+    commentReading.rejectEscapedReadPastSlashStar(sql, inModeFlags);
 
   const length = sql.length;
 

@@ -173,7 +173,7 @@ Both store the body `return 'hello'`.
 
 ## Executable comments
 
-`toPositional` throws a `TypeError` where `format` does for a placeholder that servers read differently around an executable comment or optimizer hint, as [Executable comments](https://github.com/mysqljs/sql-escaper#executable-comments) details: after a `*/` or `/*` in a string, identifier, or line comment inside the comment, after a `*/` that servers read as the end of different comments, and after a `*/*` or `/*/` where only `format` reads the placeholder, or past which a server reads a comment, other than a skipped versioned one, where another reads SQL. It is removed on purpose: **1.x** read the comment as SQL, so the values it returned could miss a placeholder that a server reads, or hold one that no server reads. Keep `*/` and `/*` out of the strings, identifiers, and line comments inside the comment, nest no comment in it, and put a space between its `*/` and a `*` after it:
+`toPositional` throws a `TypeError` where `format` does for a placeholder that servers read differently around an executable comment or optimizer hint, as [Executable comments](https://github.com/mysqljs/sql-escaper#executable-comments) details: after a `*/` or `/*` in a string, identifier, or line comment inside the comment, after a `*/` that servers read as the end of different comments, and after a `*/*` or `/*/` where only `format` reads the placeholder, where it reads the placeholders past a `/*/` right before `*` otherwise than the server that ends the comment there, or past which a server reads a comment, other than a skipped versioned one, where another reads SQL. It is removed on purpose: **1.x** read the comment as SQL, so the values it returned could miss a placeholder that a server reads, or hold one that no server reads. Keep `*/` and `/*` out of the strings, identifiers, and line comments inside the comment, nest no comment in it, and put a space between its `*/` and a `*` after it:
 
 ```js
 // 1.x
@@ -190,6 +190,8 @@ toPositional(
 );
 // => { sql: 'SELECT * FROM posts /*!80000 FORCE INDEX (created) */ WHERE author_id = ? -- 8.0 and later', values: [1] }
 ```
+
+With a value left over, `format` also throws for a placeholder that it leaves as it is past a `/*/` right before `*` and that a server reads as SQL, since that server ends the comment at the `/*/` and reads the `*` as SQL. **1.x** returned the query with that placeholder left in it.
 
 Under `noBackslashEscapes`, `format` and `toPositional` also throw for a quote after an odd number of backslashes past a `*/*` or `/*/` at which a server ends a comment, when a placeholder follows it in either mode. **1.x** read on without checking that quote, so a server in the other mode could read those placeholders differently. Pass the string that holds the backslash as a value instead.
 
