@@ -12,7 +12,7 @@ import {
 } from './kinds.js';
 import { constant, tag, tagsOf } from './values.js';
 
-const { invalidArgument, invalidValue } = errorCodes;
+const { ambiguousSql, invalidArgument, invalidValue } = errorCodes;
 const placements = new WeakMap();
 
 const takingSettings = [
@@ -194,6 +194,14 @@ const explainedErrors = [
     ],
     heading: 'expand',
     holds: holdsTag(tag.markWithoutColumns),
+  },
+  {
+    code: ambiguousSql,
+    message: /^argument sql has a quote after an odd number of backslashes /,
+    calls: ['format'],
+    heading: 'Executable comments',
+    holds: (_shape, callArguments) =>
+      /\*\/\*|\/\*\//.test(callArguments.sql.build()),
   },
   {
     code: invalidValue,

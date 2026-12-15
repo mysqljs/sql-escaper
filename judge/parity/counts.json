@@ -1,10 +1,10 @@
 {
   "calls": {
     "format": {
-      "same": 1822197,
+      "same": 1822173,
       "both refuse, 2.x with a code": 206520,
       "both refuse, 2.x without a code": 4326,
-      "refused as the guide explains": 398511,
+      "refused as the guide explains": 398535,
       "documented output change": 5688
     },
     "escape": {
@@ -82,6 +82,9 @@
     "An object with a toSqlString method": {
       "documented output change": 10374
     },
+    "Executable comments": {
+      "refused as the guide explains": 24
+    },
     "NaN and Infinity": {
       "refused as the guide explains": 47976
     },
@@ -114,9 +117,9 @@
   },
   "digests": {
     "format on the judge's generated queries, seed 11": {
-      "UTC": "67ae932717103b281e8b2a736fa600b514059e0c002a265ea68d770a9186d245",
-      "Asia/Kolkata": "67ae932717103b281e8b2a736fa600b514059e0c002a265ea68d770a9186d245",
-      "America/St_Johns": "67ae932717103b281e8b2a736fa600b514059e0c002a265ea68d770a9186d245"
+      "UTC": "76ee28aa28d433cd6035f57e4df28a2a0cf432a0de9344b3c0e820d1f89287cf",
+      "Asia/Kolkata": "76ee28aa28d433cd6035f57e4df28a2a0cf432a0de9344b3c0e820d1f89287cf",
+      "America/St_Johns": "76ee28aa28d433cd6035f57e4df28a2a0cf432a0de9344b3c0e820d1f89287cf"
     },
     "format on the judge's generated queries, seed 13 written for noBackslashEscapes": {
       "UTC": "6fec76a079cea13e15ca6777e725c37b7efc016ef3c509f2ee6ab2688d3de53f",
@@ -124,9 +127,9 @@
       "America/St_Johns": "6fec76a079cea13e15ca6777e725c37b7efc016ef3c509f2ee6ab2688d3de53f"
     },
     "format on the judge's generated queries, seed 15 with more reversed comments": {
-      "UTC": "4107d410fa287cdc59a8a76e27b07747a505ae7e093f01960a0d1a8c4b7d5661",
-      "Asia/Kolkata": "4107d410fa287cdc59a8a76e27b07747a505ae7e093f01960a0d1a8c4b7d5661",
-      "America/St_Johns": "4107d410fa287cdc59a8a76e27b07747a505ae7e093f01960a0d1a8c4b7d5661"
+      "UTC": "82fd8768ec28abc69a4be3e46d419fd7202aa568837ffa038a5d5ff660676e1b",
+      "Asia/Kolkata": "82fd8768ec28abc69a4be3e46d419fd7202aa568837ffa038a5d5ff660676e1b",
+      "America/St_Johns": "82fd8768ec28abc69a4be3e46d419fd7202aa568837ffa038a5d5ff660676e1b"
     },
     "format on queries written by hand, seed 17": {
       "UTC": "1565fce9e6f33c48afce0aed07309c6f6447124ea372de6b8ce2de296f683bbb",
