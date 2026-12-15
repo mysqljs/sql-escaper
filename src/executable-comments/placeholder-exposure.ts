@@ -117,7 +117,7 @@ export const rejectPlaceholderPastAmbiguousQuotes = (
   rejectExposedPlaceholder(sql, scanFlags, firstOpener, start);
 };
 
-/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, and the blanking of overlapping slashes that both use. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
+/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, the blanking of overlapping slashes that both use, and the check under `noBackslashEscapes` for a quote after an odd number of backslashes past those slashes, which format, a plan, and toPositional run last. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
 export const commentReading = {
   // What may open a string, an identifier, dollar-quoted text, or a comment, or end a comment: walking the characters by hand instead cost toPositional 5.5% more CPU instructions on Node for a query with an optimizer hint and an executable comment
   contextOrCommentEnd: /['"`#$]|--|\/\*|\*\//g,
@@ -255,7 +255,7 @@ export const commentReading = {
     return false;
   },
 
-  // Under noBackslashEscapes, the first quote after an odd number of backslashes that a server which ends a comment at a */* or /*/ reads as SQL, when a placeholder follows it in either mode, or -1
+  // Under noBackslashEscapes, the first quote after an odd number of backslashes that a server which ends a comment at a */* or /*/ reads as SQL, when a placeholder follows it in either mode, or -1. Under positionalReading, a placeholder includes a name
   findAmbiguousQuotePastOverlaps: (sql: string, modeFlags: number): number => {
     const firstOpener = indexOfExecutableCommentOpener(sql, 0);
     const readingFlags = modeFlags & ~scanFlag.reportAmbiguousCommentEnd;
@@ -274,21 +274,24 @@ export const commentReading = {
     }
 
     if (stop === -1 || sql.charCodeAt(~stop) === charCode.dollar) return -1;
+    if (findSwallowedPlaceholder(maskedInMode, searchStart, inModeFlags) !== -1)
+      return ~stop;
 
     const withBackslashEscapes = readingFlags & ~sqlModeFlag.noBackslashEscapes;
+    const maskedWithBackslashEscapes = maskOverlappingSlashes(
+      sql,
+      withBackslashEscapes,
+      firstOpener
+    );
+    const placeholderWithBackslashEscapes = findSwallowedPlaceholder(
+      maskedWithBackslashEscapes,
+      searchStart,
+      withBackslashEscapes
+    );
 
-    return findSwallowedPlaceholder(maskedInMode, searchStart, inModeFlags) !==
-      -1 ||
-      findSwallowedPlaceholder(
-        maskOverlappingSlashes(sql, withBackslashEscapes, firstOpener),
-        searchStart,
-        withBackslashEscapes
-      ) !== -1
-      ? ~stop
-      : -1;
+    return placeholderWithBackslashEscapes === -1 ? -1 : ~stop;
   },
 
-  // Under positionalReading, a placeholder includes a name
   rejectAmbiguousQuotePastOverlaps: (sql: string, modeFlags: number): void => {
     if (!commentReading.holdsQuoteAfterOddBackslashes(sql)) return;
 

@@ -9,7 +9,7 @@ import {
   TOKENIZING_STATES,
 } from './reading-states.js';
 
-/** Follows every way MySQL and MariaDB may read the executable comments and optimizer hints, whatever their version, and keeps the first point after which those readings, or format, disagree on where a comment ends, or under `positionalReading` the first one toPositional cannot read past, or an earlier end of a comment that format reads as the start of another, after which one reading is in a comment where another reads SQL, unless `readPastPartingOverlap` reads past it too. */
+/** Follows every way MySQL and MariaDB may read the executable comments and optimizer hints, whatever their version, and keeps the first point after which those readings, or format, disagree on where a comment ends, or under `positionalReading` the first one toPositional cannot read past, counting an end of a comment that format reads as the start of another after which one reading is in a comment where another reads SQL, unless `readPastPartingOverlap` is set. */
 export const createCommentReader = (
   sql: string,
   modeFlags: number,

@@ -414,7 +414,7 @@ const writeQueryAroundDollarQuotedText = (
   return query;
 };
 
-// Checked once the dollar-quoted text is, as format does
+// Throws once the values and the dollar-quoted text are checked, as format does
 const writeQueryPastOverlaps = (
   map: SegmentMap,
   valuesArray: SqlValue[]
