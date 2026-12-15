@@ -108,6 +108,9 @@ const endOf = (map: SegmentMap, index: number): number =>
   map.starts[index]! +
   ((map.kinds[index]! & placeholderKind.identifier) === 0 ? 1 : 2);
 
+const endOfPlaceholders = (map: SegmentMap): number =>
+  map.placeholderCount === 0 ? 0 : endOf(map, map.placeholderCount - 1);
+
 const followsSetKeyword = (map: SegmentMap, index: number): boolean => {
   if (map.setKeyword === NOT_SEARCHED)
     map.setKeyword = map.sql.search(regex.setOrKeyUpdate);
@@ -357,8 +360,7 @@ const rejectHiddenPlaceholdersOnce = (
   const sql = map.sql;
   const modeFlags = map.modeFlags;
   const firstOpener = map.firstExecutableCommentOpener;
-  const placeholderCount = map.placeholderCount;
-  const start = placeholderCount === 0 ? 0 : endOf(map, placeholderCount - 1);
+  const start = endOfPlaceholders(map);
   const maskedSql = maskOverlappingSlashes(sql, modeFlags, firstOpener, false);
 
   if (maskedSql !== sql)
@@ -445,7 +447,6 @@ const withPlaceholderPastSlashStar =
 
 const leavesPlaceholderPastSlashStar = (map: SegmentMap): boolean => {
   const sql = map.sql;
-  const placeholderCount = map.placeholderCount;
   const maskedSql = maskOverlappingSlashes(
     sql,
     map.modeFlags,
@@ -458,7 +459,7 @@ const leavesPlaceholderPastSlashStar = (map: SegmentMap): boolean => {
     commentReading.leavesPlaceholderPastSlashStar(
       sql,
       maskedSql,
-      placeholderCount === 0 ? 0 : endOf(map, placeholderCount - 1),
+      endOfPlaceholders(map),
       map.modeFlags
     )
   );
