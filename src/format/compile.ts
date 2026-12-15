@@ -431,36 +431,38 @@ const writeQueryPastOverlaps = (
   return rejectAmbiguousQuote(map.ambiguousQuotePastOverlaps);
 };
 
-// Throws once the writer it wraps has checked everything else, as format does
+// Throws for a value left over once the writer it wraps has checked everything else, as format does
 const withPlaceholderPastSlashStar =
   (write: typeof writeQuery): typeof writeQuery =>
   (map, valuesArray) => {
+    const length = valuesArray.length;
     const query = write(map, valuesArray);
-    const sql = map.sql;
-    const placeholderCount = map.placeholderCount;
 
-    if (valuesArray.length > placeholderCount) {
-      const maskedSql = maskOverlappingSlashes(
-        sql,
-        map.modeFlags,
-        map.firstExecutableCommentOpener,
-        false
-      );
-
-      if (
-        maskedSql !== sql &&
-        commentReading.leavesPlaceholderPastSlashStar(
-          sql,
-          maskedSql,
-          placeholderCount === 0 ? 0 : endOf(map, placeholderCount - 1),
-          map.modeFlags
-        )
-      )
-        rejectPlaceholderPastSlashStar(sql, map.modeFlags);
-    }
-
-    return query;
+    return length > map.placeholderCount
+      ? rejectPlaceholderPastSlashStar(map.sql, map.modeFlags)
+      : query;
   };
+
+const leavesPlaceholderPastSlashStar = (map: SegmentMap): boolean => {
+  const sql = map.sql;
+  const placeholderCount = map.placeholderCount;
+  const maskedSql = maskOverlappingSlashes(
+    sql,
+    map.modeFlags,
+    map.firstExecutableCommentOpener,
+    false
+  );
+
+  return (
+    maskedSql !== sql &&
+    commentReading.leavesPlaceholderPastSlashStar(
+      sql,
+      maskedSql,
+      placeholderCount === 0 ? 0 : endOf(map, placeholderCount - 1),
+      map.modeFlags
+    )
+  );
+};
 
 const plainWriterOf = (map: SegmentMap): typeof writeQuery => {
   if (map.ambiguousQuotePastOverlaps !== -1) return writeQueryPastOverlaps;
@@ -471,9 +473,11 @@ const plainWriterOf = (map: SegmentMap): typeof writeQuery => {
 };
 
 const writerOf = (map: SegmentMap): typeof writeQuery =>
-  map.firstExecutableCommentOpener === -1 || !map.sql.includes('/*/*')
-    ? plainWriterOf(map)
-    : withPlaceholderPastSlashStar(plainWriterOf(map));
+  map.commentReader !== undefined &&
+  map.sql.includes('/*/*') &&
+  leavesPlaceholderPastSlashStar(map)
+    ? withPlaceholderPastSlashStar(plainWriterOf(map))
+    : plainWriterOf(map);
 
 // Returned unnamed: a transpiler that keeps function names would name each plan's function through a descriptor that a get or a set on Object.prototype breaks
 const createPlanFormat =
