@@ -17,7 +17,10 @@ import {
   findTextEnd,
   holdsContextDelimiter,
 } from '../scanning/dollar-tags.js';
-import { skipSqlContext } from '../scanning/sql-context.js';
+import {
+  rejectAmbiguousQuote,
+  skipSqlContext,
+} from '../scanning/sql-context.js';
 import { commentConflict, rejectCommentConflict } from './conflicts.js';
 import { createCommentReader, recordConflict } from './reader-state.js';
 import {
@@ -114,7 +117,7 @@ export const rejectPlaceholderPastAmbiguousQuotes = (
   rejectExposedPlaceholder(sql, scanFlags, firstOpener, start);
 };
 
-/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, and the blanking of overlapping slashes that both use. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
+/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, the blanking of overlapping slashes that both use, and the check under `noBackslashEscapes` for a quote after an odd number of backslashes past those slashes, which format, a plan, and toPositional run last. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
 export const commentReading = {
   // What may open a string, an identifier, dollar-quoted text, or a comment, or end a comment: walking the characters by hand instead cost toPositional 5.5% more CPU instructions on Node for a query with an optimizer hint and an executable comment
   contextOrCommentEnd: /['"`#$]|--|\/\*|\*\//g,
@@ -230,6 +233,73 @@ export const commentReading = {
       )
     ),
 
+  holdsQuoteAfterOddBackslashes: (sql: string): boolean => {
+    let runStart = sql.indexOf('\\');
+
+    while (runStart !== -1) {
+      let runEnd = runStart + 1;
+
+      while (sql.charCodeAt(runEnd) === charCode.backslash) runEnd++;
+
+      const code = sql.charCodeAt(runEnd);
+
+      if (
+        ((runEnd - runStart) & 1) === 1 &&
+        (code === charCode.singleQuote || code === charCode.doubleQuote)
+      )
+        return true;
+
+      runStart = sql.indexOf('\\', runEnd + 1);
+    }
+
+    return false;
+  },
+
+  // Under noBackslashEscapes, the first quote after an odd number of backslashes that a server which ends a comment at a */* or /*/ reads as SQL, when a placeholder follows it in either mode, or -1. Under positionalReading, a placeholder includes a name
+  findAmbiguousQuotePastOverlaps: (sql: string, modeFlags: number): number => {
+    const firstOpener = indexOfExecutableCommentOpener(sql, 0);
+    const readingFlags = modeFlags & ~scanFlag.reportAmbiguousCommentEnd;
+    const inModeFlags = readingFlags | scanFlag.readAmbiguousQuoteInMode;
+    const maskedInMode = maskOverlappingSlashes(sql, inModeFlags, firstOpener);
+
+    if (maskedInMode === sql) return -1;
+
+    const searchFlags = readingFlags | scanFlag.reportAmbiguousQuote;
+    let searchStart = 0;
+    let stop = findNextNamedOrPositional(maskedInMode, 0, searchFlags);
+
+    while (stop >= 0) {
+      searchStart = stop + 1;
+      stop = findNextNamedOrPositional(maskedInMode, searchStart, searchFlags);
+    }
+
+    if (stop === -1 || sql.charCodeAt(~stop) === charCode.dollar) return -1;
+    if (findSwallowedPlaceholder(maskedInMode, searchStart, inModeFlags) !== -1)
+      return ~stop;
+
+    const withBackslashEscapes = readingFlags & ~sqlModeFlag.noBackslashEscapes;
+    const maskedWithBackslashEscapes = maskOverlappingSlashes(
+      sql,
+      withBackslashEscapes,
+      firstOpener
+    );
+    const placeholderWithBackslashEscapes = findSwallowedPlaceholder(
+      maskedWithBackslashEscapes,
+      searchStart,
+      withBackslashEscapes
+    );
+
+    return placeholderWithBackslashEscapes === -1 ? -1 : ~stop;
+  },
+
+  rejectAmbiguousQuotePastOverlaps: (sql: string, modeFlags: number): void => {
+    if (!commentReading.holdsQuoteAfterOddBackslashes(sql)) return;
+
+    const quote = commentReading.findAmbiguousQuotePastOverlaps(sql, modeFlags);
+
+    if (quote !== -1) rejectAmbiguousQuote(quote);
+  },
+
   // Reads the whole query as toPositional does, unless every server ends each comment at its first */ and reads on as SQL
   read: (sql: string, modeFlags: number): CommentReader | undefined => {
     const firstOpener = indexOfExecutableCommentOpener(sql, 0);
@@ -340,7 +410,7 @@ export const commentReading = {
     return textEnd;
   },
 
-  // Throws, once toPositional has converted every placeholder up to `end`, where format throws for the same reading: as format does for a placeholder that only format reads after a */* or /*/, for a placeholder after a conflict that toPositional cannot read past, and for one that toPositional leaves as written but a server reads as SQL past a hidden */
+  // Throws, once toPositional has converted every placeholder up to `end`, where format throws for the same reading: as format does for a placeholder that only format reads after a */* or /*/, for a placeholder after a conflict that toPositional cannot read past, for one that toPositional leaves as written but a server reads as SQL past a hidden */, and for one after a */* or /*/ past which one server reads a comment where another reads SQL
   rejectReadDifferently: (
     reader: CommentReader,
     end: number,
@@ -366,6 +436,14 @@ export const commentReading = {
     const conflictPosition = reader.conflictPosition;
 
     if (conflictPosition === -1) return;
+    if (
+      reader.conflict === commentConflict.overlappingEnd ||
+      reader.conflict === commentConflict.overlappingStart
+    ) {
+      commentReading.rejectPastPartingOverlap(reader, end);
+
+      return;
+    }
     if (conflictPosition < end)
       rejectCommentConflict(sql, reader.conflict, conflictPosition);
 
@@ -375,5 +453,22 @@ export const commentReading = {
       indexOfExecutableCommentOpener(sql, 0),
       end
     );
+  },
+
+  // Throws as rejectReadDifferently does for a reading past the */* or /*/ that the reader kept in place of a conflict, then for that */* or /*/
+  rejectPastPartingOverlap: (reader: CommentReader, end: number): void => {
+    const sql = reader.sql;
+    const pastOverlapReader = createCommentReader(
+      sql,
+      reader.modeFlags | scanFlag.readPastPartingOverlap,
+      indexOfExecutableCommentOpener(sql, 0)
+    );
+    const partingOverlap = reader.conflictPosition;
+
+    commentReading.readToEnd(pastOverlapReader);
+    commentReading.rejectReadDifferently(pastOverlapReader, end, false);
+
+    if (partingOverlap < end)
+      rejectCommentConflict(sql, reader.conflict, partingOverlap);
   },
 };

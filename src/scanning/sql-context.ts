@@ -24,8 +24,8 @@ import {
   holdsContextDelimiter,
 } from './dollar-tags.js';
 
-// Counts the executable comment and optimizer hint openers that a scan reads as SQL: a */* or /*/ can only hide a placeholder after one
-export let executableOpenersScanned = 0;
+// Counts the executable comment and optimizer hint openers that a scan reads as SQL: format and the servers can only read a */* or /*/ differently after one
+export const executableOpenersScanned = { count: 0 };
 
 // Counts the $ that a scan reads as SQL where MySQL 8.1 and later may read a value after or next to it differently. A property and not a module variable: reading a module variable before and after a call cost format about 17 more CPU instructions per call on Node, and this property none measurable
 export const dollarSignsScanned = { count: 0 };
@@ -197,7 +197,8 @@ export const skipSqlContext = (
           : -1;
 
       if (commentEnd === -1)
-        executableOpenersScanned = (executableOpenersScanned + 1) | 0;
+        executableOpenersScanned.count =
+          (executableOpenersScanned.count + 1) | 0;
 
       return commentEnd;
     }

@@ -103,6 +103,25 @@ export const readCommentEnd = (reader: CommentReader, end: number): number => {
 
   const opensAfter = reader.sql.charCodeAt(end + 2) === charCode.asterisk;
 
+  if (endsReading) {
+    const opensStray = opensAfter && (states & readingState.outside) !== 0;
+
+    reader.mySqlStates = endWalkedComments(
+      reader.mySqlStates,
+      enders,
+      opensStray
+        ? openStrayComment(reader, end + 1, false)
+        : readingState.outside
+    );
+    reader.mariaDbStates = endWalkedComments(
+      reader.mariaDbStates,
+      enders,
+      opensStray
+        ? openStrayComment(reader, end + 1, true)
+        : readingState.outside
+    );
+  }
+
   if (opensAfter) {
     recordConflict(reader, end, commentConflict.overlappingEnd);
 
@@ -110,19 +129,6 @@ export const readCommentEnd = (reader: CommentReader, end: number): number => {
   }
 
   if (!endsReading) return end + 1;
-
-  const opensStray = opensAfter && (states & readingState.outside) !== 0;
-
-  reader.mySqlStates = endWalkedComments(
-    reader.mySqlStates,
-    enders,
-    opensStray ? openStrayComment(reader, end + 1, false) : readingState.outside
-  );
-  reader.mariaDbStates = endWalkedComments(
-    reader.mariaDbStates,
-    enders,
-    opensStray ? openStrayComment(reader, end + 1, true) : readingState.outside
-  );
 
   settleEnd(reader, end, states);
 

@@ -23,6 +23,7 @@ import {
 } from '../escaping/value.js';
 import { rejectCommentDelimiter } from '../executable-comments/conflicts.js';
 import {
+  commentReading,
   maskOverlappingSlashes,
   rejectExposedPlaceholder,
   rejectPlaceholderPastAmbiguousQuotes,
@@ -47,7 +48,10 @@ import {
 } from '../placeholders/positional.js';
 import { charCode, toLower } from '../scanning/characters.js';
 import { indexOfExecutableCommentOpener } from '../scanning/comment-syntax.js';
-import { dollarSignsScanned } from '../scanning/sql-context.js';
+import {
+  dollarSignsScanned,
+  executableOpenersScanned,
+} from '../scanning/sql-context.js';
 import { NOT_SEARCHED } from '../sentinels.js';
 import {
   isDate,
@@ -444,10 +448,16 @@ export const format: (
   const modeFlags = readOptions(options, escapeOptions);
   const valueCount = values.length;
   const dollarSignsBefore = dollarSignsScanned.count;
+  const openersBefore = executableOpenersScanned.count;
   const query = writeQuery(sql, values, modeFlags);
 
   if (dollarSignsScanned.count !== dollarSignsBefore)
     rejectValuesAtDollarQuotedText(sql, modeFlags, valueCount);
+  if (
+    (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0 &&
+    executableOpenersScanned.count !== openersBefore
+  )
+    commentReading.rejectAmbiguousQuotePastOverlaps(sql, modeFlags);
 
   return query;
 };

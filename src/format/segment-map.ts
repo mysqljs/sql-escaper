@@ -1,10 +1,11 @@
 import type { CommentReader, SegmentMap } from '../types.js';
+import { commentReading } from '../executable-comments/placeholder-exposure.js';
 import { createCommentReader } from '../executable-comments/reader-state.js';
 import {
   executableCommentLocation,
   placeInComments,
 } from '../executable-comments/reader.js';
-import { scanFlag } from '../mode-flags.js';
+import { scanFlag, sqlModeFlag } from '../mode-flags.js';
 import { findValueAtDollarQuotedText } from '../placeholders/dollar-quoted-text.js';
 import { findNextNamedOrPositional } from '../placeholders/named.js';
 import { charCode } from '../scanning/characters.js';
@@ -187,6 +188,13 @@ export const readQuery = (sql: string, modeFlags: number): SegmentMap => {
     surroundings,
     chunks,
     ambiguousQuote,
+    ambiguousQuotePastOverlaps:
+      ambiguousQuote !== -1 ||
+      firstExecutableCommentOpener === -1 ||
+      (modeFlags & sqlModeFlag.noBackslashEscapes) === 0 ||
+      !commentReading.holdsQuoteAfterOddBackslashes(sql)
+        ? -1
+        : commentReading.findAmbiguousQuotePastOverlaps(sql, modeFlags),
     firstValueAtDollarQuotedText: readsDollarQuotedText
       ? indexOfValueAtDollarQuotedText(sql, modeFlags, starts)
       : placeholderCount,

@@ -500,7 +500,7 @@ format("SELECT 'C:\\' AS dir, ? AS name", ["it's"], { sqlMode });
 
 Also set `noBackslashEscapes` whenever the mode cannot be known for sure, for example when it comes from the `SERVER_STATUS_NO_BACKSLASH_ESCAPES` status flag, which can lag behind the session. A value holding a backslash is written as an expression that rebuilds it, which **MySQL** rejects where only a quoted string is allowed, such as `IDENTIFIED BY`.
 
-A string written in the query itself reads differently in each mode when it holds a backslash, so pass that text as a value instead. With the option set, `format` throws a `TypeError` where a quote follows an odd number of backslashes, as in the last query above.
+A string written in the query itself reads differently in each mode when it holds a backslash, so pass that text as a value instead. With the option set, `format` throws a `TypeError` where a quote follows an odd number of backslashes, as in the last query above. Past a `*/*` or `/*/` at which a server ends a comment that `format` reads on, it throws for such a quote only when a placeholder follows it in either mode.
 
 `format` does not throw this error when no values are provided, and an empty array counts as none.
 
@@ -714,7 +714,7 @@ A missing name takes `undefined`, a repeated name repeats its value, and a value
 
 A query without a placeholder is returned as written with no values, whatever `values` holds. A query with one throws a `TypeError` when `values` is `undefined` or `null`.
 
-With `noBackslashEscapes` set in the [SQL mode](#sql-mode), a quote after an odd number of backslashes throws the same `TypeError` as in `format` only when a placeholder follows it, since only then could the two modes place a value differently.
+With `noBackslashEscapes` set in the [SQL mode](#sql-mode), a quote after an odd number of backslashes throws the same `TypeError` as in `format` only when a placeholder follows it in either mode, including past a `*/*` or `/*/` at which a server ends a comment, since only then could the two modes place a value differently.
 
 Around executable comments and optimizer hints, it throws a `TypeError` with the code `ERR_SQL_ESCAPER_AMBIGUOUS_SQL` for a placeholder that servers read differently, as [Executable comments](#executable-comments) and [Dollar-quoted text](#dollar-quoted-text) detail. It still converts a placeholder in the version of an executable comment, which `format` rejects since the value it writes there would decide which servers run the comment.
 
@@ -954,10 +954,10 @@ A server may still skip an executable comment as a plain comment. Every server e
 Servers do not nest these comments alike:
 
 - An executable comment that runs inside another adds no level, so the first `*/` ends both.
-- A skipped versioned comment holds exactly one nested comment of any kind.
+- A skipped versioned comment holds any number of comments of any kind nested one level deep, and none nested deeper.
 - An optimizer hint, like a `/*M! */` on **MySQL**, holds none.
 
-`format` throws for every placeholder after a `*/` that servers read as the end of different comments. It also throws for a placeholder after a `*/*` that ends a comment, or after a `/*/` that ends one which does not nest, since a server ends the comment there but `format` reads the start of another. `toPositional` converts the placeholders that a server reads as SQL after such a `*/*` or `/*/` and throws for one that only `format` reads there, and it throws for a placeholder after a `*/` that servers read as the end of different comments only where one of them skips the text that another reads as SQL.
+`format` throws for every placeholder after a `*/` that servers read as the end of different comments. It also throws for a placeholder after a `*/*` that ends a comment, or after a `/*/` that ends one which does not nest, since a server ends the comment there but `format` reads the start of another. `toPositional` converts the placeholders after such a `*/*` or `/*/` as a server that reads SQL there does, even where another skips a versioned comment around them, as in any executable comment. It throws the same `TypeError` as `format` for a placeholder that only `format` reads there, and for every placeholder after one past which a server reads a comment, other than a skipped versioned one, where another reads SQL. For a placeholder after a `*/` that servers read as the end of different comments, it throws only where one of them skips the text that another reads as SQL.
 
 #### Values that start a comment
 

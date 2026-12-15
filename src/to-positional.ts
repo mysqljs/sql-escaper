@@ -6,7 +6,7 @@ import type {
 } from './types.js';
 import { invalidArgument } from './errors.js';
 import { commentReading } from './executable-comments/placeholder-exposure.js';
-import { scanFlag } from './mode-flags.js';
+import { scanFlag, sqlModeFlag } from './mode-flags.js';
 import {
   checkOptionsArgument,
   readOptions,
@@ -62,7 +62,7 @@ export const toPositional = (
     scanFlag.reportAmbiguousCommentEnd |
     scanFlag.skipDollarQuotedText;
   const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
-  const openersBefore = executableOpenersScanned;
+  const openersBefore = executableOpenersScanned.count;
   let ambiguousQuoteChecks: AmbiguousQuoteChecks | undefined;
   let placeholderPosition = findNextNamedOrPositional(sql, 0, modeFlags);
 
@@ -75,7 +75,7 @@ export const toPositional = (
     );
   }
 
-  let commentsUnread = executableOpenersScanned === openersBefore;
+  let commentsUnread = executableOpenersScanned.count === openersBefore;
   let commentReader = commentsUnread
     ? undefined
     : commentReading.read(sql, inModeFlags);
@@ -90,6 +90,11 @@ export const toPositional = (
   if (position === -1) {
     if (commentReader !== undefined)
       commentReading.rejectReadDifferently(commentReader, 0, false);
+    if (maskedSql !== sql && (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
+      commentReading.rejectAmbiguousQuotePastOverlaps(
+        sql,
+        modeFlags | scanFlag.positionalReading
+      );
 
     return { sql, values: [] };
   }
@@ -153,7 +158,7 @@ export const toPositional = (
       else if (position > firstOverlap) readsFormatOnly = true;
     }
 
-    if (commentsUnread && executableOpenersScanned !== openersBefore) {
+    if (commentsUnread && executableOpenersScanned.count !== openersBefore) {
       commentsUnread = false;
       commentReader = commentReading.read(sql, inModeFlags);
 
@@ -178,6 +183,11 @@ export const toPositional = (
       commentReader,
       chunkStart,
       readsFormatOnly
+    );
+  if (maskedSql !== sql && (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
+    commentReading.rejectAmbiguousQuotePastOverlaps(
+      sql,
+      modeFlags | scanFlag.positionalReading
     );
 
   const length = sql.length;

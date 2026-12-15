@@ -10,6 +10,7 @@ import { format } from './__utils__/format.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { overlappingCommentEndAt } from './__utils__/overlappingCommentEndAt.ts';
 import { overlappingCommentStartAt } from './__utils__/overlappingCommentStartAt.ts';
+import { placeholderAfterDollarQuotedTextAt } from './__utils__/placeholderAfterDollarQuotedTextAt.ts';
 import { placeholderInVersionAt } from './__utils__/placeholderInVersionAt.ts';
 
 const breakout = '*/, 2 AS injected /*';
@@ -651,6 +652,12 @@ describe('Executable comments: a placeholder after */* that ends a comment is ne
       values: [7],
       position: 23,
     },
+    {
+      name: 'the value for a placeholder after a */* that only format reads as the end of a comment, which every server ended before it',
+      sql: 'SELECT /*! /*! 1 */ 2 */* 3 */, ?',
+      values: [7],
+      position: 22,
+    },
   ];
   const bound = [
     {
@@ -711,14 +718,17 @@ describe('Executable comments: a placeholder after */* that ends a comment is ne
         values: [7],
       },
     },
+  ];
+  const rejectedInToPositional = [
     {
-      name: 'a */* that ends a comment a server opened at an earlier */*',
+      name: 'a */* that ends a comment a server opened at an earlier */*, where another server opens one',
       sql: 'SELECT /*M! /*+ BKA(t) */* 1 */* 2 */* :id',
-      values: { id: 7 },
-      expected: {
-        sql: 'SELECT /*M! /*+ BKA(t) */* 1 */* 2 */* ?',
-        values: [7],
-      },
+      position: 29,
+    },
+    {
+      name: 'a */* after which MySQL reads a comment where MariaDB reads SQL',
+      sql: 'SELECT 0 /*M! /* a */ , :a */* , :id',
+      position: 27,
     },
   ];
 
@@ -742,6 +752,14 @@ describe('Executable comments: a placeholder after */* that ends a comment is ne
       const actual = toPositional(sql, values);
 
       assert.deepStrictEqual(actual, expected);
+    });
+
+  for (const { name, sql, position } of rejectedInToPositional)
+    it(`should reject in toPositional a name after ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, { a: 1, id: 7 }),
+        overlappingCommentEndAt(position)
+      );
     });
 
   it('should reject in toPositional a name inside an executable comment after a quote that a server reads as a string, since only format reads the name after */*', () => {
@@ -1218,6 +1236,33 @@ describe('Executable comments: toPositional rejects the placeholders that server
       sql: "SELECT '/*! /*' /*!50000 \" */ */ , :a",
       error: hiddenCommentDelimiterAt('*/', 27),
     },
+    {
+      name: 'a name after a */ hidden in a quoted name, at the */ rather than at an earlier */* past which servers read differently',
+      sql: 'SELECT 0 /*M!/* a */ */* , 1 AS `*/` , :a',
+      error: hiddenCommentDelimiterAt('*/', 33),
+    },
+    {
+      name: 'a name after a */ hidden in a line comment, at the */ rather than at an earlier /*/ past which servers read differently',
+      sql: 'SELECT 0 /*M!999999 , 1 /*/ , 2 */ , 1 -- */\n , :a */*2',
+      error: hiddenCommentDelimiterAt('*/', 42),
+    },
+    {
+      name: 'a name that a server reads past a */ hidden in a string, at the */ rather than at an earlier /*/ past which servers read differently',
+      sql: 'SELECT 0 /*M!100100/*!!/*/ */ * , :a /*+ , "\\" */ , :b */*',
+      error: hiddenCommentDelimiterAt('*/', 47),
+    },
+    {
+      name: 'a name after a /*/ past which servers read differently, at the /*/ rather than at a later quote after a backslash',
+      sql: 'SELECT 0 /*M!999999 , :a , "\\" , \'#\' /*/ , :b',
+      sqlMode: noBackslashEscapes,
+      error: overlappingCommentStartAt(37),
+    },
+    {
+      name: 'a name after a */* that ends an optimizer hint, at the */* rather than at a later quote after a backslash',
+      sql: "SELECT 0 /*+ , :a */*2 /*+ , 'x\\' ' , :b */ , :id",
+      sqlMode: noBackslashEscapes,
+      error: overlappingCommentEndAt(18),
+    },
   ];
   const converted: {
     name: string;
@@ -1353,30 +1398,68 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
       position: 16,
     },
   ];
-  const converted = [
+  const rejectedAsAmbiguous = [
+    {
+      name: 'a placeholder that a server reading backslash escapes reads after the string, past the /*/ that ends an optimizer hint',
+      sql: "SELECT 0 /*+ a /*/ , 'x\\' ' , ?",
+      values: [1],
+      position: 24,
+    },
+    {
+      name: 'a placeholder after the string past a /*/, when every value is written before it',
+      sql: "SELECT ? , 0 /*+ a /*/ , 'x\\' ' , ?",
+      values: [1],
+      position: 28,
+    },
+    {
+      name: 'a placeholder that a server reading backslash escapes reads after the string, past the */* that ends an executable comment',
+      sql: "SELECT 2 /*! * 3 */* 4 , 'x\\' ' , ?",
+      values: [1],
+      position: 28,
+    },
+    {
+      name: 'placeholders after a double-quoted string past the /*/ at which MySQL ends a MariaDB comment',
+      sql: 'SELECT 0/*!  /*M!999999 /*/ , "/*\\" ", ?, ?/*!50700 */',
+      values: [1, 2, 3],
+      position: 34,
+    },
+    {
+      name: 'a placeholder past a /*/, when dollar-quoted text that servers read differently comes before it',
+      sql: "SELECT ? , $$ 'a' $$ , ? , 0 /*+ a /*/ , 'x\\' ' , ?",
+      values: [1],
+      position: 44,
+    },
+  ];
+  const rejectedInToPositional = [
     {
       name: 'a name that */* exposes after the string',
       sql: "SELECT :a /*!1 1 */* 'C:\\' :b */ /*!1 2 */",
-      expected: {
-        sql: "SELECT ? /*!1 1 */* 'C:\\' ? */ /*!1 2 */",
-        values: [1, 2],
-      },
+      position: 25,
     },
     {
       name: 'a name that a */* after the string exposes',
       sql: "SELECT :a /*!1 1 */* 'C:\\' */ /*!1 1 */* :b */",
-      expected: {
-        sql: "SELECT ? /*!1 1 */* 'C:\\' */ /*!1 1 */* ? */",
-        values: [1, 2],
-      },
+      position: 25,
     },
     {
       name: 'a name that a */* after the string exposes when no name comes before the comment',
       sql: "SELECT 1 /*!1 1 */* 'C:\\' */ /*!1 1 */* :b */",
-      expected: {
-        sql: "SELECT 1 /*!1 1 */* 'C:\\' */ /*!1 1 */* ? */",
-        values: [2],
-      },
+      position: 24,
+    },
+    {
+      name: 'names past the */* at which every server ends the comment, which a server reading backslash escapes reads inside the string',
+      sql: "SELECT /*! 1 */* 'a\\' , :a -- '\n, :b",
+      position: 20,
+    },
+    {
+      name: 'a name past the */* at which every server ends the comment after the string',
+      sql: 'SELECT "!\\" /*! , "a -- " */* , :b',
+      position: 10,
+    },
+    {
+      name: 'a name that only a server reading backslash escapes reads after the string, past the /*/ that ends an optimizer hint',
+      sql: "SELECT 0 /*+ a /*/ , 'x\\' ' , :b",
+      position: 24,
     },
   ];
 
@@ -1388,15 +1471,31 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
       );
     });
 
-  for (const { name, sql, expected } of converted)
-    it(`should convert ${name}`, () => {
-      const actual = toPositional(
-        sql,
-        { a: 1, b: 2 },
-        { sqlMode: noBackslashEscapes }
+  for (const { name, sql, values, position } of rejectedAsAmbiguous)
+    it(`should reject the quote before ${name}`, () => {
+      assert.throws(
+        () => format(sql, values, { sqlMode: noBackslashEscapes }),
+        ambiguousQuoteAt(position)
       );
+    });
 
-      assert.deepStrictEqual(actual, expected);
+  it('should reject a value after dollar-quoted text that servers read differently before the quote past a /*/', () => {
+    assert.throws(
+      () =>
+        format("SELECT ? , $$ 'a' $$ , ? , 0 /*+ a /*/ , 'x\\' ' , ?", [1, 2], {
+          sqlMode: noBackslashEscapes,
+        }),
+      placeholderAfterDollarQuotedTextAt(23, 11)
+    );
+  });
+
+  for (const { name, sql, position } of rejectedInToPositional)
+    it(`should reject in toPositional the quote before ${name}`, () => {
+      assert.throws(
+        () =>
+          toPositional(sql, { a: 1, b: 2 }, { sqlMode: noBackslashEscapes }),
+        ambiguousQuoteAt(position)
+      );
     });
 
   it('should reject in toPositional a quote after a backslash that a name follows past the */* at which a server reading backslash escapes ends the comment', () => {
@@ -1408,6 +1507,18 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
           { sqlMode: noBackslashEscapes }
         ),
       ambiguousQuoteAt(14)
+    );
+  });
+
+  it('should reject in toPositional a quote after a backslash in a MariaDB comment that ends right before *, at the quote rather than at the comment', () => {
+    assert.throws(
+      () =>
+        toPositional(
+          'SELECT 1 /*M! /*M!100100 "x\\" */* :a /*+ a */*',
+          { a: 1 },
+          { sqlMode: noBackslashEscapes }
+        ),
+      ambiguousQuoteAt(28)
     );
   });
 

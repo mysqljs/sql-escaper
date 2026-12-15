@@ -12,8 +12,11 @@ import {
 } from './kinds.js';
 import { constant, tag, tagsOf } from './values.js';
 
-const { invalidArgument, invalidValue } = errorCodes;
+const { ambiguousSql, invalidArgument, invalidValue } = errorCodes;
 const placements = new WeakMap();
+const positionInMessage = /at position (\d+)/;
+const executableOpener = /^\/\*(?:[!+]|M!)/;
+const lineCommentAfterDashes = /^--(?:[\x00-\x20]|$)/;
 
 const takingSettings = [
   'format',
@@ -26,6 +29,65 @@ const takingSettings = [
 
 const hasTag = (callArguments, wanted) =>
   (tagsOf(Object.values(callArguments)) & wanted) !== 0;
+
+const setsOwnFlag = (sqlMode, name) =>
+  typeof sqlMode === 'object' &&
+  sqlMode !== null &&
+  Object.hasOwn(sqlMode, name) &&
+  sqlMode[name] === true;
+
+/** Where a string or quoted name that opens at `start` ends, as the SQL mode reads it. */
+const quotedEnd = (sql, start, readsEscapes) => {
+  const quote = sql[start];
+
+  for (let position = start + 1; position < sql.length; position++) {
+    if (readsEscapes && sql[position] === '\\') position++;
+    else if (sql[position] === quote) {
+      if (sql[position + 1] !== quote) return position + 1;
+
+      position++;
+    }
+  }
+
+  return sql.length;
+};
+
+// "Executable comments": whether format, reading the query in the call's SQL mode, opens a comment at the / of a */* or at a /*/ before `end`, where a server may end a comment and read SQL. It reads past strings, quoted names, line comments, and plain comments, and reads an executable comment or optimizer hint as SQL.
+const opensCommentAtOverlap = (sql, end, sqlMode) => {
+  const ansiQuotes = setsOwnFlag(sqlMode, 'ansiQuotes');
+  const noBackslashEscapes = setsOwnFlag(sqlMode, 'noBackslashEscapes');
+
+  for (let position = 0; position < end; position++) {
+    const character = sql[position];
+
+    if (character === "'" || character === '"' || character === '`') {
+      const readsEscapes =
+        character !== '`' &&
+        !noBackslashEscapes &&
+        !(ansiQuotes && character === '"');
+
+      position = quotedEnd(sql, position, readsEscapes) - 1;
+    } else if (
+      character === '#' ||
+      lineCommentAfterDashes.test(sql.slice(position, position + 3))
+    ) {
+      const lineBreak = sql.indexOf('\n', position);
+
+      position = lineBreak === -1 ? sql.length : lineBreak;
+    } else if (character === '/' && sql[position + 1] === '*') {
+      if (sql[position - 1] === '*' || sql[position + 2] === '/') return true;
+      if (executableOpener.test(sql.slice(position, position + 4))) continue;
+
+      const commentEnd = sql.indexOf('*/', position + 2);
+
+      if (commentEnd === -1) return false;
+
+      position = commentEnd + 1;
+    }
+  }
+
+  return false;
+};
 
 const isNotFinite = (value) =>
   typeof value === 'number' && !Number.isFinite(value);
@@ -143,7 +205,7 @@ const placing = (test) => (shape, callArguments) =>
   test(placementOf(shape, callArguments), callArguments);
 
 /**
- * The guide entry that explains each error 2.x throws where 1.x writes: its code, the start of its message, the 1.x calls the entry covers, and whether the call places a value the entry says 2.x refuses where 2.x writes it, as the entry names it.
+ * The guide entry that explains each error 2.x throws where 1.x writes: its code, the start of its message, the 1.x calls the entry covers, and whether the call, or the error, holds what the entry says 2.x refuses, as the entry names it.
  *
  * A row that reads where values land knows where each one goes, but not which one 2.x refused. An error that matches no row is unexplained.
  */
@@ -194,6 +256,18 @@ const explainedErrors = [
     ],
     heading: 'expand',
     holds: holdsTag(tag.markWithoutColumns),
+  },
+  {
+    code: ambiguousSql,
+    message: /^argument sql has a quote after an odd number of backslashes /,
+    calls: ['format'],
+    heading: 'Executable comments',
+    holds: (_shape, callArguments, error) =>
+      opensCommentAtOverlap(
+        callArguments.sql.build(),
+        Number(positionInMessage.exec(error.message)[1]),
+        callArguments.sqlMode.build()
+      ),
   },
   {
     code: invalidValue,
@@ -345,7 +419,7 @@ export const findErrorEntry = (shape, callArguments, error) =>
       row.code === error.code &&
       row.calls.includes(shape.name) &&
       row.message.test(error.message) &&
-      row.holds(shape, callArguments)
+      row.holds(shape, callArguments, error)
   );
 
 export const findDocumentedChanges = (shape, callArguments) =>
