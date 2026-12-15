@@ -6,7 +6,7 @@ import type {
 } from './types.js';
 import { invalidArgument } from './errors.js';
 import { commentReading } from './executable-comments/placeholder-exposure.js';
-import { scanFlag, sqlModeFlag } from './mode-flags.js';
+import { scanFlag } from './mode-flags.js';
 import {
   checkOptionsArgument,
   readOptions,
@@ -90,23 +90,14 @@ export const toPositional = (
   if (position === -1) {
     if (commentReader !== undefined)
       commentReading.rejectReadDifferently(commentReader, 0, false);
-    if (maskedSql !== sql) {
-      if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
-        commentReading.rejectAmbiguousQuotePastOverlaps(
-          sql,
-          modeFlags | scanFlag.positionalReading
-        );
-      if (
-        sql.charCodeAt(commentReader!.overlappingSlashes[0]! + 3) ===
-        charCode.asterisk
-      )
-        commentReading.rejectReadPastSlashStar(commentReader!, inModeFlags);
-    }
-    if (
-      ambiguousQuoteChecks !== undefined &&
-      (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0
-    )
-      commentReading.rejectEscapedReadPastSlashStar(sql, inModeFlags);
+    if (maskedSql !== sql || ambiguousQuoteChecks !== undefined)
+      commentReading.rejectPastOverlaps(
+        commentReader,
+        sql,
+        maskedSql !== sql,
+        ambiguousQuoteChecks !== undefined,
+        modeFlags
+      );
 
     return { sql, values: [] };
   }
@@ -196,20 +187,14 @@ export const toPositional = (
       chunkStart,
       readsFormatOnly
     );
-  if (maskedSql !== sql) {
-    if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
-      commentReading.rejectAmbiguousQuotePastOverlaps(
-        sql,
-        modeFlags | scanFlag.positionalReading
-      );
-    if (sql.charCodeAt(firstOverlap + 3) === charCode.asterisk)
-      commentReading.rejectReadPastSlashStar(commentReader!, inModeFlags);
-  }
-  if (
-    ambiguousQuoteChecks !== undefined &&
-    (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0
-  )
-    commentReading.rejectEscapedReadPastSlashStar(sql, inModeFlags);
+  if (maskedSql !== sql || ambiguousQuoteChecks !== undefined)
+    commentReading.rejectPastOverlaps(
+      commentReader,
+      sql,
+      maskedSql !== sql,
+      ambiguousQuoteChecks !== undefined,
+      modeFlags
+    );
 
   const length = sql.length;
 

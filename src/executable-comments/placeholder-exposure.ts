@@ -390,6 +390,30 @@ export const commentReading = {
       rejectCommentConflict(sql, commentConflict.overlappingStart, slash);
   },
 
+  // A server that ends a comment at a */* or /*/ may read the query past it differently than toPositional
+  // biome-ignore lint/complexity/useMaxParams: each parameter is a value that toPositional already holds
+  rejectPastOverlaps: (
+    commentReader: CommentReader | undefined,
+    sql: string,
+    blanksSlashes: boolean,
+    stoppedAtQuote: boolean,
+    modeFlags: number
+  ): void => {
+    const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
+    const declaresMode = (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0;
+
+    if (blanksSlashes) {
+      if (declaresMode)
+        commentReading.rejectAmbiguousQuotePastOverlaps(
+          sql,
+          modeFlags | scanFlag.positionalReading
+        );
+      commentReading.rejectReadPastSlashStar(commentReader!, inModeFlags);
+    }
+    if (stoppedAtQuote && declaresMode)
+      commentReading.rejectEscapedReadPastSlashStar(sql, inModeFlags);
+  },
+
   // Under noBackslashEscapes, a server that reads backslash escapes may reach a comment past a quote that ends no string in the declared mode
   rejectEscapedReadPastSlashStar: (sql: string, inModeFlags: number): void => {
     if (!sql.includes('/*/*')) return;
