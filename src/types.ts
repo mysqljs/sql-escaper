@@ -323,7 +323,6 @@ export type CommentReader = {
   stacksWithMariaDbComment: boolean;
   stackedEnd: number;
   exposedPlaceholder: number;
-  partingOverlap: number;
 };
 
 /** How MySQL 8.1 and later read the dollar-quoted text of one query, up to `position`: `textStart` and `textEnd` bound the last text read, and `divergence` is the first point from which servers read the rest of the query differently, or -1, with the location it gives the placeholders from there. */

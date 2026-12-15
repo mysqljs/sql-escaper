@@ -9,7 +9,7 @@ import {
   TOKENIZING_STATES,
 } from './reading-states.js';
 
-/** Follows every way MySQL and MariaDB may read the executable comments and optimizer hints, whatever their version, and keeps the first point after which those readings, or format, disagree on where a comment ends, or under `positionalReading` the first one toPositional cannot read past, and in `partingOverlap` the first end of a comment that format reads as the start of another, after which one reading is in a comment where another reads SQL. */
+/** Follows every way MySQL and MariaDB may read the executable comments and optimizer hints, whatever their version, and keeps the first point after which those readings, or format, disagree on where a comment ends, or under `positionalReading` the first one toPositional cannot read past, or an earlier end of a comment that format reads as the start of another, after which one reading is in a comment where another reads SQL, unless `readPastPartingOverlap` reads past it too. */
 export const createCommentReader = (
   sql: string,
   modeFlags: number,
@@ -35,25 +35,7 @@ export const createCommentReader = (
   stacksWithMariaDbComment: false,
   stackedEnd: -1,
   exposedPlaceholder: NOT_SEARCHED,
-  partingOverlap: -1,
 });
-
-// toPositional reads on past an end after which no reading skips text that another reads as SQL, and keeps apart a */* or /*/ after which one reading is in a comment where another reads SQL
-const keepsPositionalConflict = (
-  reader: CommentReader,
-  at: number,
-  kind: number
-): boolean => {
-  const states = reader.mySqlStates | reader.mariaDbStates;
-
-  if ((states & TOKENIZING_STATES) === 0) return false;
-  if (kind === commentConflict.divergentEnd)
-    return (states & SKIPPING_STATES) !== 0;
-  if ((states & COMMENT_IN_SQL_STATES) !== 0 && reader.partingOverlap === -1)
-    reader.partingOverlap = at;
-
-  return false;
-};
 
 export const recordConflict = (
   reader: CommentReader,
@@ -61,13 +43,26 @@ export const recordConflict = (
   kind: number
 ): void => {
   if (reader.conflictPosition !== -1) return;
+
+  const modeFlags = reader.modeFlags;
+
   if (
-    (reader.modeFlags & scanFlag.positionalReading) !== 0 &&
+    (modeFlags & scanFlag.positionalReading) !== 0 &&
     kind !== commentConflict.hiddenDelimiter &&
-    kind !== commentConflict.delimiterInDollarQuotedText &&
-    !keepsPositionalConflict(reader, at, kind)
-  )
-    return;
+    kind !== commentConflict.delimiterInDollarQuotedText
+  ) {
+    const states = reader.mySqlStates | reader.mariaDbStates;
+
+    // toPositional reads on past an end after which no reading skips text that another reads as SQL, and past a */* or /*/ after which no reading is in a comment where another reads SQL, or past any when it reads again for the conflicts after one
+    if (
+      (states & TOKENIZING_STATES) === 0 ||
+      (kind === commentConflict.divergentEnd
+        ? (states & SKIPPING_STATES) === 0
+        : (modeFlags & scanFlag.readPastPartingOverlap) !== 0 ||
+          (states & COMMENT_IN_SQL_STATES) === 0)
+    )
+      return;
+  }
 
   reader.conflictPosition = at;
   reader.conflict = kind;

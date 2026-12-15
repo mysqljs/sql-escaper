@@ -410,27 +410,40 @@ export const commentReading = {
 
     const conflictPosition = reader.conflictPosition;
 
-    if (conflictPosition !== -1) {
-      if (conflictPosition < end)
-        rejectCommentConflict(sql, reader.conflict, conflictPosition);
+    if (conflictPosition === -1) return;
+    if (
+      reader.conflict === commentConflict.overlappingEnd ||
+      reader.conflict === commentConflict.overlappingStart
+    ) {
+      commentReading.rejectPastPartingOverlap(reader, end);
 
-      rejectExposedPlaceholder(
-        sql,
-        reader.modeFlags,
-        indexOfExecutableCommentOpener(sql, 0),
-        end
-      );
+      return;
     }
+    if (conflictPosition < end)
+      rejectCommentConflict(sql, reader.conflict, conflictPosition);
 
-    const partingOverlap = reader.partingOverlap;
+    rejectExposedPlaceholder(
+      sql,
+      reader.modeFlags,
+      indexOfExecutableCommentOpener(sql, 0),
+      end
+    );
+  },
 
-    if (partingOverlap !== -1 && partingOverlap < end)
-      rejectCommentConflict(
-        sql,
-        sql.charCodeAt(partingOverlap) === charCode.slash
-          ? commentConflict.overlappingStart
-          : commentConflict.overlappingEnd,
-        partingOverlap
-      );
+  // Throws as rejectReadDifferently does for a reading past the */* or /*/ that the reader kept in place of a conflict, then for that */* or /*/
+  rejectPastPartingOverlap: (reader: CommentReader, end: number): void => {
+    const sql = reader.sql;
+    const pastOverlapReader = createCommentReader(
+      sql,
+      reader.modeFlags | scanFlag.readPastPartingOverlap,
+      indexOfExecutableCommentOpener(sql, 0)
+    );
+    const partingOverlap = reader.conflictPosition;
+
+    commentReading.readToEnd(pastOverlapReader);
+    commentReading.rejectReadDifferently(pastOverlapReader, end, false);
+
+    if (partingOverlap < end)
+      rejectCommentConflict(sql, reader.conflict, partingOverlap);
   },
 };
