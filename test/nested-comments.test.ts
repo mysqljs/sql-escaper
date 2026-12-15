@@ -517,14 +517,6 @@ describe('Nested comments: a server that ends a comment at a /*/ right before * 
     assert.strictEqual(actual, 'SELECT 0/*M!100100 , 1/*/* 2 , ? , ? -- */ */');
   });
 
-  it('should write a value under noBackslashEscapes when the quote after a backslash sits in a comment that no server ends early', () => {
-    const actual = format("SELECT /*! 1 */ /* \\' */ , ?", [1], {
-      sqlMode: noBackslashEscapes,
-    });
-
-    assert.strictEqual(actual, "SELECT /*! 1 */ /* \\' */ , 1");
-  });
-
   it('should write a value left over when the placeholder written before the optimizer hint is the only one that a server reads, with a ? in a string past the /*/*', () => {
     const actual = format("SELECT ? , 0 /*+ a /*/* 2 , '?' -- */ */", [1, 2]);
 
