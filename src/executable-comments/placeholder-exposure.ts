@@ -61,12 +61,10 @@ export const maskOverlappingSlashes = (
 
   const maskedSql = commentReading.blankOverlappingSlashes(reader);
 
-  return blanksAsterisks && maskedSql !== sql
-    ? commentReading.blankSlashStar(
-        sql,
-        maskedSql,
-        reader.overlappingSlashes[0]!
-      )
+  return blanksAsterisks &&
+    maskedSql !== sql &&
+    commentReading.opensSlashStar(sql, reader.overlappingSlashes[0]!)
+    ? commentReading.blankSlashStar(maskedSql, reader.overlappingSlashes[0]!)
     : maskedSql;
 };
 
@@ -341,13 +339,11 @@ export const commentReading = {
     sql.charCodeAt(slash - 1) !== charCode.asterisk &&
     sql.charCodeAt(slash + 3) === charCode.asterisk,
 
-  // Also blanks the * after the first overlapping slash when that slash starts a /*/ right before it
-  blankSlashStar: (sql: string, maskedSql: string, slash: number): string =>
-    commentReading.opensSlashStar(sql, slash)
-      ? maskedSql.slice(0, slash + 3) + ' ' + maskedSql.slice(slash + 4)
-      : maskedSql,
+  // Also blanks the * after an overlapping slash that starts a /*/ right before it
+  blankSlashStar: (maskedSql: string, slash: number): string =>
+    maskedSql.slice(0, slash + 3) + ' ' + maskedSql.slice(slash + 4),
 
-  // Whether a server that ends a comment at the first overlapping slash, a /*/ right before *, reads as SQL a placeholder past `start` that format leaves without a value. The mask changes only the overlapping slashes
+  // Whether a server that ends a comment at the first overlapping slash, a /*/ right before *, reads as SQL a placeholder past `start` that format leaves without a value, for a mask that blanked at least one slash
   leavesPlaceholderPastSlashStar: (
     sql: string,
     maskedSql: string,
@@ -356,12 +352,14 @@ export const commentReading = {
   ): boolean => {
     let slash = indexOfExecutableCommentOpener(sql, 0);
 
-    while (sql.charCodeAt(slash) === maskedSql.charCodeAt(slash)) slash++;
+    while (maskedSql.charCodeAt(slash) !== charCode.space)
+      slash = sql.indexOf('/', slash + 1);
 
     return (
       commentReading.opensSlashStar(sql, slash) &&
+      sql.indexOf('?', slash + 4) !== -1 &&
       findSwallowedPlaceholder(
-        commentReading.blankSlashStar(sql, maskedSql, slash),
+        commentReading.blankSlashStar(maskedSql, slash),
         start,
         modeFlags
       ) !== -1
@@ -373,13 +371,17 @@ export const commentReading = {
     const sql = reader.sql;
     const slash = reader.overlappingSlashes[0];
 
-    if (slash === undefined || !commentReading.opensSlashStar(sql, slash))
+    if (
+      slash === undefined ||
+      !commentReading.opensSlashStar(sql, slash) ||
+      (sql.indexOf('?', slash + 4) === -1 && sql.indexOf(':', slash + 4) === -1)
+    )
       return;
 
     const maskedSql = commentReading.blankOverlappingSlashes(reader);
     const read = commentReading.findSwallowedAfter(maskedSql, slash, modeFlags);
     const readByServer = commentReading.findSwallowedAfter(
-      commentReading.blankSlashStar(sql, maskedSql, slash),
+      commentReading.blankSlashStar(maskedSql, slash),
       slash,
       modeFlags
     );

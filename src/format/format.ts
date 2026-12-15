@@ -437,6 +437,7 @@ const writeQuery = (
       );
 
     if (
+      sql.includes('/*/*') &&
       maskedSql !== sql &&
       commentReading.leavesPlaceholderPastSlashStar(
         sql,
