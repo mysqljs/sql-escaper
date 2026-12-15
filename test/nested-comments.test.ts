@@ -493,6 +493,34 @@ describe('Nested comments: a server that ends a comment at a /*/ right before * 
     assert.strictEqual(actual, "SELECT /*! 1 */ /* \\' */ , 1");
   });
 
+  it('should write a query whose value formats a query that leaves a value over past a /*/ right before *', () => {
+    const value = {
+      toString: () => format('SELECT ? /*+ a /*/* 2 */', [1, 2]),
+    };
+    const actual = format('SELECT ? , ? /*+ a /*/* 2 */', [value, 2]);
+
+    assert.strictEqual(
+      actual,
+      "SELECT 'SELECT 1 /*+ a /*/* 2 */' , 2 /*+ a /*/* 2 */"
+    );
+  });
+
+  it('should write a query whose values array formats a query that leaves a value over past a /*/ right before *, as it reads a value', () => {
+    const values: SqlValue[] = [undefined, 2];
+
+    Object.defineProperty(values, 0, {
+      get: () => {
+        format('SELECT ? /*+ a /*/* 2 */', [1, 2]);
+
+        return 1;
+      },
+    });
+
+    const actual = format('SELECT ? , ? /*+ a /*/* 2 */', values);
+
+    assert.strictEqual(actual, 'SELECT 1 , 2 /*+ a /*/* 2 */');
+  });
+
   it('should convert a name after a */* that ends an executable comment right before a plain comment, whose / opens no /*/', () => {
     const actual = toPositional('SELECT 2 /*! * 3 */*/* c */ 4 , :a', { a: 1 });
 

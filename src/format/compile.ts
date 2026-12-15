@@ -53,7 +53,11 @@ import {
   isMark,
   isTemporal,
 } from '../value-kinds.js';
-import { rejectSqlNotString, rejectValuesNotArray } from './format.js';
+import {
+  rejectPlaceholderPastSlashStar,
+  rejectSqlNotString,
+  rejectValuesNotArray,
+} from './format.js';
 import {
   createCommentCloseTest,
   joinedComment,
@@ -432,14 +436,28 @@ const withPlaceholderPastSlashStar =
   (write: typeof writeQuery): typeof writeQuery =>
   (map, valuesArray) => {
     const query = write(map, valuesArray);
+    const sql = map.sql;
     const placeholderCount = map.placeholderCount;
 
-    if (valuesArray.length > placeholderCount)
-      commentReading.rejectPlaceholderPastSlashStar(
-        map.sql,
+    if (valuesArray.length > placeholderCount) {
+      const maskedSql = maskOverlappingSlashes(
+        sql,
         map.modeFlags,
-        placeholderCount === 0 ? 0 : endOf(map, placeholderCount - 1)
+        map.firstExecutableCommentOpener,
+        false
       );
+
+      if (
+        maskedSql !== sql &&
+        commentReading.leavesPlaceholderPastSlashStar(
+          sql,
+          maskedSql,
+          placeholderCount === 0 ? 0 : endOf(map, placeholderCount - 1),
+          map.modeFlags
+        )
+      )
+        rejectPlaceholderPastSlashStar(sql, map.modeFlags);
+    }
 
     return query;
   };
