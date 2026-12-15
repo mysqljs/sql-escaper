@@ -1236,6 +1236,33 @@ describe('Executable comments: toPositional rejects the placeholders that server
       sql: "SELECT '/*! /*' /*!50000 \" */ */ , :a",
       error: hiddenCommentDelimiterAt('*/', 27),
     },
+    {
+      name: 'a name after a */ hidden in a quoted name, at the */ rather than at an earlier */* past which servers read differently',
+      sql: 'SELECT 0 /*M!/* a */ */* , 1 AS `*/` , :a',
+      error: hiddenCommentDelimiterAt('*/', 33),
+    },
+    {
+      name: 'a name after a */ hidden in a line comment, at the */ rather than at an earlier /*/ past which servers read differently',
+      sql: 'SELECT 0 /*M!999999 , 1 /*/ , 2 */ , 1 -- */\n , :a */*2',
+      error: hiddenCommentDelimiterAt('*/', 42),
+    },
+    {
+      name: 'a name that a server reads past a */ hidden in a string, at the */ rather than at an earlier /*/ past which servers read differently',
+      sql: 'SELECT 0 /*M!100100/*!!/*/ */ * , :a /*+ , "\\" */ , :b */*',
+      error: hiddenCommentDelimiterAt('*/', 47),
+    },
+    {
+      name: 'a name after a /*/ past which servers read differently, at the /*/ rather than at a later quote after a backslash',
+      sql: 'SELECT 0 /*M!999999 , :a , "\\" , \'#\' /*/ , :b',
+      sqlMode: noBackslashEscapes,
+      error: overlappingCommentStartAt(37),
+    },
+    {
+      name: 'a name after a */* that ends an optimizer hint, at the */* rather than at a later quote after a backslash',
+      sql: "SELECT 0 /*+ , :a */*2 /*+ , 'x\\' ' , :b */ , :id",
+      sqlMode: noBackslashEscapes,
+      error: overlappingCommentEndAt(18),
+    },
   ];
   const converted: {
     name: string;
@@ -1480,6 +1507,18 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
           { sqlMode: noBackslashEscapes }
         ),
       ambiguousQuoteAt(14)
+    );
+  });
+
+  it('should reject in toPositional a quote after a backslash in a MariaDB comment that ends right before *, at the quote rather than at the comment', () => {
+    assert.throws(
+      () =>
+        toPositional(
+          'SELECT 1 /*M! /*M!100100 "x\\" */* :a /*+ a */*',
+          { a: 1 },
+          { sqlMode: noBackslashEscapes }
+        ),
+      ambiguousQuoteAt(28)
     );
   });
 
