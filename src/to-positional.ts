@@ -94,7 +94,6 @@ export const toPositional = (
       commentReading.rejectPastOverlaps(
         commentReader,
         sql,
-        maskedSql !== sql,
         ambiguousQuoteChecks !== undefined,
         modeFlags
       );
@@ -191,7 +190,6 @@ export const toPositional = (
     commentReading.rejectPastOverlaps(
       commentReader,
       sql,
-      maskedSql !== sql,
       ambiguousQuoteChecks !== undefined,
       modeFlags
     );

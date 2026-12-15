@@ -391,26 +391,28 @@ export const commentReading = {
   },
 
   // A server that ends a comment at a */* or /*/ may read the query past it differently than toPositional
-  // biome-ignore lint/complexity/useMaxParams: each parameter is a value that toPositional already holds
   rejectPastOverlaps: (
     commentReader: CommentReader | undefined,
     sql: string,
-    blanksSlashes: boolean,
     searchStopped: boolean,
     modeFlags: number
   ): void => {
     const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
-    const declaresMode = (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0;
+    const noBackslashEscapes =
+      (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0;
 
-    if (blanksSlashes) {
-      if (declaresMode)
+    if (
+      commentReader !== undefined &&
+      commentReader.overlappingSlashes.length > 0
+    ) {
+      if (noBackslashEscapes)
         commentReading.rejectAmbiguousQuotePastOverlaps(
           sql,
           modeFlags | scanFlag.positionalReading
         );
-      commentReading.rejectReadPastSlashStar(commentReader!, inModeFlags);
+      commentReading.rejectReadPastSlashStar(commentReader, inModeFlags);
     }
-    if (searchStopped && declaresMode)
+    if (searchStopped && noBackslashEscapes)
       commentReading.rejectEscapedReadPastSlashStar(sql, inModeFlags);
   },
 
