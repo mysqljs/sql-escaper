@@ -48,7 +48,10 @@ import {
 } from '../placeholders/positional.js';
 import { charCode, toLower } from '../scanning/characters.js';
 import { indexOfExecutableCommentOpener } from '../scanning/comment-syntax.js';
-import { dollarSignsScanned } from '../scanning/sql-context.js';
+import {
+  dollarSignsScanned,
+  executableOpenersScanned,
+} from '../scanning/sql-context.js';
 import { NOT_SEARCHED } from '../sentinels.js';
 import {
   isDate,
@@ -445,11 +448,14 @@ export const format: (
   const modeFlags = readOptions(options, escapeOptions);
   const valueCount = values.length;
   const dollarSignsBefore = dollarSignsScanned.count;
+  const readsBackslashQuotes =
+    (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0;
+  const openersBefore = readsBackslashQuotes ? executableOpenersScanned : 0;
   const query = writeQuery(sql, values, modeFlags);
 
   if (dollarSignsScanned.count !== dollarSignsBefore)
     rejectValuesAtDollarQuotedText(sql, modeFlags, valueCount);
-  if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
+  if (readsBackslashQuotes && executableOpenersScanned !== openersBefore)
     commentReading.rejectAmbiguousQuotePastOverlaps(sql, modeFlags);
 
   return query;

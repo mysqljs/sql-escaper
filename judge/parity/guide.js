@@ -14,6 +14,8 @@ import { constant, tag, tagsOf } from './values.js';
 
 const { ambiguousSql, invalidArgument, invalidValue } = errorCodes;
 const placements = new WeakMap();
+// A */* or /*/, at which a server may end a comment that format reads on
+const overlappingCommentDelimiter = /\*\/\*|\/\*\//;
 
 const takingSettings = [
   'format',
@@ -201,7 +203,7 @@ const explainedErrors = [
     calls: ['format'],
     heading: 'Executable comments',
     holds: (_shape, callArguments) =>
-      /\*\/\*|\/\*\//.test(callArguments.sql.build()),
+      overlappingCommentDelimiter.test(callArguments.sql.build()),
   },
   {
     code: invalidValue,

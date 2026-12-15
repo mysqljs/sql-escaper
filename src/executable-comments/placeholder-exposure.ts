@@ -234,13 +234,10 @@ export const commentReading = {
     ),
 
   // Under noBackslashEscapes, the first quote after an odd number of backslashes that a server which ends a comment at a */* or /*/ reads as SQL, when a placeholder follows it in either mode, or -1
-  findAmbiguousQuotePastOverlaps: (
-    sql: string,
-    modeFlags: number,
-    firstOpener: number
-  ): number => {
+  findAmbiguousQuotePastOverlaps: (sql: string, modeFlags: number): number => {
     if (!sql.includes('\\')) return -1;
 
+    const firstOpener = indexOfExecutableCommentOpener(sql, 0);
     const readingFlags = modeFlags & ~scanFlag.reportAmbiguousCommentEnd;
     const inModeFlags = readingFlags | scanFlag.readAmbiguousQuoteInMode;
     const maskedInMode = maskOverlappingSlashes(sql, inModeFlags, firstOpener);
@@ -273,11 +270,7 @@ export const commentReading = {
 
   // Under positionalReading, a placeholder includes a name
   rejectAmbiguousQuotePastOverlaps: (sql: string, modeFlags: number): void => {
-    const quote = commentReading.findAmbiguousQuotePastOverlaps(
-      sql,
-      modeFlags,
-      indexOfExecutableCommentOpener(sql, 0)
-    );
+    const quote = commentReading.findAmbiguousQuotePastOverlaps(sql, modeFlags);
 
     if (quote !== -1) rejectAmbiguousQuote(quote);
   },
