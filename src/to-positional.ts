@@ -6,7 +6,7 @@ import type {
 } from './types.js';
 import { invalidArgument } from './errors.js';
 import { commentReading } from './executable-comments/placeholder-exposure.js';
-import { scanFlag } from './mode-flags.js';
+import { scanFlag, sqlModeFlag } from './mode-flags.js';
 import {
   checkOptionsArgument,
   readOptions,
@@ -90,6 +90,11 @@ export const toPositional = (
   if (position === -1) {
     if (commentReader !== undefined)
       commentReading.rejectReadDifferently(commentReader, 0, false);
+    if (maskedSql !== sql && (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
+      commentReading.rejectAmbiguousQuotePastOverlaps(
+        sql,
+        modeFlags | scanFlag.positionalReading
+      );
 
     return { sql, values: [] };
   }
@@ -178,6 +183,11 @@ export const toPositional = (
       commentReader,
       chunkStart,
       readsFormatOnly
+    );
+  if (maskedSql !== sql && (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
+    commentReading.rejectAmbiguousQuotePastOverlaps(
+      sql,
+      modeFlags | scanFlag.positionalReading
     );
 
   const length = sql.length;

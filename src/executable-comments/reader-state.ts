@@ -3,12 +3,13 @@ import { scanFlag } from '../mode-flags.js';
 import { NOT_SEARCHED } from '../sentinels.js';
 import { commentConflict } from './conflicts.js';
 import {
+  COMMENT_IN_SQL_STATES,
   readingState,
   SKIPPING_STATES,
   TOKENIZING_STATES,
 } from './reading-states.js';
 
-/** Follows every way MySQL and MariaDB may read the executable comments and optimizer hints, whatever their version, and keeps the first point after which those readings, or format, disagree on where a comment ends, or under `positionalReading` the first one toPositional cannot read past. */
+/** Follows every way MySQL and MariaDB may read the executable comments and optimizer hints, whatever their version, and keeps the first point after which those readings, or format, disagree on where a comment ends, or under `positionalReading` the first one toPositional cannot read past, and in `partingOverlap` the first end of a comment that format reads as the start of another, after which one reading is in a comment where another reads SQL. */
 export const createCommentReader = (
   sql: string,
   modeFlags: number,
@@ -34,6 +35,7 @@ export const createCommentReader = (
   stacksWithMariaDbComment: false,
   stackedEnd: -1,
   exposedPlaceholder: NOT_SEARCHED,
+  partingOverlap: -1,
 });
 
 export const recordConflict = (
@@ -50,13 +52,20 @@ export const recordConflict = (
   ) {
     const states = reader.mySqlStates | reader.mariaDbStates;
 
-    // toPositional converts what a server reads after a */* or /*/, and reads on past an end after which no reading skips text that another reads as SQL
-    if (
-      kind !== commentConflict.divergentEnd ||
-      (states & TOKENIZING_STATES) === 0 ||
-      (states & SKIPPING_STATES) === 0
-    )
+    if ((states & TOKENIZING_STATES) === 0) return;
+
+    // toPositional reads on past an end after which no reading skips text that another reads as SQL, and past a */* or /*/ after which no reading is in a comment where another reads SQL
+    if (kind !== commentConflict.divergentEnd) {
+      if (
+        (states & COMMENT_IN_SQL_STATES) !== 0 &&
+        reader.partingOverlap === -1
+      )
+        reader.partingOverlap = at;
+
       return;
+    }
+
+    if ((states & SKIPPING_STATES) === 0) return;
   }
 
   reader.conflictPosition = at;

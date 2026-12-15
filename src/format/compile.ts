@@ -414,6 +414,26 @@ const writeQueryAroundDollarQuotedText = (
   return query;
 };
 
+// Checked once the dollar-quoted text is, as format does
+const writeQueryPastOverlaps = (
+  map: SegmentMap,
+  valuesArray: SqlValue[]
+): string => {
+  if (map.firstValueAtDollarQuotedText === map.placeholderCount)
+    writeQuery(map, valuesArray);
+  else writeQueryAroundDollarQuotedText(map, valuesArray);
+
+  return rejectAmbiguousQuote(map.ambiguousQuotePastOverlaps);
+};
+
+const writerOf = (map: SegmentMap): typeof writeQuery => {
+  if (map.ambiguousQuotePastOverlaps !== -1) return writeQueryPastOverlaps;
+
+  return map.firstValueAtDollarQuotedText === map.placeholderCount
+    ? writeQuery
+    : writeQueryAroundDollarQuotedText;
+};
+
 // Returned unnamed: a transpiler that keeps function names would name each plan's function through a descriptor that a get or a set on Object.prototype breaks
 const createPlanFormat =
   (map: SegmentMap, write: typeof writeQuery) =>
@@ -454,11 +474,6 @@ export const compile: (sql: string, options?: EscapeOptions) => QueryPlan = (
   const map = readQuery(sql, modeFlags);
 
   return Object.freeze({
-    format: createPlanFormat(
-      map,
-      map.firstValueAtDollarQuotedText === map.placeholderCount
-        ? writeQuery
-        : writeQueryAroundDollarQuotedText
-    ),
+    format: createPlanFormat(map, writerOf(map)),
   });
 };

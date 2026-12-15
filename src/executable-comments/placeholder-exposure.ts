@@ -17,7 +17,10 @@ import {
   findTextEnd,
   holdsContextDelimiter,
 } from '../scanning/dollar-tags.js';
-import { skipSqlContext } from '../scanning/sql-context.js';
+import {
+  rejectAmbiguousQuote,
+  skipSqlContext,
+} from '../scanning/sql-context.js';
 import { commentConflict, rejectCommentConflict } from './conflicts.js';
 import { createCommentReader, recordConflict } from './reader-state.js';
 import {
@@ -230,6 +233,55 @@ export const commentReading = {
       )
     ),
 
+  // Under noBackslashEscapes, the first quote after an odd number of backslashes that a server which ends a comment at a */* or /*/ reads as SQL, when a placeholder follows it in either mode, or -1
+  findAmbiguousQuotePastOverlaps: (
+    sql: string,
+    modeFlags: number,
+    firstOpener: number
+  ): number => {
+    if (!sql.includes('\\')) return -1;
+
+    const readingFlags = modeFlags & ~scanFlag.reportAmbiguousCommentEnd;
+    const inModeFlags = readingFlags | scanFlag.readAmbiguousQuoteInMode;
+    const maskedInMode = maskOverlappingSlashes(sql, inModeFlags, firstOpener);
+
+    if (maskedInMode === sql) return -1;
+
+    const searchFlags = readingFlags | scanFlag.reportAmbiguousQuote;
+    let searchStart = 0;
+    let stop = findNextNamedOrPositional(maskedInMode, 0, searchFlags);
+
+    while (stop >= 0) {
+      searchStart = stop + 1;
+      stop = findNextNamedOrPositional(maskedInMode, searchStart, searchFlags);
+    }
+
+    if (stop === -1 || sql.charCodeAt(~stop) === charCode.dollar) return -1;
+
+    const withBackslashEscapes = readingFlags & ~sqlModeFlag.noBackslashEscapes;
+
+    return findSwallowedPlaceholder(maskedInMode, searchStart, inModeFlags) !==
+      -1 ||
+      findSwallowedPlaceholder(
+        maskOverlappingSlashes(sql, withBackslashEscapes, firstOpener),
+        searchStart,
+        withBackslashEscapes
+      ) !== -1
+      ? ~stop
+      : -1;
+  },
+
+  // Under positionalReading, a placeholder includes a name
+  rejectAmbiguousQuotePastOverlaps: (sql: string, modeFlags: number): void => {
+    const quote = commentReading.findAmbiguousQuotePastOverlaps(
+      sql,
+      modeFlags,
+      indexOfExecutableCommentOpener(sql, 0)
+    );
+
+    if (quote !== -1) rejectAmbiguousQuote(quote);
+  },
+
   // Reads the whole query as toPositional does, unless every server ends each comment at its first */ and reads on as SQL
   read: (sql: string, modeFlags: number): CommentReader | undefined => {
     const firstOpener = indexOfExecutableCommentOpener(sql, 0);
@@ -340,7 +392,7 @@ export const commentReading = {
     return textEnd;
   },
 
-  // Throws, once toPositional has converted every placeholder up to `end`, where format throws for the same reading: as format does for a placeholder that only format reads after a */* or /*/, for a placeholder after a conflict that toPositional cannot read past, and for one that toPositional leaves as written but a server reads as SQL past a hidden */
+  // Throws, once toPositional has converted every placeholder up to `end`, where format throws for the same reading: as format does for a placeholder that only format reads after a */* or /*/, for a placeholder after a conflict that toPositional cannot read past, for one that toPositional leaves as written but a server reads as SQL past a hidden */, and for one after a */* or /*/ past which one server reads a comment where another reads SQL
   rejectReadDifferently: (
     reader: CommentReader,
     end: number,
@@ -365,15 +417,27 @@ export const commentReading = {
 
     const conflictPosition = reader.conflictPosition;
 
-    if (conflictPosition === -1) return;
-    if (conflictPosition < end)
-      rejectCommentConflict(sql, reader.conflict, conflictPosition);
+    if (conflictPosition !== -1) {
+      if (conflictPosition < end)
+        rejectCommentConflict(sql, reader.conflict, conflictPosition);
 
-    rejectExposedPlaceholder(
-      sql,
-      reader.modeFlags,
-      indexOfExecutableCommentOpener(sql, 0),
-      end
-    );
+      rejectExposedPlaceholder(
+        sql,
+        reader.modeFlags,
+        indexOfExecutableCommentOpener(sql, 0),
+        end
+      );
+    }
+
+    const partingOverlap = reader.partingOverlap;
+
+    if (partingOverlap !== -1 && partingOverlap < end)
+      rejectCommentConflict(
+        sql,
+        sql.charCodeAt(partingOverlap) === charCode.slash
+          ? commentConflict.overlappingStart
+          : commentConflict.overlappingEnd,
+        partingOverlap
+      );
   },
 };

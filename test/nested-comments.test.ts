@@ -332,10 +332,22 @@ describe('Nested comments: /*/ that ends a comment which does not nest is reject
       sql: 'SELECT /*+ a /*/ :b */ 1',
       expected: { sql: 'SELECT /*+ a /*/ ? */ 1', values: [2] },
     },
+  ];
+  const rejectedInToPositional = [
     {
-      name: 'a MariaDB executable comment, which MySQL ends there',
+      name: 'a MariaDB executable comment, which MySQL ends there and MariaDB nests',
       sql: 'SELECT /*M! a /*/ :b */ 1',
-      expected: { sql: 'SELECT /*M! a /*/ ? */ 1', values: [2] },
+      position: 14,
+    },
+    {
+      name: 'a MariaDB executable comment, with names on both sides of the comment MariaDB nests',
+      sql: "SELECT 0 /*M! /*/ , :a , 'b' */ , :b */",
+      position: 14,
+    },
+    {
+      name: 'a MariaDB executable comment inside one that every server runs',
+      sql: 'SELECT 0 /*! /*M! /*/ , :a */ , :b */',
+      position: 18,
     },
   ];
 
@@ -352,6 +364,14 @@ describe('Nested comments: /*/ that ends a comment which does not nest is reject
       const actual = toPositional(sql, { b: 2 });
 
       assert.deepStrictEqual(actual, expected);
+    });
+
+  for (const { name, sql, position } of rejectedInToPositional)
+    it(`should reject in toPositional the names after /*/ in ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, { a: 1, b: 2 }),
+        overlappingCommentStartAt(position)
+      );
     });
 
   it('should keep a name after /*/ that only ends a level nested in a skipped comment', () => {

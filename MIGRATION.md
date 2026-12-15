@@ -173,7 +173,7 @@ Both store the body `return 'hello'`.
 
 ## Executable comments
 
-`toPositional` throws a `TypeError` where `format` does for a placeholder that servers read differently around an executable comment or optimizer hint, as [Executable comments](https://github.com/mysqljs/sql-escaper#executable-comments) details: after a `*/` or `/*` in a string, identifier, or line comment inside the comment, after a `*/` that servers read as the end of different comments, and after a `*/*` or `/*/` where only `format` reads the placeholder. It is removed on purpose: **1.x** read the comment as SQL, so the values it returned could miss a placeholder that a server reads, or hold one that no server reads. Keep `*/` and `/*` out of the strings, identifiers, and line comments inside the comment, nest no comment in it, and put a space between its `*/` and a `*` after it:
+`toPositional` throws a `TypeError` where `format` does for a placeholder that servers read differently around an executable comment or optimizer hint, as [Executable comments](https://github.com/mysqljs/sql-escaper#executable-comments) details: after a `*/` or `/*` in a string, identifier, or line comment inside the comment, after a `*/` that servers read as the end of different comments, and after a `*/*` or `/*/` where servers read the placeholder differently or only `format` reads it. It is removed on purpose: **1.x** read the comment as SQL, so the values it returned could miss a placeholder that a server reads, or hold one that no server reads. Keep `*/` and `/*` out of the strings, identifiers, and line comments inside the comment, nest no comment in it, and put a space between its `*/` and a `*` after it:
 
 ```js
 // 1.x
@@ -190,6 +190,8 @@ toPositional(
 );
 // => { sql: 'SELECT * FROM posts /*!80000 FORCE INDEX (created) */ WHERE author_id = ? -- 8.0 and later', values: [1] }
 ```
+
+Under `noBackslashEscapes`, `format` and `toPositional` also throw for a quote after an odd number of backslashes past a `*/*` or `/*/` at which a server ends a comment, when a placeholder follows it in either mode. **1.x** read on without checking that quote, so a server in the other mode could read those placeholders differently. Pass the string that holds the backslash as a value instead.
 
 ---
 

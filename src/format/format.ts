@@ -23,6 +23,7 @@ import {
 } from '../escaping/value.js';
 import { rejectCommentDelimiter } from '../executable-comments/conflicts.js';
 import {
+  commentReading,
   maskOverlappingSlashes,
   rejectExposedPlaceholder,
   rejectPlaceholderPastAmbiguousQuotes,
@@ -448,6 +449,8 @@ export const format: (
 
   if (dollarSignsScanned.count !== dollarSignsBefore)
     rejectValuesAtDollarQuotedText(sql, modeFlags, valueCount);
+  if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
+    commentReading.rejectAmbiguousQuotePastOverlaps(sql, modeFlags);
 
   return query;
 };
