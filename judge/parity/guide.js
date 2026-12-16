@@ -18,7 +18,7 @@ const positionInMessage = /at position (\d+)/;
 const positionsInMessage = /at position (\d+)/g;
 const executableOpener = /^\/\*(?:[!+]|M!)/;
 const executableOpeners = /\/\*(?:[!+]|M!)/g;
-// MariaDB reads five digits, or six when the sixth is one
+// MariaDB reads five digits, or six when a sixth digit follows them
 const commentVersion = /^\d{5}\d?/;
 const nameCharacter = /[\w$]/;
 const joinsDollar = /[A-Za-z_$@]/;
@@ -280,7 +280,7 @@ const readsPastHiddenDelimiter = (sql, delimiter, sqlMode) => {
   );
 };
 
-// Where MariaDB 10.0 and later end a /*! comment they skip, one from version 50700 to 99999 but 99997, which MariaDB with Galera runs, or -1: at the first */ outside the comments nested one level in it
+// Where MariaDB 10.0.7 and later end a /*! comment they skip, one from version 50700 to 99999 but 99997, which MariaDB with Galera runs, or -1: at the first */ outside the comments nested one level in it
 const endSkippedByMariaDb = (sql, opener) => {
   // The / of a /*! right after * may end a comment that MariaDB runs
   if (sql[opener - 1] === '*') return -1;

@@ -203,7 +203,7 @@ toPositional(
 // MySQL skips the /*M! comment and sets c to 'second'
 ```
 
-A `/*M! */` that every server ends right before `*` stays the plain comment **MySQL** reads, but a current or later **MariaDB** may run it and read a placeholder inside it, unless the comment sits inside a `/*!NNNNN */` from `50700` to `99999` other than `/*!99997`, which every **MariaDB** since 10.0 skips. `toPositional` throws a `TypeError` for such a placeholder, and `format` does when a value is left over, where **1.x** converted or filled only the placeholders outside the comment, so **MariaDB** could bind a value to another placeholder. Move the placeholder out of the comment:
+A `/*M! */` that every server ends right before `*` stays the plain comment **MySQL** reads, but a current or later **MariaDB** may run it and read a placeholder inside it, unless the comment sits inside a `/*!NNNNN */` from `50700` to `99999` other than `/*!99997`, which every **MariaDB** since 10.0.7 skips. `toPositional` throws a `TypeError` for such a placeholder, and `format` does when a value is left over, where **1.x** converted or filled only the placeholders outside the comment, so **MariaDB** could bind a value to another placeholder. Move the placeholder out of the comment:
 
 ```js
 // 1.x
