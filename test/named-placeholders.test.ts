@@ -3,6 +3,7 @@ import { assert, describe, it } from 'poku';
 import { toPositional } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { format } from './__utils__/format.ts';
+import { placeholderInPlainMariaDbCommentAt } from './__utils__/placeholderInPlainMariaDbCommentAt.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
 
 type Conversion = {
@@ -462,10 +463,6 @@ describe('Named placeholders: a quote that the two modes read differently', () =
       name: 'the string before a question mark that both readings leave in a comment or a string',
       sql: "SELECT 'C:\\' AS path -- why?",
     },
-    {
-      name: 'a name in a MariaDB comment that holds the string and ends right before *',
-      sql: "SELECT /*M! :name 'C:\\' */* FROM t",
-    },
   ];
 
   for (const { name, sql, position } of rejected) {
@@ -515,17 +512,26 @@ describe('Named placeholders: a quote that the two modes read differently', () =
     });
   });
 
-  it('should convert only the name after a MariaDB comment that holds the string and ends right before *', () => {
-    const actual = toPositional(
-      "SELECT /*M! :name 'C:\\' */* FROM t WHERE id = :id",
-      values,
-      { sqlMode: noBackslashEscapes }
+  it('should reject a name in a MariaDB comment that holds the string and ends right before *, since MariaDB may run the comment', () => {
+    assert.throws(
+      () =>
+        toPositional(
+          "SELECT /*M! :name 'C:\\' */* FROM t WHERE id = :id",
+          values,
+          { sqlMode: noBackslashEscapes }
+        ),
+      placeholderInPlainMariaDbCommentAt(12, 7)
     );
+  });
 
-    assert.deepStrictEqual(actual, {
-      sql: "SELECT /*M! :name 'C:\\' */* FROM t WHERE id = ?",
-      values: [7],
-    });
+  it('should reject a name in a MariaDB comment that holds the string and ends right before *, even without values', () => {
+    assert.throws(
+      () =>
+        toPositional("SELECT /*M! :name 'C:\\' */* FROM t", undefined, {
+          sqlMode: noBackslashEscapes,
+        }),
+      placeholderInPlainMariaDbCommentAt(12, 7)
+    );
   });
 
   it('should convert the name before thousands of MariaDB comments that hold the string and end right before *', () => {

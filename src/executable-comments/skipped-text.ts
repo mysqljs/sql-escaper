@@ -15,6 +15,7 @@ import {
   SKIPPING_STATES,
   TOKENIZING_STATES,
 } from './reading-states.js';
+import { serverReading } from './server-reading.js';
 import { stackedSkipperNests } from './stacked-comments.js';
 
 // A server ends or nests a comment it skips at each */ or /*, even inside quotes or a line comment
@@ -45,22 +46,30 @@ const passHiddenDelimiters = (
   return current;
 };
 
-// MySQL reads every /*M! as a plain comment
-const blankMariaDbMarkers = (sql: string): string =>
-  sql.split('/*M!').join('/*  ');
-
+// Past the end, format's reading, with every /*M! read as the plain comment MySQL reads, then, where it finds nothing, the servers' own, whose result stays apart from format's
 const recordExposedPlaceholder = (
   reader: CommentReader,
   sqlStart: number,
+  skippingState: number,
   readsMariaDbMarker: boolean
 ): void => {
   if (reader.exposedPlaceholder !== -1) return;
 
+  const sql = reader.sql;
+
   reader.exposedPlaceholder = findSwallowedPlaceholder(
-    readsMariaDbMarker ? reader.sql : blankMariaDbMarkers(reader.sql),
+    readsMariaDbMarker ? sql : sql.split('/*M!').join('/*  '),
     sqlStart,
     reader.modeFlags
   );
+
+  // Without a comment, or a $ that MySQL 8.1 and later may read as dollar-quoted text, past the end, the servers read what format reads, past an ambiguous quote too, which format, plans, and toPositional read in the mode under noBackslashEscapes
+  if (
+    reader.exposedPlaceholder === -1 &&
+    (sql.indexOf('/*', sqlStart) !== -1 ||
+      (!readsMariaDbMarker && sql.indexOf('$', sqlStart) !== -1))
+  )
+    serverReading.search(reader, sqlStart, skippingState, readsMariaDbMarker);
 };
 
 export const passSkippingReadings = (
@@ -77,15 +86,17 @@ export const passSkippingReadings = (
     skipping !== 0;
     skipping &= skipping - 1
   ) {
-    const state = passHiddenDelimiters(
-      reader.sql,
-      start,
-      end,
-      skipping & -skipping
-    );
+    const skippingState = skipping & -skipping;
+    const state = passHiddenDelimiters(reader.sql, start, end, skippingState);
 
     if (state >= 0) passed |= state;
-    else recordExposedPlaceholder(reader, ~state, readsMariaDbMarker);
+    else
+      recordExposedPlaceholder(
+        reader,
+        ~state,
+        skippingState,
+        readsMariaDbMarker
+      );
   }
 
   return passed;

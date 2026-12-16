@@ -31,12 +31,10 @@ import {
 import {
   commentReading,
   maskOverlappingSlashes,
-  rejectExposedPlaceholder,
-  rejectPlaceholderPastAmbiguousQuotes,
   rejectSwallowedPlaceholder,
 } from '../executable-comments/placeholder-exposure.js';
 import { executableCommentLocation } from '../executable-comments/reader.js';
-import { optionFlag, sqlModeFlag } from '../mode-flags.js';
+import { optionFlag } from '../mode-flags.js';
 import {
   escapeOptions,
   readOptions,
@@ -54,8 +52,9 @@ import {
   isTemporal,
 } from '../value-kinds.js';
 import {
-  rejectPlaceholderPastSlashStar,
+  leavesPlaceholderPastSlashStar,
   rejectSqlNotString,
+  rejectValueLeftOver,
   rejectValuesNotArray,
 } from './format.js';
 import {
@@ -366,10 +365,17 @@ const rejectHiddenPlaceholdersOnce = (
   if (maskedSql !== sql)
     rejectSwallowedPlaceholder(maskedSql, start, modeFlags, commentReader);
 
-  rejectExposedPlaceholder(sql, modeFlags, firstOpener, start);
-
-  if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
-    rejectPlaceholderPastAmbiguousQuotes(commentReader, firstOpener, start);
+  // As format, after the checks the writer runs once writeQuery returns: with a value left over, the one for dollar-quoted text throws whenever a placeholder sits in such text, and the one for an ambiguous quote past an overlap always throws
+  if (
+    commentReading.rejectExposedPlaceholders(
+      commentReader,
+      firstOpener,
+      start
+    ) &&
+    map.firstValueAtDollarQuotedText === map.placeholderCount &&
+    map.ambiguousQuotePastOverlaps === -1
+  )
+    rejectValueLeftOver(sql, modeFlags);
 
   map.commentReader = undefined;
 };
@@ -434,36 +440,24 @@ const writeQueryPastOverlaps = (
 };
 
 // Throws for a value left over once the writer it wraps has checked everything else, as format does
-const withPlaceholderPastSlashStar =
+const withValueLeftOverRejected =
   (write: typeof writeQuery): typeof writeQuery =>
   (map, valuesArray) => {
     const length = valuesArray.length;
     const query = write(map, valuesArray);
 
     return length > map.placeholderCount
-      ? rejectPlaceholderPastSlashStar(map.sql, map.modeFlags)
+      ? rejectValueLeftOver(map.sql, map.modeFlags)
       : query;
   };
 
-const leavesPlaceholderPastSlashStar = (map: SegmentMap): boolean => {
-  const sql = map.sql;
-  const maskedSql = maskOverlappingSlashes(
-    sql,
-    map.modeFlags,
-    map.firstExecutableCommentOpener,
-    false
-  );
-
-  return (
-    maskedSql !== sql &&
-    commentReading.leavesPlaceholderPastSlashStar(
-      sql,
-      maskedSql,
-      endOfPlaceholders(map),
-      map.modeFlags
-    )
-  );
-};
+const holdsPlaceholderInPlainMariaDbComment = (map: SegmentMap): boolean =>
+  map.firstExecutableCommentOpener !== -1 &&
+  map.sql.includes('*/*', map.firstExecutableCommentOpener) &&
+  commentReading.findPlainMariaDbCommentWithPlaceholder(
+    map.sql,
+    map.modeFlags
+  ) !== -1;
 
 const plainWriterOf = (map: SegmentMap): typeof writeQuery => {
   if (map.ambiguousQuotePastOverlaps !== -1) return writeQueryPastOverlaps;
@@ -474,10 +468,10 @@ const plainWriterOf = (map: SegmentMap): typeof writeQuery => {
 };
 
 const writerOf = (map: SegmentMap): typeof writeQuery =>
-  map.commentReader !== undefined &&
-  map.sql.includes('/*/*') &&
-  leavesPlaceholderPastSlashStar(map)
-    ? withPlaceholderPastSlashStar(plainWriterOf(map))
+  (map.commentReader !== undefined &&
+    leavesPlaceholderPastSlashStar(map.sql, map.modeFlags)) ||
+  holdsPlaceholderInPlainMariaDbComment(map)
+    ? withValueLeftOverRejected(plainWriterOf(map))
     : plainWriterOf(map);
 
 // Returned unnamed: a transpiler that keeps function names would name each plan's function through a descriptor that a get or a set on Object.prototype breaks

@@ -1,10 +1,10 @@
 {
   "calls": {
     "format": {
-      "same": 1822173,
+      "same": 1821171,
       "both refuse, 2.x with a code": 206520,
       "both refuse, 2.x without a code": 4326,
-      "refused as the guide explains": 398535,
+      "refused as the guide explains": 399537,
       "documented output change": 5688
     },
     "escape": {
@@ -83,7 +83,7 @@
       "documented output change": 10374
     },
     "Executable comments": {
-      "refused as the guide explains": 24
+      "refused as the guide explains": 1026
     },
     "NaN and Infinity": {
       "refused as the guide explains": 47976
@@ -117,19 +117,19 @@
   },
   "digests": {
     "format on the judge's generated queries, seed 11": {
-      "UTC": "76ee28aa28d433cd6035f57e4df28a2a0cf432a0de9344b3c0e820d1f89287cf",
-      "Asia/Kolkata": "76ee28aa28d433cd6035f57e4df28a2a0cf432a0de9344b3c0e820d1f89287cf",
-      "America/St_Johns": "76ee28aa28d433cd6035f57e4df28a2a0cf432a0de9344b3c0e820d1f89287cf"
+      "UTC": "c3f2f3eb7a9486d0fae5fa2a419a8e9f3eafbdf180f3ab9f02f0667bcab01907",
+      "Asia/Kolkata": "c3f2f3eb7a9486d0fae5fa2a419a8e9f3eafbdf180f3ab9f02f0667bcab01907",
+      "America/St_Johns": "c3f2f3eb7a9486d0fae5fa2a419a8e9f3eafbdf180f3ab9f02f0667bcab01907"
     },
     "format on the judge's generated queries, seed 13 written for noBackslashEscapes": {
-      "UTC": "6fec76a079cea13e15ca6777e725c37b7efc016ef3c509f2ee6ab2688d3de53f",
-      "Asia/Kolkata": "6fec76a079cea13e15ca6777e725c37b7efc016ef3c509f2ee6ab2688d3de53f",
-      "America/St_Johns": "6fec76a079cea13e15ca6777e725c37b7efc016ef3c509f2ee6ab2688d3de53f"
+      "UTC": "29045bda38ac14b2eed982498295201cb4cec3243e4de3b6d02d3dc1a99b5a92",
+      "Asia/Kolkata": "29045bda38ac14b2eed982498295201cb4cec3243e4de3b6d02d3dc1a99b5a92",
+      "America/St_Johns": "29045bda38ac14b2eed982498295201cb4cec3243e4de3b6d02d3dc1a99b5a92"
     },
     "format on the judge's generated queries, seed 15 with more reversed comments": {
-      "UTC": "82fd8768ec28abc69a4be3e46d419fd7202aa568837ffa038a5d5ff660676e1b",
-      "Asia/Kolkata": "82fd8768ec28abc69a4be3e46d419fd7202aa568837ffa038a5d5ff660676e1b",
-      "America/St_Johns": "82fd8768ec28abc69a4be3e46d419fd7202aa568837ffa038a5d5ff660676e1b"
+      "UTC": "2157e3a4e31a59df9724960ba74b6e623001687129be6fde85835fe9e565cea0",
+      "Asia/Kolkata": "2157e3a4e31a59df9724960ba74b6e623001687129be6fde85835fe9e565cea0",
+      "America/St_Johns": "2157e3a4e31a59df9724960ba74b6e623001687129be6fde85835fe9e565cea0"
     },
     "format on queries written by hand, seed 17": {
       "UTC": "1565fce9e6f33c48afce0aed07309c6f6447124ea372de6b8ce2de296f683bbb",

@@ -1,4 +1,5 @@
 import type { AmbiguousQuoteChecks, CommentReader } from '../types.js';
+import { ambiguousSql } from '../errors.js';
 import { scanFlag, sqlModeFlag } from '../mode-flags.js';
 import {
   createAmbiguousQuoteChecks,
@@ -9,10 +10,16 @@ import {
   findNextSwallowed,
   findSwallowedPlaceholder,
 } from '../placeholders/swallowed.js';
-import { charCode } from '../scanning/characters.js';
 import {
+  charCode,
+  MAY_OPEN_TEXT_OR_COMMENT,
+  skipDigits,
+} from '../scanning/characters.js';
+import {
+  hasExecutableCommentMarker,
   indexOfExecutableCommentOpener,
   indexOfHiddenCommentDelimiter,
+  isVersion,
   opensExecutableComment,
 } from '../scanning/comment-syntax.js';
 import {
@@ -25,6 +32,7 @@ import {
   rejectAmbiguousQuote,
   skipSqlContext,
 } from '../scanning/sql-context.js';
+import { NOT_SEARCHED } from '../sentinels.js';
 import { commentConflict, rejectCommentConflict } from './conflicts.js';
 import { createCommentReader, recordConflict } from './reader-state.js';
 import {
@@ -35,6 +43,7 @@ import {
   readAt,
 } from './reader.js';
 import { NESTING_STATES, SKIPPING_STATES } from './reading-states.js';
+import { serverReading } from './server-reading.js';
 import { passSkippingReadings } from './skipped-text.js';
 import { stackedSkipperNests } from './stacked-comments.js';
 
@@ -79,13 +88,13 @@ export const rejectSwallowedPlaceholder = (
   if (position !== -1) locateInComments(commentReader, position);
 };
 
-// Rejects a placeholder that format reads in a string, identifier, or line comment, or under positionalReading in dollar-quoted text, but that a server reads as SQL after it skipped a comment up to a */ hidden there
-export const rejectExposedPlaceholder = (
+/** Rejects a placeholder that format reads in a string, identifier, or line comment, or under positionalReading in dollar-quoted text, but that a server reads as SQL after it skipped a comment up to a `*\/` hidden there. Returns whether only the servers' own reading of the comments past that `*\/` reads one, which format and plans reject after their other checks, and toPositional, or a call with `rejectReadByServers`, at once. */
+const rejectExposedPlaceholder = (
   sql: string,
   modeFlags: number,
   firstOpener: number,
   start: number
-): void => {
+): boolean => {
   const firstEnd = sql.indexOf('*/', start);
 
   if (
@@ -94,7 +103,7 @@ export const rejectExposedPlaceholder = (
       ((modeFlags & scanFlag.positionalReading) === 0 ||
         sql.indexOf(':', firstEnd + 2) === -1))
   )
-    return;
+    return false;
 
   const reader = createCommentReader(
     sql,
@@ -108,16 +117,29 @@ export const rejectExposedPlaceholder = (
     advanceReader(reader, sql.length, false);
   else commentReading.readToEnd(reader);
 
+  const readByServers = serverReading.placeholderOf(reader);
+
+  serverReading.forget(reader);
+
   if (reader.exposedPlaceholder !== -1)
     rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
+  if (readByServers === -1) return false;
+  if (
+    (modeFlags &
+      (scanFlag.positionalReading | scanFlag.rejectReadByServers)) !==
+    0
+  )
+    rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
+
+  return true;
 };
 
-// Rejects a placeholder that format leaves without a value but that a server under noBackslashEscapes reads as SQL after an ambiguous quote
-export const rejectPlaceholderPastAmbiguousQuotes = (
+// Rejects a placeholder that format leaves without a value but that a server under noBackslashEscapes reads as SQL after an ambiguous quote. Returns whether only the servers' own reading past a hidden */ reads one
+const rejectPlaceholderPastAmbiguousQuotes = (
   commentReader: CommentReader,
   firstOpener: number,
   start: number
-): void => {
+): boolean => {
   const sql = commentReader.sql;
   const scanFlags = commentReader.modeFlags | scanFlag.readAmbiguousQuoteInMode;
   const maskedSql = maskOverlappingSlashes(sql, scanFlags, firstOpener, false);
@@ -125,10 +147,10 @@ export const rejectPlaceholderPastAmbiguousQuotes = (
   if (maskedSql !== sql)
     rejectSwallowedPlaceholder(maskedSql, start, scanFlags, commentReader);
 
-  rejectExposedPlaceholder(sql, scanFlags, firstOpener, start);
+  return rejectExposedPlaceholder(sql, scanFlags, firstOpener, start);
 };
 
-/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, the blanking of overlapping slashes that both use, the tests for a placeholder that a server reads past the asterisk right after an overlapping slash, and the check under `noBackslashEscapes` for a quote after an odd number of backslashes past those slashes, which format, a plan, and toPositional run last. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
+/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, the blanking of overlapping slashes that both use, the tests for a placeholder that a server reads past the asterisk right after an overlapping slash, the check under `noBackslashEscapes` for a quote after an odd number of backslashes past those slashes, which format, a plan, and toPositional run last, and the search for a placeholder in a `/*M!` comment that MySQL reads as a plain comment and MariaDB runs. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
 export const commentReading = {
   // What may open a string, an identifier, dollar-quoted text, or a comment, or end a comment: walking the characters by hand instead cost toPositional 5.5% more CPU instructions on Node for a query with an optimizer hint and an executable comment
   contextOrCommentEnd: /['"`#$]|--|\/\*|\*\//g,
@@ -539,27 +561,92 @@ export const commentReading = {
     );
 
     if (readingSkips && reader.exposedPlaceholder === -1) {
+      const readByServersBefore = serverReading.placeholderOf(reader);
+
       passSkippingReadings(reader, dollar, bodyEnd, false);
       passSkippingReadings(reader, dollar, bodyEnd, true);
 
       const exposed = reader.exposedPlaceholder;
-      let placeholder =
-        exposed === -1
-          ? -1
-          : findNextNamedOrPositional(sql, dollar, reader.modeFlags);
+      const readByServers = serverReading.placeholderOf(reader);
 
-      while (placeholder >= 0 && placeholder < exposed)
-        placeholder = findNextNamedOrPositional(
-          sql,
-          placeholder + 1,
-          reader.modeFlags
-        );
-
-      // format refuses only a placeholder it reads, and so fills, in the text
-      if (placeholder !== exposed) reader.exposedPlaceholder = -1;
+      if (
+        exposed !== -1 &&
+        !commentReading.fillsInText(reader, dollar, exposed)
+      )
+        reader.exposedPlaceholder = -1;
+      if (
+        readByServers !== readByServersBefore &&
+        !commentReading.fillsInText(reader, dollar, readByServers)
+      )
+        serverReading.forget(reader);
     }
 
     return textEnd;
+  },
+
+  // format refuses only a placeholder it reads, and so fills, in the text that starts at `dollar`
+  fillsInText: (
+    reader: CommentReader,
+    dollar: number,
+    placeholder: number
+  ): boolean => {
+    const sql = reader.sql;
+    let position = findNextNamedOrPositional(sql, dollar, reader.modeFlags);
+
+    while (position >= 0 && position < placeholder)
+      position = findNextNamedOrPositional(sql, position + 1, reader.modeFlags);
+
+    return position === placeholder;
+  },
+
+  /** Rejects the placeholders that format leaves without a value but that a server reads as SQL past a hidden `*\/`, in the declared mode and, under noBackslashEscapes, past an ambiguous quote. Returns whether only the servers' own reading of the comments past such a `*\/` reads one, which format and plans reject after their other checks. */
+  rejectExposedPlaceholders: (
+    commentReader: CommentReader,
+    firstOpener: number,
+    start: number
+  ): boolean => {
+    const readByServersOnly = rejectExposedPlaceholder(
+      commentReader.sql,
+      commentReader.modeFlags,
+      firstOpener,
+      start
+    );
+
+    return (
+      ((commentReader.modeFlags & sqlModeFlag.noBackslashEscapes) !== 0 &&
+        rejectPlaceholderPastAmbiguousQuotes(
+          commentReader,
+          firstOpener,
+          start
+        )) ||
+      readByServersOnly
+    );
+  },
+
+  /** Throws, once format or a plan has checked everything else, for a placeholder past `start` that only the servers' own reading of the comments past a hidden `*\/` reads: in the declared mode, then under noBackslashEscapes with the ambiguous quotes read in it. */
+  rejectPlaceholderReadByServers: (
+    sql: string,
+    modeFlags: number,
+    start: number
+  ): void => {
+    const firstOpener = indexOfExecutableCommentOpener(sql, 0);
+
+    rejectExposedPlaceholder(
+      sql,
+      modeFlags | scanFlag.rejectReadByServers,
+      firstOpener,
+      start
+    );
+
+    if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
+      rejectExposedPlaceholder(
+        sql,
+        modeFlags |
+          scanFlag.readAmbiguousQuoteInMode |
+          scanFlag.rejectReadByServers,
+        firstOpener,
+        start
+      );
   },
 
   // Throws, once toPositional has converted every placeholder up to `end`, where format throws for the same reading: as format does for a placeholder that only format reads after a */* or /*/, for a placeholder after a conflict that toPositional cannot read past, for one that toPositional leaves as written but a server reads as SQL past a hidden */, and for one after a */* or /*/ past which one server reads a comment where another reads SQL
@@ -622,5 +709,177 @@ export const commentReading = {
 
     if (partingOverlap < end)
       rejectCommentConflict(sql, reader.conflict, partingOverlap);
+  },
+
+  // Whether a ?, or under positionalReading a :, stands between a /*M! and the first */ after it, where that */ comes right before *: a /*M! comment that a scan reads as plain ends there, so one without either holds no placeholder. Each search is kept and advanced, whatever the number of openers
+  mayHoldPlaceholderInPlainMariaDbComment: (
+    sql: string,
+    scanFlags: number
+  ): boolean => {
+    let end = NOT_SEARCHED;
+    let questionMark = NOT_SEARCHED;
+    let colon =
+      (scanFlags & scanFlag.positionalReading) === 0 ? -1 : NOT_SEARCHED;
+
+    for (
+      let opener = sql.indexOf('/*M!');
+      opener !== -1;
+      opener = sql.indexOf('/*M!', opener + 4)
+    ) {
+      const bodyStart = opener + 4;
+
+      if (end < bodyStart) end = sql.indexOf('*/', bodyStart);
+      if (end === -1) return false;
+      if (sql.charCodeAt(end + 2) !== charCode.asterisk) continue;
+      if (questionMark !== -1 && questionMark < bodyStart)
+        questionMark = sql.indexOf('?', bodyStart);
+      if (questionMark !== -1 && questionMark < end) return true;
+      if (colon !== -1 && colon < bodyStart)
+        colon = sql.indexOf(':', bodyStart);
+      if (colon !== -1 && colon < end) return true;
+    }
+
+    return false;
+  },
+
+  // Quotes in the declared mode and a $ as part of a name, as MariaDB reads them in a /*M! comment that it runs
+  mariaDbReadingFlags: (scanFlags: number): number =>
+    (scanFlags & ~scanFlag.skipDollarQuotedText) |
+    scanFlag.readAmbiguousQuoteInMode,
+
+  // The first placeholder inside the /*M! comment at `opener`, which the scan reads as plain up to `end`, or -1. Under positionalReading a placeholder includes a name and any ?
+  findPlaceholderInComment: (
+    sql: string,
+    opener: number,
+    end: number,
+    readingFlags: number
+  ): number => {
+    const bodyStart = opener + 4;
+    const placeholder = findSwallowedPlaceholder(
+      sql.slice(bodyStart, end - 2),
+      0,
+      readingFlags
+    );
+
+    return placeholder === -1 ? -1 : bodyStart + placeholder;
+  },
+
+  // The opener of the first /*M! comment that the scan reads as the plain comment MySQL reads, since the comment ends right before *, and that holds a placeholder, or -1: a MariaDB version runs that comment and reads the placeholder as SQL, unless every MariaDB skips a comment around it
+  findPlainMariaDbCommentWithPlaceholder: (
+    sql: string,
+    scanFlags: number
+  ): number => {
+    if (!commentReading.mayHoldPlaceholderInPlainMariaDbComment(sql, scanFlags))
+      return -1;
+
+    const length = sql.length;
+    const readingFlags = commentReading.mariaDbReadingFlags(scanFlags);
+    let skippedByMariaDbUntil = 0;
+
+    for (let position = 0; position < length; position++) {
+      const code = sql.charCodeAt(position);
+
+      if (code >= 128 || MAY_OPEN_TEXT_OR_COMMENT[code] !== 1) continue;
+
+      const contextEnd = skipSqlContext(sql, position, readingFlags);
+
+      if (contextEnd === -1) {
+        if (code === charCode.slash && position >= skippedByMariaDbUntil)
+          skippedByMariaDbUntil = commentReading.endSkippedByMariaDb(
+            sql,
+            position
+          );
+
+        continue;
+      }
+
+      if (
+        code === charCode.slash &&
+        position >= skippedByMariaDbUntil &&
+        hasExecutableCommentMarker(sql, position) &&
+        commentReading.findPlaceholderInComment(
+          sql,
+          position,
+          contextEnd,
+          readingFlags
+        ) !== -1
+      )
+        return position;
+
+      position = contextEnd - 1;
+    }
+
+    return -1;
+  },
+
+  /**
+   * Where the comment at `opener` ends, when every MariaDB skips it, or `opener` itself. MariaDB 10.0.7 and later skip a `/*!` comment whose version, the five digits after `!` or six when a sixth digit follows them, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A `/` opens no comment when no `*` follows it, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2412-L2417, and right after a `*` it may end a comment that MariaDB runs instead: MY_LEX_END_LONG_COMMENT, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2552-L2566. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. A skipped comment ends at its first `*\/` outside the comments nested one level in it, with no quotes or line comments: consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870.
+   */
+  endSkippedByMariaDb: (sql: string, opener: number): number => {
+    if (
+      sql.charCodeAt(opener + 1) !== charCode.asterisk ||
+      sql.charCodeAt(opener + 2) !== charCode.exclamation ||
+      sql.charCodeAt(opener - 1) === charCode.asterisk
+    )
+      return opener;
+
+    const versionStart = opener + 3;
+    const versionEnd = Math.min(
+      skipDigits(sql, versionStart),
+      versionStart + 6
+    );
+    let version = 0;
+
+    if (!isVersion(versionStart, versionEnd)) return opener;
+
+    for (let position = versionStart; position < versionEnd; position++)
+      version = version * 10 + sql.charCodeAt(position) - charCode.zero;
+
+    if (version < 50700 || version > 99999 || version === 99997) return opener;
+
+    const length = sql.length;
+    let position = versionStart;
+
+    while (position < length) {
+      const end = sql.indexOf('*/', position);
+      const nestedOpener = sql.indexOf('/*', position);
+
+      if (end === -1) return length;
+      if (nestedOpener === -1 || end < nestedOpener) return end + 2;
+
+      const nestedEnd = sql.indexOf('*/', nestedOpener + 2);
+
+      if (nestedEnd === -1) return length;
+
+      position = nestedEnd + 2;
+    }
+
+    return length;
+  },
+
+  rejectPlaceholderInPlainMariaDbComment: (
+    sql: string,
+    scanFlags: number
+  ): void => {
+    const opener = commentReading.findPlainMariaDbCommentWithPlaceholder(
+      sql,
+      scanFlags
+    );
+
+    if (opener === -1) return;
+
+    const readingFlags = commentReading.mariaDbReadingFlags(scanFlags);
+    const placeholder = commentReading.findPlaceholderInComment(
+      sql,
+      opener,
+      skipSqlContext(sql, opener, readingFlags),
+      readingFlags
+    );
+
+    throw ambiguousSql(
+      new TypeError(
+        `argument sql has a placeholder at position ${placeholder} inside the /*M! comment at position ${opener}, which MySQL reads as a plain comment, since it ends right before *, but a current or later MariaDB version runs: move the placeholder out of the comment`
+      )
+    );
   },
 };

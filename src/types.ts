@@ -337,6 +337,20 @@ export type DollarQuoteReader = {
   divergenceLocation: number;
 };
 
+/** Where `$tag$` occurs in a query, for one tag: `positions` holds the `$` that starts each occurrence, in order, and `next` the index of the first one a later search for the end of that tag's text can still take. */
+export type DollarTagOccurrences = {
+  readonly positions: number[];
+  next: number;
+};
+
+/** What the servers read past the hidden comment ends of one comment reader: the first placeholder that a server reads there, or -1, and the readings of both families, kept from one end to the next. `readingsAt` holds MySQL's at each position and MariaDB's from `sql.length + 2` on: in the low 16 bits the readings that reached the position from every end read so far, none of which reached a placeholder, and in the high 16 bits those not yet followed. `occurrencesByTag` serves MySQL's dollar-quoted text that starts at `tagsReadFrom` or later. */
+export type ServerReadings = {
+  placeholder: number;
+  readonly readingsAt: Uint32Array;
+  occurrencesByTag: Map<string, DollarTagOccurrences> | undefined;
+  tagsReadFrom: number;
+};
+
 /** What the checks for the ambiguous quotes of one query read as SQL, one array per reading they follow: from each position marked 1, that reading reaches the end of the query without a placeholder. `maskedWithBackslashEscapes` holds the query as a server that reads backslash escapes reads it past the end of a comment right before `*` or `/`, with that slash blanked. */
 export type AmbiguousQuoteChecks = {
   readonly sql: string;
