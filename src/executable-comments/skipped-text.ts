@@ -1,5 +1,4 @@
 import type { CommentReader } from '../types.js';
-import { sqlModeFlag } from '../mode-flags.js';
 import { findSwallowedPlaceholder } from '../placeholders/swallowed.js';
 import {
   closesBlockComment,
@@ -57,21 +56,18 @@ const recordExposedPlaceholder = (
   if (reader.exposedPlaceholder !== -1) return;
 
   const sql = reader.sql;
-  const modeFlags = reader.modeFlags;
 
   reader.exposedPlaceholder = findSwallowedPlaceholder(
     readsMariaDbMarker ? sql : sql.split('/*M!').join('/*  '),
     sqlStart,
-    modeFlags
+    reader.modeFlags
   );
 
-  // Without a comment, a $ that MySQL 8.1 and later may read as dollar-quoted text, or a backslash under noBackslashEscapes past the end, the servers read what format reads
+  // Without a comment, or a $ that MySQL 8.1 and later may read as dollar-quoted text, past the end, the servers read what format reads, past an ambiguous quote too, which format, plans, and toPositional read in the mode under noBackslashEscapes
   if (
     reader.exposedPlaceholder === -1 &&
     (sql.indexOf('/*', sqlStart) !== -1 ||
-      (!readsMariaDbMarker && sql.indexOf('$', sqlStart) !== -1) ||
-      ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0 &&
-        sql.indexOf('\\', sqlStart) !== -1))
+      (!readsMariaDbMarker && sql.indexOf('$', sqlStart) !== -1))
   )
     serverReading.search(reader, sqlStart, skippingState, readsMariaDbMarker);
 };
