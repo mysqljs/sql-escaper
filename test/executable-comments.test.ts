@@ -1249,14 +1249,14 @@ describe('Executable comments: past a hidden */, the servers read quotes, line c
     assert.deepStrictEqual(actual, { sql, values: [] });
   });
 
-  it('should reject a value left over for the placeholder that MySQL reads past the dollar-quoted text in the error of the text, as before', () => {
+  it('should reject a value left over for the placeholder that MySQL reads past the dollar-quoted text in the error of the text, ahead of the error of the hidden */', () => {
     assert.throws(
       () => format('SELECT $a$ ? $a$ /*+ -- */ /*!99999 " */ , ?', [1, 2]),
       placeholderInDollarQuotedTextAt(11, 7)
     );
   });
 
-  it('should reject under noBackslashEscapes a placeholder that format reads past a hidden */ and a quote after a backslash in the error of the comment, before the one in dollar-quoted text, as before', () => {
+  it('should reject under noBackslashEscapes a placeholder that format reads past a hidden */ and a quote after a backslash in the error of the comment, before the one in dollar-quoted text', () => {
     assert.throws(
       () =>
         format("SELECT $a$ ? $a$ /*!50700 # */ $ '\\' , ?", [1, 2], {
@@ -2300,6 +2300,13 @@ describe('MariaDB executable comments: a placeholder inside a comment that */* e
       position: 24,
       opener: 19,
     },
+    {
+      name: 'a value left for a placeholder inside the comment, after a string in it that holds /*M!',
+      sql: "SELECT /*M! '/*M!' ? */* 1",
+      values: ['x'],
+      position: 19,
+      opener: 7,
+    },
   ];
   const rejectedInToPositional = [
     {
@@ -2344,6 +2351,13 @@ describe('MariaDB executable comments: a placeholder inside a comment that */* e
       position: 24,
       opener: 19,
     },
+    {
+      name: 'a name inside the comment, after a quoted name in it that holds /*M!',
+      sql: 'SELECT /*M! `/*M!` :a */* 1',
+      values: { a: 1 },
+      position: 19,
+      opener: 7,
+    },
   ];
 
   for (const { name, sql, values, position, opener } of rejected)
@@ -2362,7 +2376,7 @@ describe('MariaDB executable comments: a placeholder inside a comment that */* e
       );
     });
 
-  it('should reject a value left over in the error of a placeholder that a server reads past a /*/ right before *, as before', () => {
+  it('should reject a value left over in the error of a placeholder that a server reads past a /*/ right before *, ahead of the error of the placeholder inside the comment', () => {
     assert.throws(
       () =>
         format('SELECT 0 /*M! ? */* 1 /*+ a , ?/*/* 2 , ? -- */ */', [1, 2]),

@@ -454,7 +454,7 @@ const withValueLeftOverRejected =
 const holdsPlaceholderInPlainMariaDbComment = (map: SegmentMap): boolean =>
   map.firstExecutableCommentOpener !== -1 &&
   map.sql.includes('*/*', map.firstExecutableCommentOpener) &&
-  commentReading.findPlaceholderInPlainMariaDbComment(
+  commentReading.findPlainMariaDbCommentWithPlaceholder(
     map.sql,
     map.modeFlags
   ) !== -1;

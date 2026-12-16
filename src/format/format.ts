@@ -175,7 +175,8 @@ const writeQuery = (
   if (typeof sql !== 'string') return rejectSqlNotString();
 
   const length = valuesArray.length;
-  const plainMariaDbCommentsBefore = executableOpenersScanned.plainMariaDb;
+  const plainMariaDbCommentsBefore =
+    executableOpenersScanned.plainMariaDbComments;
   const firstExecutableCommentOpener = indexOfExecutableCommentOpener(sql, 0);
   let commentReader =
     firstExecutableCommentOpener === -1
@@ -489,8 +490,9 @@ const writeQuery = (
 
   if (
     valuesIndex < length &&
-    executableOpenersScanned.plainMariaDb !== plainMariaDbCommentsBefore &&
-    commentReading.findPlaceholderInPlainMariaDbComment(sql, modeFlags) !== -1
+    executableOpenersScanned.plainMariaDbComments !==
+      plainMariaDbCommentsBefore &&
+    commentReading.findPlainMariaDbCommentWithPlaceholder(sql, modeFlags) !== -1
   )
     return undefined;
 

@@ -212,6 +212,10 @@ export const serverReading = {
       (modeFlags & ~scanFlag.skipDollarQuotedText) |
       scanFlag.readAmbiguousQuoteInMode;
     let lastReached = start;
+    let commentEnd = NOT_SEARCHED;
+    let nestedOpener = NOT_SEARCHED;
+    let lineEnd = NOT_SEARCHED;
+    let resumed = skippingState;
     const reach = (position: number, reached: number): void => {
       const current = readingsAt[offset + position]!;
       const added = reached & ~current;
@@ -222,11 +226,6 @@ export const serverReading = {
 
       if (position > lastReached) lastReached = position;
     };
-    let commentEnd = NOT_SEARCHED;
-    let nestedOpener = NOT_SEARCHED;
-    let lineEnd = NOT_SEARCHED;
-
-    let resumed = skippingState;
 
     while ((resumed & TOKENIZING_STATES) === 0) resumed = endComments(resumed);
 

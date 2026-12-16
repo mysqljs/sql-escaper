@@ -24,8 +24,8 @@ import {
   holdsContextDelimiter,
 } from './dollar-tags.js';
 
-// Counts the executable comment and optimizer hint openers that a scan reads as SQL: format and the servers can only read a */* or /*/ differently after one. `plainMariaDb` counts apart the /*M! comments that a scan reads as the plain comment MySQL reads, since they end right before *, and that MariaDB may run
-export const executableOpenersScanned = { count: 0, plainMariaDb: 0 };
+// Counts the executable comment and optimizer hint openers that a scan reads as SQL: format and the servers can only read a */* or /*/ differently after one. `plainMariaDbComments` counts apart the /*M! comments that a scan reads as the plain comment MySQL reads, since they end right before *, and that MariaDB may run
+export const executableOpenersScanned = { count: 0, plainMariaDbComments: 0 };
 
 // Counts the $ that a scan reads as SQL where MySQL 8.1 and later may read a value after or next to it differently. A property and not a module variable: reading a module variable before and after a call cost format about 17 more CPU instructions per call on Node, and this property none measurable
 export const dollarSignsScanned = { count: 0 };
@@ -230,8 +230,8 @@ const plainMariaDbCommentEnd = (
     if (closesBlockComment(code, nextCode)) {
       if (sql.charCodeAt(position + 2) !== charCode.asterisk) return -1;
 
-      executableOpenersScanned.plainMariaDb =
-        (executableOpenersScanned.plainMariaDb + 1) | 0;
+      executableOpenersScanned.plainMariaDbComments =
+        (executableOpenersScanned.plainMariaDbComments + 1) | 0;
 
       return holdsAmbiguousQuote ? ~opener : position + 2;
     }

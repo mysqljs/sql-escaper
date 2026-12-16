@@ -19,6 +19,7 @@ import {
   hasExecutableCommentMarker,
   indexOfExecutableCommentOpener,
   indexOfHiddenCommentDelimiter,
+  isVersion,
   opensExecutableComment,
 } from '../scanning/comment-syntax.js';
 import {
@@ -741,8 +742,30 @@ export const commentReading = {
     return false;
   },
 
-  // The first placeholder inside a /*M! comment that the scan reads as the plain comment MySQL reads, since the comment ends right before *, or -1: a MariaDB version runs that comment and reads the placeholder as SQL, unless every MariaDB skips a comment around it. Quotes are read in the declared mode and a $ as part of a name, as MariaDB reads them, and under positionalReading a placeholder includes a name and any ?
-  findPlaceholderInPlainMariaDbComment: (
+  // Quotes in the declared mode and a $ as part of a name, as MariaDB reads them in a /*M! comment that it runs
+  mariaDbReadingFlags: (scanFlags: number): number =>
+    (scanFlags & ~scanFlag.skipDollarQuotedText) |
+    scanFlag.readAmbiguousQuoteInMode,
+
+  // The first placeholder inside the /*M! comment at `opener`, which the scan reads as plain up to `end`, or -1. Under positionalReading a placeholder includes a name and any ?
+  findPlaceholderInComment: (
+    sql: string,
+    opener: number,
+    end: number,
+    readingFlags: number
+  ): number => {
+    const bodyStart = opener + 4;
+    const placeholder = findSwallowedPlaceholder(
+      sql.slice(bodyStart, end - 2),
+      0,
+      readingFlags
+    );
+
+    return placeholder === -1 ? -1 : bodyStart + placeholder;
+  },
+
+  // The opener of the first /*M! comment that the scan reads as the plain comment MySQL reads, since the comment ends right before *, and that holds a placeholder, or -1: a MariaDB version runs that comment and reads the placeholder as SQL, unless every MariaDB skips a comment around it
+  findPlainMariaDbCommentWithPlaceholder: (
     sql: string,
     scanFlags: number
   ): number => {
@@ -750,9 +773,7 @@ export const commentReading = {
       return -1;
 
     const length = sql.length;
-    const readingFlags =
-      (scanFlags & ~scanFlag.skipDollarQuotedText) |
-      scanFlag.readAmbiguousQuoteInMode;
+    const readingFlags = commentReading.mariaDbReadingFlags(scanFlags);
     let skippedByMariaDbUntil = 0;
 
     for (let position = 0; position < length; position++) {
@@ -775,16 +796,15 @@ export const commentReading = {
       if (
         code === charCode.slash &&
         position >= skippedByMariaDbUntil &&
-        hasExecutableCommentMarker(sql, position)
-      ) {
-        const placeholder = findSwallowedPlaceholder(
-          sql.slice(position + 4, contextEnd - 2),
-          0,
+        hasExecutableCommentMarker(sql, position) &&
+        commentReading.findPlaceholderInComment(
+          sql,
+          position,
+          contextEnd,
           readingFlags
-        );
-
-        if (placeholder !== -1) return position + 4 + placeholder;
-      }
+        ) !== -1
+      )
+        return position;
 
       position = contextEnd - 1;
     }
@@ -810,7 +830,7 @@ export const commentReading = {
     );
     let version = 0;
 
-    if (versionEnd - versionStart < 5) return opener;
+    if (!isVersion(versionStart, versionEnd)) return opener;
 
     for (let position = versionStart; position < versionEnd; position++)
       version = version * 10 + sql.charCodeAt(position) - charCode.zero;
@@ -841,16 +861,25 @@ export const commentReading = {
     sql: string,
     scanFlags: number
   ): void => {
-    const placeholder = commentReading.findPlaceholderInPlainMariaDbComment(
+    const opener = commentReading.findPlainMariaDbCommentWithPlaceholder(
       sql,
       scanFlags
     );
 
-    if (placeholder !== -1)
-      throw ambiguousSql(
-        new TypeError(
-          `argument sql has a placeholder at position ${placeholder} inside the /*M! comment at position ${sql.lastIndexOf('/*M!', placeholder)}, which MySQL reads as a plain comment, since it ends right before *, but a current or later MariaDB version runs: move the placeholder out of the comment`
-        )
-      );
+    if (opener === -1) return;
+
+    const readingFlags = commentReading.mariaDbReadingFlags(scanFlags);
+    const placeholder = commentReading.findPlaceholderInComment(
+      sql,
+      opener,
+      skipSqlContext(sql, opener, readingFlags),
+      readingFlags
+    );
+
+    throw ambiguousSql(
+      new TypeError(
+        `argument sql has a placeholder at position ${placeholder} inside the /*M! comment at position ${opener}, which MySQL reads as a plain comment, since it ends right before *, but a current or later MariaDB version runs: move the placeholder out of the comment`
+      )
+    );
   },
 };
