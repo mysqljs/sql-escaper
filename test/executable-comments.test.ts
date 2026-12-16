@@ -1533,6 +1533,14 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
       ambiguousQuoteAt(32)
     );
   });
+
+  it('should write a value under noBackslashEscapes when the quote after a backslash sits in a comment that no server ends early', () => {
+    const actual = format("SELECT /*! 1 */ /* \\' */ , ?", [1], {
+      sqlMode: noBackslashEscapes,
+    });
+
+    assert.strictEqual(actual, "SELECT /*! 1 */ /* \\' */ , 1");
+  });
 });
 
 describe('Executable comments: toPositional writes no value, so it rejects no value', () => {

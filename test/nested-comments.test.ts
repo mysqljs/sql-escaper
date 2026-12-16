@@ -1,6 +1,7 @@
 import type { SqlMode, SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { raw, toPositional } from '../src/index.ts';
+import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { commentDelimiterAt } from './__utils__/commentDelimiterAt.ts';
 import { divergentCommentEndAt } from './__utils__/divergentCommentEndAt.ts';
 import { format } from './__utils__/format.ts';
@@ -382,6 +383,236 @@ describe('Nested comments: /*/ that ends a comment which does not nest is reject
     assert.deepStrictEqual(actual, {
       sql: 'SELECT /*!99999 /*! /*/ :b */ 1 */',
       values: [],
+    });
+  });
+});
+
+describe('Nested comments: a server that ends a comment at a /*/ right before * reads that * as SQL', () => {
+  const noBackslashEscapes: SqlMode = { noBackslashEscapes: true };
+  const rejected: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    sqlMode?: SqlMode;
+    error: { name: string; message: string };
+  }[] = [
+    {
+      name: 'values left over for the placeholders that MySQL reads after a MariaDB comment that MariaDB nests, when one comes before the /*/*',
+      sql: 'SELECT 0/*M!100100 , ?/*/* 2 , ? , ? -- */ */',
+      values: [1, 2, 3],
+      error: overlappingCommentStartAt(22),
+    },
+    {
+      name: 'values left over for the names that MySQL reads after a MariaDB comment that MariaDB nests',
+      sql: 'SELECT 0/*M!100100  , ??/*/* , ?? , ?',
+      values: ['a', 'b', 1],
+      error: overlappingCommentStartAt(24),
+    },
+    {
+      name: 'a value left over for the placeholder that every server reads after an optimizer hint',
+      sql: 'SELECT 0/*+ a , ?/*/* 2 , ? -- */ */',
+      values: [1, 2],
+      error: overlappingCommentStartAt(17),
+    },
+    {
+      name: 'a placeholder that a server reading backslash escapes reads after the string past the /*/* that ends an optimizer hint',
+      sql: "SELECT 0 /*+ a /*/* 2 , 'x\\' ' , ?",
+      values: [1],
+      sqlMode: noBackslashEscapes,
+      error: ambiguousQuoteAt(27),
+    },
+    {
+      name: 'a value left over for the placeholder that every server reads right after the * past the /*/ that ends an optimizer hint',
+      sql: 'SELECT 0 /*+ a /*/*? -- */',
+      values: [1],
+      error: overlappingCommentStartAt(15),
+    },
+    {
+      name: 'a value left over for the placeholder that every server reads after an optimizer hint, at the first */ that servers read otherwise, in an identifier inside an executable comment before it',
+      sql: 'SELECT 0 /*!50700 `*/` */ /*+ a /*/* 2 , ? -- */ */',
+      values: [1],
+      error: hiddenCommentDelimiterAt('*/', 19),
+    },
+    {
+      name: 'a quote after a backslash that a server which ends the optimizer hint at the /*/ right before */ reads as SQL, before a placeholder',
+      sql: "SELECT 0 /*+ a /*/*/ */* 'x\\' ' , ?",
+      values: [1],
+      sqlMode: noBackslashEscapes,
+      error: ambiguousQuoteAt(28),
+    },
+  ];
+  const rejectedInToPositional: {
+    name: string;
+    sql: string;
+    values: object;
+    sqlMode?: SqlMode;
+    position: number;
+  }[] = [
+    {
+      name: 'a name that every server reads in a line comment, while it reads the placeholder before it after the optimizer hint',
+      sql: 'SELECT 0/*+ a /*/* 2 , ? -- */ */ , :b',
+      values: { 0: 'Q', b: 'B' },
+      position: 14,
+    },
+    {
+      name: 'the placeholders that every server reads after an optimizer hint, with one inside the hint',
+      sql: 'SELECT 0 /*+ , ?/*/* 2 , ? , ?',
+      values: [1, 2, 3],
+      position: 16,
+    },
+    {
+      name: 'a placeholder that every server reads after an optimizer hint, with none converted',
+      sql: 'SELECT 0 /*+ a /*/* 2 , ?',
+      values: [1],
+      position: 15,
+    },
+    {
+      name: 'a placeholder that a server reading backslash escapes reads after the optimizer hint that a string before it ends in the declared mode',
+      sql: "SELECT 'x\\' ' /*+ a /*/* 2 , ?",
+      values: [1],
+      sqlMode: noBackslashEscapes,
+      position: 20,
+    },
+    {
+      name: 'a name that every server reads right after the * past the /*/ that ends an optimizer hint',
+      sql: 'SELECT 0 /*+ a /*/*:b -- */',
+      values: { b: 1 },
+      position: 15,
+    },
+    {
+      name: 'a placeholder that a server reading backslash escapes reads after the optimizer hint that a string before it ends in the declared mode, with a placeholder converted before the string',
+      sql: "SELECT ? , 'x\\' ' /*+ a /*/* 2 , ?",
+      values: [1, 2],
+      sqlMode: noBackslashEscapes,
+      position: 24,
+    },
+  ];
+
+  for (const { name, sql, values, sqlMode, error } of rejected)
+    it(`should reject ${name}`, () => {
+      assert.throws(() => format(sql, values, { sqlMode }), error);
+    });
+
+  for (const { name, sql, values, sqlMode, position } of rejectedInToPositional)
+    it(`should reject in toPositional ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values, { sqlMode }),
+        overlappingCommentStartAt(position)
+      );
+    });
+
+  it('should reject in toPositional a placeholder after the string that a server reading backslash escapes reads past the /*/* that ends an optimizer hint', () => {
+    assert.throws(
+      () =>
+        toPositional("SELECT 0 /*+ a /*/* 2 , 'x\\' ' , ?", [1], {
+          sqlMode: noBackslashEscapes,
+        }),
+      ambiguousQuoteAt(27)
+    );
+  });
+
+  it('should write the values when none is left over for a placeholder after the /*/*', () => {
+    const actual = format('SELECT 0/*M!100100 , ?/*/* 2 , ? , ? -- */ */', [1]);
+
+    assert.strictEqual(actual, 'SELECT 0/*M!100100 , 1/*/* 2 , ? , ? -- */ */');
+  });
+
+  it('should write a value left over when the placeholder written before the optimizer hint is the only one that a server reads, with a ? in a string past the /*/*', () => {
+    const actual = format("SELECT ? , 0 /*+ a /*/* 2 , '?' -- */ */", [1, 2]);
+
+    assert.strictEqual(actual, "SELECT 1 , 0 /*+ a /*/* 2 , '?' -- */ */");
+  });
+
+  it('should write a value left over when a quote rather than * follows the first /*/, since every server reads the placeholder after it in a string, even with a /*/* later', () => {
+    const actual = format(
+      "SELECT ? /*+ a /*/' , ? ' , 2 /*+ b /*/* 3 -- */ */",
+      [1, 2]
+    );
+
+    assert.strictEqual(
+      actual,
+      "SELECT 1 /*+ a /*/' , ? ' , 2 /*+ b /*/* 3 -- */ */"
+    );
+  });
+
+  it('should write a value left over for the placeholder right after the * of a later /*/* when the first */* or /*/ is a */* that ends an optimizer hint', () => {
+    const actual = format('SELECT 0 /*+ a */* 2 */ /*+ b /*/*? -- */', [1]);
+
+    assert.strictEqual(actual, 'SELECT 0 /*+ a */* 2 */ /*+ b /*/*? -- */');
+  });
+
+  it('should write a query whose value formats a query that leaves a value over past a /*/ right before *', () => {
+    const value = {
+      toString: () => format('SELECT ? /*+ a /*/* 2 */', [1, 2]),
+    };
+    const actual = format('SELECT ? , ? /*+ a /*/* 2 */', [value, 2]);
+
+    assert.strictEqual(
+      actual,
+      "SELECT 'SELECT 1 /*+ a /*/* 2 */' , 2 /*+ a /*/* 2 */"
+    );
+  });
+
+  it('should write a query whose values array formats a query that leaves a value over past a /*/ right before *, as it reads a value', () => {
+    const values: SqlValue[] = [undefined, 2];
+
+    Object.defineProperty(values, 0, {
+      get: () => {
+        format('SELECT ? /*+ a /*/* 2 */', [1, 2]);
+
+        return 1;
+      },
+    });
+
+    const actual = format('SELECT ? , ? /*+ a /*/* 2 */', values);
+
+    assert.strictEqual(actual, 'SELECT 1 , 2 /*+ a /*/* 2 */');
+  });
+
+  it('should write a query whose value catches the refusal of a query that it formats with a value left over past a /*/ right before *', () => {
+    const value = {
+      toString: () => {
+        try {
+          return format('SELECT 0 /*+ a /*/*? -- */', [1]);
+        } catch {
+          return 'refused';
+        }
+      },
+    };
+    const actual = format('SELECT ? , ? /*+ a /*/* 2 */', [value, 2]);
+
+    assert.strictEqual(actual, "SELECT 'refused' , 2 /*+ a /*/* 2 */");
+  });
+
+  it('should convert a name that every server reads after the * past a /*/ that ends an optimizer hint holding a MariaDB comment', () => {
+    const actual = toPositional('SELECT 2 /*+ /*M! a /*/* 3 , :a -- */', {
+      a: 1,
+    });
+
+    assert.deepStrictEqual(actual, {
+      sql: 'SELECT 2 /*+ /*M! a /*/* 3 , ? -- */',
+      values: [1],
+    });
+  });
+
+  it('should convert only the name after a plain comment that a */* opens right after an executable comment, as every server reads it', () => {
+    const actual = toPositional('SELECT 2 /*! * 3 */*/* , :b */ 4 , :a', {
+      a: 1,
+      b: 2,
+    });
+
+    assert.deepStrictEqual(actual, {
+      sql: 'SELECT 2 /*! * 3 */*/* , :b */ 4 , ?',
+      values: [1],
+    });
+  });
+
+  it('should convert a name after a */* that ends an executable comment right before a plain comment, whose / opens no /*/', () => {
+    const actual = toPositional('SELECT 2 /*! * 3 */*/* c */ 4 , :a', { a: 1 });
+
+    assert.deepStrictEqual(actual, {
+      sql: 'SELECT 2 /*! * 3 */*/* c */ 4 , ?',
+      values: [1],
     });
   });
 });

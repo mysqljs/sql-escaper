@@ -21,7 +21,10 @@ import {
   writeObjectAsText,
   writeObjectUnlessText,
 } from '../escaping/value.js';
-import { rejectCommentDelimiter } from '../executable-comments/conflicts.js';
+import {
+  rejectCommentConflict,
+  rejectCommentDelimiter,
+} from '../executable-comments/conflicts.js';
 import {
   commentReading,
   maskOverlappingSlashes,
@@ -31,10 +34,11 @@ import {
 } from '../executable-comments/placeholder-exposure.js';
 import { createCommentReader } from '../executable-comments/reader-state.js';
 import {
+  advanceReader,
   executableCommentLocation,
   locateInComments,
 } from '../executable-comments/reader.js';
-import { optionFlag, sqlModeFlag } from '../mode-flags.js';
+import { optionFlag, scanFlag, sqlModeFlag } from '../mode-flags.js';
 import {
   checkOptionsArgument,
   escapeOptions,
@@ -100,12 +104,28 @@ export const rejectValuesNotArray = (values: unknown): never => {
   );
 };
 
-// Kept apart from format: the options reader, inlined into this loop, took the inlining budget its callees need.
+// Throws the first conflict that format reads among the executable comments, for a value left over past a /*/ right before *, once format or a plan has checked everything else
+export const rejectPlaceholderPastSlashStar = (
+  sql: string,
+  modeFlags: number
+): never => {
+  const reader = createCommentReader(
+    sql,
+    modeFlags | scanFlag.reportAmbiguousQuote,
+    indexOfExecutableCommentOpener(sql, 0)
+  );
+
+  advanceReader(reader, sql.length, false);
+
+  return rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
+};
+
+// Kept apart from format: the options reader, inlined into this loop, took the inlining budget its callees need. Returns undefined for a value left over for a placeholder that a server reads past a /*/ right before *, which format rejects after its other checks
 const writeQuery = (
   sql: string,
   valuesArray: SqlValue[],
   modeFlags: number
-): string => {
+): string | undefined => {
   if (typeof sql !== 'string') return rejectSqlNotString();
 
   const length = valuesArray.length;
@@ -390,7 +410,8 @@ const writeQuery = (
     const maskedSql = maskOverlappingSlashes(
       sql,
       modeFlags,
-      firstExecutableCommentOpener
+      firstExecutableCommentOpener,
+      false
     );
 
     if (maskedSql !== sql)
@@ -414,6 +435,18 @@ const writeQuery = (
         firstExecutableCommentOpener,
         chunkIndex
       );
+
+    if (
+      sql.includes('/*/*') &&
+      maskedSql !== sql &&
+      commentReading.leavesPlaceholderPastSlashStar(
+        sql,
+        maskedSql,
+        chunkIndex,
+        modeFlags
+      )
+    )
+      return undefined;
   }
 
   if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
@@ -459,6 +492,8 @@ export const format: (
   )
     commentReading.rejectAmbiguousQuotePastOverlaps(sql, modeFlags);
 
-  return query;
+  return query === undefined
+    ? rejectPlaceholderPastSlashStar(sql, modeFlags)
+    : query;
 };
 // biome-ignore-end lint/complexity/useMaxParams: the last two parameters catch an argument given after the options

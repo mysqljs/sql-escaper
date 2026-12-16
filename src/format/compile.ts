@@ -29,6 +29,7 @@ import {
   rejectPlaceholderInVersion,
 } from '../executable-comments/conflicts.js';
 import {
+  commentReading,
   maskOverlappingSlashes,
   rejectExposedPlaceholder,
   rejectPlaceholderPastAmbiguousQuotes,
@@ -52,7 +53,11 @@ import {
   isMark,
   isTemporal,
 } from '../value-kinds.js';
-import { rejectSqlNotString, rejectValuesNotArray } from './format.js';
+import {
+  rejectPlaceholderPastSlashStar,
+  rejectSqlNotString,
+  rejectValuesNotArray,
+} from './format.js';
 import {
   createCommentCloseTest,
   joinedComment,
@@ -102,6 +107,9 @@ const createOrderedAnswers = (
 const endOf = (map: SegmentMap, index: number): number =>
   map.starts[index]! +
   ((map.kinds[index]! & placeholderKind.identifier) === 0 ? 1 : 2);
+
+const endOfPlaceholders = (map: SegmentMap): number =>
+  map.placeholderCount === 0 ? 0 : endOf(map, map.placeholderCount - 1);
 
 const followsSetKeyword = (map: SegmentMap, index: number): boolean => {
   if (map.setKeyword === NOT_SEARCHED)
@@ -352,9 +360,8 @@ const rejectHiddenPlaceholdersOnce = (
   const sql = map.sql;
   const modeFlags = map.modeFlags;
   const firstOpener = map.firstExecutableCommentOpener;
-  const placeholderCount = map.placeholderCount;
-  const start = placeholderCount === 0 ? 0 : endOf(map, placeholderCount - 1);
-  const maskedSql = maskOverlappingSlashes(sql, modeFlags, firstOpener);
+  const start = endOfPlaceholders(map);
+  const maskedSql = maskOverlappingSlashes(sql, modeFlags, firstOpener, false);
 
   if (maskedSql !== sql)
     rejectSwallowedPlaceholder(maskedSql, start, modeFlags, commentReader);
@@ -426,13 +433,52 @@ const writeQueryPastOverlaps = (
   return rejectAmbiguousQuote(map.ambiguousQuotePastOverlaps);
 };
 
-const writerOf = (map: SegmentMap): typeof writeQuery => {
+// Throws for a value left over once the writer it wraps has checked everything else, as format does
+const withPlaceholderPastSlashStar =
+  (write: typeof writeQuery): typeof writeQuery =>
+  (map, valuesArray) => {
+    const length = valuesArray.length;
+    const query = write(map, valuesArray);
+
+    return length > map.placeholderCount
+      ? rejectPlaceholderPastSlashStar(map.sql, map.modeFlags)
+      : query;
+  };
+
+const leavesPlaceholderPastSlashStar = (map: SegmentMap): boolean => {
+  const sql = map.sql;
+  const maskedSql = maskOverlappingSlashes(
+    sql,
+    map.modeFlags,
+    map.firstExecutableCommentOpener,
+    false
+  );
+
+  return (
+    maskedSql !== sql &&
+    commentReading.leavesPlaceholderPastSlashStar(
+      sql,
+      maskedSql,
+      endOfPlaceholders(map),
+      map.modeFlags
+    )
+  );
+};
+
+const plainWriterOf = (map: SegmentMap): typeof writeQuery => {
   if (map.ambiguousQuotePastOverlaps !== -1) return writeQueryPastOverlaps;
 
   return map.firstValueAtDollarQuotedText === map.placeholderCount
     ? writeQuery
     : writeQueryAroundDollarQuotedText;
 };
+
+const writerOf = (map: SegmentMap): typeof writeQuery =>
+  map.commentReader !== undefined &&
+  map.sql.includes('/*/*') &&
+  leavesPlaceholderPastSlashStar(map)
+    ? withPlaceholderPastSlashStar(plainWriterOf(map))
+    : plainWriterOf(map);
 
 // Returned unnamed: a transpiler that keeps function names would name each plan's function through a descriptor that a get or a set on Object.prototype breaks
 const createPlanFormat =
