@@ -1,7 +1,6 @@
 import type {
   CommentReader,
   DollarTagOccurrences,
-  FamilyReading,
   ServerReadings,
 } from '../types.js';
 import { scanFlag } from '../mode-flags.js';
@@ -156,72 +155,24 @@ export const serverReading = {
     return index === count ? -1 : positions[index]! + tagEnd - opener + 1;
   },
 
-  // What the searches of each comment reader found and read, kept outside the reader, which format creates for every query with an executable comment or hint
-  readingsByReader: new WeakMap<CommentReader, ServerReadings>(),
+  // The comment reader that the searches read for, one at a time since each reader is read to its end before the next, and what they found and read for it: a WeakMap of every reader's, or a field of every reader, cost format more CPU instructions on Node
+  reader: undefined as CommentReader | undefined,
+  readings: undefined as ServerReadings | undefined,
 
   /** The first placeholder that a server reads past a hidden end of `reader`, as `search` found it, or -1. */
-  placeholderOf: (reader: CommentReader): number => {
-    const readings = serverReading.readingsByReader.get(reader);
+  placeholderOf: (reader: CommentReader): number =>
+    serverReading.reader === reader ? serverReading.readings!.placeholder : -1,
 
-    return readings === undefined ? -1 : readings.placeholder;
-  },
-
-  /** Drops what the searches of `reader` found and read, for a placeholder that format does not refuse. */
+  /** Drops what the searches of `reader` found and read. */
   forget: (reader: CommentReader): void => {
-    serverReading.readingsByReader.delete(reader);
-  },
+    if (serverReading.reader !== reader) return;
 
-  createFamilyReading: (
-    length: number,
-    readsMariaDbMarker: boolean
-  ): FamilyReading => ({
-    readsMariaDbMarker,
-    readingsAt: new Uint16Array(length + 2),
-    pendingAt: new Uint16Array(length + 2),
-    occurrencesByTag: undefined,
-    tagsReadFrom: 0,
-  }),
-
-  /** Looks for the first placeholder at or after `start` that MySQL, or MariaDB when `readsMariaDbMarker`, reads as SQL in any reading its versions may make, once the comment it reads as `skippingState` ended right before `start`, unless one was found for `reader` already. */
-  search: (
-    reader: CommentReader,
-    start: number,
-    skippingState: number,
-    readsMariaDbMarker: boolean
-  ): void => {
-    let readings = serverReading.readingsByReader.get(reader);
-
-    if (readings === undefined) {
-      readings = { placeholder: -1, mySql: undefined, mariaDb: undefined };
-      serverReading.readingsByReader.set(reader, readings);
-    } else if (readings.placeholder !== -1) return;
-
-    let family = readsMariaDbMarker ? readings.mariaDb : readings.mySql;
-
-    if (family === undefined) {
-      family = serverReading.createFamilyReading(
-        reader.sql.length,
-        readsMariaDbMarker
-      );
-
-      if (readsMariaDbMarker) readings.mariaDb = family;
-      else readings.mySql = family;
-    }
-
-    let resumed = skippingState;
-
-    while ((resumed & TOKENIZING_STATES) === 0) resumed = endComments(resumed);
-
-    readings.placeholder = serverReading.findPlaceholder(
-      reader,
-      family,
-      start,
-      resumed
-    );
+    serverReading.reader = undefined;
+    serverReading.readings = undefined;
   },
 
   /**
-   * The first placeholder that the readings `resumed` reach from `start`, or -1. Each position holds the set of readings that reach it. Readings that the family reached from an earlier end are not followed again: none of them reached a placeholder.
+   * Looks for the first placeholder at or after `start` that MySQL, or MariaDB when `readsMariaDbMarker`, reads as SQL in any reading its versions may make, once the comment it reads as `skippingState` ended right before `start`, unless one was found for `reader` already. Each position holds the set of readings that reach it, and a family follows only the readings that it did not reach from an earlier end: none of those reached a placeholder.
    *
    * A comment that does not run is read byte by byte up to its first `*\/`, with no quotes or line comments, and one that may nest holds one level of comments: consume_comment, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1315-L1351 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1333-L1369, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870 and 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L1824-L1865. A hint is one of them: Hint_scanner::scan ends it at its first `*\/`, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex_hints.cc#L95-L101, and MariaDB ends it with consume_comment(0), 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2511-L2529.
    *
@@ -231,30 +182,43 @@ export const serverReading = {
    *
    * Each search for the end of a comment, a nested comment, or a line comment is kept and advanced: searching again from each position that a reading reaches cost a query of 20,000 versioned comments without an end over 3.7 seconds on Node.
    */
-  findPlaceholder: (
+  search: (
     reader: CommentReader,
-    family: FamilyReading,
     start: number,
-    resumed: number
-  ): number => {
+    skippingState: number,
+    readsMariaDbMarker: boolean
+  ): void => {
     const sql = reader.sql;
-    const modeFlags = reader.modeFlags;
     const length = sql.length;
-    const readsMariaDbMarker = family.readsMariaDbMarker;
-    const readingsAt = family.readingsAt;
-    const pendingAt = family.pendingAt;
+    let readings =
+      serverReading.reader === reader ? serverReading.readings : undefined;
+
+    if (readings === undefined) {
+      readings = {
+        placeholder: -1,
+        readingsAt: new Uint32Array(2 * (length + 2)),
+        occurrencesByTag: undefined,
+        tagsReadFrom: 0,
+      };
+      serverReading.reader = reader;
+      serverReading.readings = readings;
+    } else if (readings.placeholder !== -1) return;
+
+    const modeFlags = reader.modeFlags;
+    const readingsAt = readings.readingsAt;
+    const offset = readsMariaDbMarker ? length + 2 : 0;
     const readsNames = (modeFlags & scanFlag.positionalReading) !== 0;
     const contextFlags =
       (modeFlags & ~scanFlag.skipDollarQuotedText) |
       scanFlag.readAmbiguousQuoteInMode;
     let lastReached = start;
-    const reach = (position: number, readings: number): void => {
-      const added = readings & ~readingsAt[position]!;
+    const reach = (position: number, reached: number): void => {
+      const current = readingsAt[offset + position]!;
+      const added = reached & ~current;
 
       if (added === 0) return;
 
-      readingsAt[position] = readingsAt[position]! | added;
-      pendingAt[position] = pendingAt[position]! | added;
+      readingsAt[offset + position] = current | added | (added << 16);
 
       if (position > lastReached) lastReached = position;
     };
@@ -262,8 +226,12 @@ export const serverReading = {
     let nestedOpener = NOT_SEARCHED;
     let lineEnd = NOT_SEARCHED;
 
+    let resumed = skippingState;
+
+    while ((resumed & TOKENIZING_STATES) === 0) resumed = endComments(resumed);
+
     // The index of the tags serves dollar-quoted text taken in the order of the query
-    if (start < family.tagsReadFrom) family.occurrencesByTag = undefined;
+    if (start < readings.tagsReadFrom) readings.occurrencesByTag = undefined;
 
     reach(start, resumed);
 
@@ -272,13 +240,13 @@ export const serverReading = {
       position <= lastReached && position < length;
       position++
     ) {
-      const readings = pendingAt[position]!;
+      const pending = readingsAt[offset + position]! >>> 16;
 
-      if (readings === 0) continue;
+      if (pending === 0) continue;
 
-      pendingAt[position] = 0;
+      readingsAt[offset + position] = readingsAt[offset + position]! & 0xffff;
 
-      const skipping = readings & SKIPPING_STATES;
+      const skipping = pending & SKIPPING_STATES;
 
       if (skipping !== 0) {
         if (commentEnd !== -1 && commentEnd < position)
@@ -298,7 +266,7 @@ export const serverReading = {
         }
       }
 
-      const tokenizing = readings & TOKENIZING_STATES;
+      const tokenizing = pending & TOKENIZING_STATES;
 
       if (tokenizing === 0) continue;
 
@@ -319,8 +287,11 @@ export const serverReading = {
             ? readsNames
             : nextCode !== charCode.dollar &&
               skipNameCharacters(sql, runEnd) === runEnd)
-        )
-          return position;
+        ) {
+          readings.placeholder = position;
+
+          return;
+        }
 
         reach(runEnd, tokenizing);
 
@@ -331,8 +302,11 @@ export const serverReading = {
         readsNames &&
         code === charCode.colon &&
         (isDigit(nextCode) || isAsciiLetter(nextCode))
-      )
-        return position;
+      ) {
+        readings.placeholder = position;
+
+        return;
+      }
 
       if (opensBlockComment(code, nextCode)) {
         if (opensExecutableComment(sql, position)) {
@@ -376,12 +350,15 @@ export const serverReading = {
           : findOpenedTagEnd(sql, position, false);
 
         if (tagEnd !== dollarSign.inName) {
-          family.occurrencesByTag ??= serverReading.indexDollarTags(sql, start);
-          family.tagsReadFrom = position;
+          readings.occurrencesByTag ??= serverReading.indexDollarTags(
+            sql,
+            start
+          );
+          readings.tagsReadFrom = position;
 
           const textEnd = serverReading.findTextEnd(
             sql,
-            family.occurrencesByTag,
+            readings.occurrencesByTag,
             position,
             tagEnd === dollarSign.divergent
               ? skipNameCharacters(sql, position + 1)
@@ -415,7 +392,5 @@ export const serverReading = {
 
       reach(contextEnd === -1 ? position + 1 : contextEnd, tokenizing);
     }
-
-    return -1;
   },
 };

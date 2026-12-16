@@ -115,9 +115,13 @@ const rejectExposedPlaceholder = (
     advanceReader(reader, sql.length, false);
   else commentReading.readToEnd(reader);
 
+  const readByServers = serverReading.placeholderOf(reader);
+
+  serverReading.forget(reader);
+
   if (reader.exposedPlaceholder !== -1)
     rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
-  if (serverReading.placeholderOf(reader) === -1) return false;
+  if (readByServers === -1) return false;
   if (
     (modeFlags &
       (scanFlag.positionalReading | scanFlag.rejectReadByServers)) !==
