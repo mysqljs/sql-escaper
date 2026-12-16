@@ -352,23 +352,9 @@ const rejectJoinedCommentAt = (
     rejectJoinedComment(map.starts[index]!);
 };
 
-// The checks a writer runs once writeQuery returns, then the rejection of the value left over, since format rejects a placeholder that only the servers' own reading past a hidden */ reads after every other check
-const rejectValueLeftOverLast = (map: SegmentMap, length: number): never => {
-  if (
-    map.firstValueAtDollarQuotedText !== map.placeholderCount &&
-    length > map.firstValueAtDollarQuotedText
-  )
-    rejectValuesAtDollarQuotedText(map.sql, map.modeFlags, length);
-  if (map.ambiguousQuotePastOverlaps !== -1)
-    rejectAmbiguousQuote(map.ambiguousQuotePastOverlaps);
-
-  return rejectValueLeftOver(map.sql, map.modeFlags);
-};
-
 const rejectHiddenPlaceholdersOnce = (
   map: SegmentMap,
-  commentReader: CommentReader,
-  length: number
+  commentReader: CommentReader
 ): void => {
   const sql = map.sql;
   const modeFlags = map.modeFlags;
@@ -379,10 +365,17 @@ const rejectHiddenPlaceholdersOnce = (
   if (maskedSql !== sql)
     rejectSwallowedPlaceholder(maskedSql, start, modeFlags, commentReader);
 
+  // As format, after the checks the writer runs once writeQuery returns: with a value left over, the one for dollar-quoted text throws whenever a placeholder sits in such text, and the one for an ambiguous quote past an overlap always throws
   if (
-    commentReading.rejectExposedPlaceholders(commentReader, firstOpener, start)
+    commentReading.rejectExposedPlaceholders(
+      commentReader,
+      firstOpener,
+      start
+    ) &&
+    map.firstValueAtDollarQuotedText === map.placeholderCount &&
+    map.ambiguousQuotePastOverlaps === -1
   )
-    rejectValueLeftOverLast(map, length);
+    rejectValueLeftOver(sql, modeFlags);
 
   map.commentReader = undefined;
 };
@@ -412,7 +405,7 @@ const writeQuery = (map: SegmentMap, valuesArray: SqlValue[]): string => {
 
   if (map.ambiguousQuote !== -1) rejectAmbiguousQuote(map.ambiguousQuote);
   if (length > placeholderCount && map.commentReader !== undefined)
-    rejectHiddenPlaceholdersOnce(map, map.commentReader, length);
+    rejectHiddenPlaceholdersOnce(map, map.commentReader);
 
   if (count === 0) return map.sql;
   if (count === placeholderCount) return result + chunks[count];

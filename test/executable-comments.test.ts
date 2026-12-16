@@ -2353,6 +2353,22 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
       name: 'that a later MariaDB would run alone',
       sql: 'SELECT 0 /*!99999 /*M!999999 , ? */*/',
     },
+    {
+      name: 'that no */ ends',
+      sql: 'SELECT 0 /*!50700 /*M! , ? */*',
+    },
+    {
+      name: 'whose second nested comment no */ ends',
+      sql: 'SELECT 0 /*!50700 /*M! , ? */* /*',
+    },
+    {
+      name: 'whose second nested comment ends the query',
+      sql: 'SELECT 0 /*!50700 /*M! , ? */* /* x */',
+    },
+    {
+      name: 'whose second nested comment opens at a /*/ that no */ follows',
+      sql: 'SELECT 0 /*!50700 /*M! , ? */* /*/',
+    },
   ];
   const rejected = [
     {
@@ -2400,6 +2416,27 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
 
       assert.deepStrictEqual(actual, { sql, values: [] });
     });
+
+  it('should convert in toPositional the names outside a comment that */* ends, past a MariaDB comment that MariaDB runs', () => {
+    const actual = toPositional('SELECT /*M! :a */ , /*M! 1 */* , :b', {
+      a: 1,
+      b: 2,
+    });
+
+    assert.deepStrictEqual(actual, {
+      sql: 'SELECT /*M! ? */ , /*M! 1 */* , ?',
+      values: [1, 2],
+    });
+  });
+
+  it('should convert in toPositional the name outside a comment that */* ends, before a MariaDB comment that no */ ends', () => {
+    const actual = toPositional('SELECT /*M! 1 */* , :b /*M!', { b: 2 });
+
+    assert.deepStrictEqual(actual, {
+      sql: 'SELECT /*M! 1 */* , ? /*M!',
+      values: [2],
+    });
+  });
 
   for (const { name, sql, position, opener } of rejected)
     it(`should reject a value left for a placeholder inside a comment in ${name}`, () => {

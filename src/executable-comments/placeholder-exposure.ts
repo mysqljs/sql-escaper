@@ -630,8 +630,6 @@ export const commentReading = {
   ): void => {
     const firstOpener = indexOfExecutableCommentOpener(sql, 0);
 
-    if (firstOpener === -1) return;
-
     rejectExposedPlaceholder(
       sql,
       modeFlags | scanFlag.rejectReadByServers,
