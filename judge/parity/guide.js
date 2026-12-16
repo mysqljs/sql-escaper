@@ -15,6 +15,7 @@ import { constant, tag, tagsOf } from './values.js';
 const { ambiguousSql, invalidArgument, invalidValue } = errorCodes;
 const placements = new WeakMap();
 const positionInMessage = /at position (\d+)/;
+const positionsInMessage = /at position (\d+)/g;
 const executableOpener = /^\/\*(?:[!+]|M!)/;
 const lineCommentAfterDashes = /^--(?:[\x00-\x20]|$)/;
 
@@ -135,6 +136,19 @@ const readsPastHiddenDelimiter = (sql, delimiter, sqlMode) => {
     (sql.includes('/*', after) ||
       sql.includes('$', after) ||
       (setsOwnFlag(sqlMode, 'noBackslashEscapes') && sql.includes('\\', after)))
+  );
+};
+
+// "Executable comments": a ? inside a /*M! comment that ends right before *, which MySQL reads as a plain comment and MariaDB may run
+const isInPlainMariaDbComment = (sql, placeholder, opener) => {
+  const end = sql.indexOf('*/', opener + 4);
+
+  return (
+    sql.startsWith('/*M!', opener) &&
+    sql[end + 2] === '*' &&
+    placeholder > opener &&
+    placeholder < end &&
+    sql[placeholder] === '?'
   );
 };
 
@@ -330,6 +344,25 @@ const explainedErrors = [
         Number(positionInMessage.exec(error.message)[1]),
         callArguments.sqlMode.build()
       ),
+  },
+  {
+    code: ambiguousSql,
+    message:
+      /^argument sql has a placeholder at position \d+ inside the \/\*M! comment at position \d+, /,
+    calls: ['format'],
+    heading: 'Executable comments',
+    holds: (_shape, callArguments, error) => {
+      const [placeholder, opener] = Array.from(
+        error.message.matchAll(positionsInMessage),
+        (match) => Number(match[1])
+      );
+
+      return isInPlainMariaDbComment(
+        callArguments.sql.build(),
+        placeholder,
+        opener
+      );
+    },
   },
   {
     code: invalidValue,

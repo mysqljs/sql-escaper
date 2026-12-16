@@ -11,6 +11,7 @@ import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.t
 import { overlappingCommentEndAt } from './__utils__/overlappingCommentEndAt.ts';
 import { overlappingCommentStartAt } from './__utils__/overlappingCommentStartAt.ts';
 import { placeholderAfterDollarQuotedTextAt } from './__utils__/placeholderAfterDollarQuotedTextAt.ts';
+import { placeholderInPlainMariaDbCommentAt } from './__utils__/placeholderInPlainMariaDbCommentAt.ts';
 import { placeholderInVersionAt } from './__utils__/placeholderInVersionAt.ts';
 
 const breakout = '*/, 2 AS injected /*';
@@ -2070,16 +2071,15 @@ describe('MariaDB executable comments: a comment that */* ends stays the plain c
       assert.strictEqual(actual, expected);
     });
 
-  it('should convert only the name after a comment that every server ends right before *', () => {
-    const actual = toPositional('SELECT /*M! :a */* FROM t WHERE id = :id', {
-      a: 'A',
-      id: 7,
-    });
-
-    assert.deepStrictEqual(actual, {
-      sql: 'SELECT /*M! :a */* FROM t WHERE id = ?',
-      values: [7],
-    });
+  it('should reject in toPositional a name inside a comment that every server ends right before *, since MariaDB may run the comment', () => {
+    assert.throws(
+      () =>
+        toPositional('SELECT /*M! :a */* FROM t WHERE id = :id', {
+          a: 'A',
+          id: 7,
+        }),
+      placeholderInPlainMariaDbCommentAt(12, 7)
+    );
   });
 
   it('should reject a value after */* that ends a comment nested in a MariaDB one, which format still reads as SQL', () => {
@@ -2088,6 +2088,106 @@ describe('MariaDB executable comments: a comment that */* ends stays the plain c
       overlappingCommentEndAt(20)
     );
   });
+});
+
+describe('MariaDB executable comments: a placeholder inside a comment that */* ends is rejected, since MariaDB may run the comment that MySQL reads as plain', () => {
+  const rejected = [
+    {
+      name: 'a value left for a placeholder inside the comment',
+      sql: 'SELECT /*M! ? */* FROM t WHERE id = ?',
+      values: [7, 8],
+      position: 12,
+      opener: 7,
+    },
+    {
+      name: 'a value left over that the placeholder after the comment would take in place of the one inside',
+      sql: 'UPDATE t SET a = ? /*M! , b = ? */* , c = ?',
+      values: [1, 2, 3],
+      position: 30,
+      opener: 19,
+    },
+    {
+      name: 'a value left for an identifier placeholder inside the comment',
+      sql: 'SELECT /*M! ?? */* FROM t',
+      values: ['a'],
+      position: 12,
+      opener: 7,
+    },
+    {
+      name: 'a value left for a placeholder inside a versioned comment, which MariaDB runs from that version on',
+      sql: 'SELECT 0 /*M!100100 , ? */* 2',
+      values: ['x'],
+      position: 22,
+      opener: 9,
+    },
+    {
+      name: 'a value left for a placeholder inside a reversed comment, which MariaDB 13.0 runs before that version',
+      sql: 'SELECT 0 /*M!!999999 , ? */* 2',
+      values: ['x'],
+      position: 23,
+      opener: 9,
+    },
+    {
+      name: 'a value left for a placeholder inside the comment, where /*/* is only text in a string',
+      sql: "SELECT '/*/*' , /*M! ? */* 1",
+      values: ['x'],
+      position: 21,
+      opener: 16,
+    },
+    {
+      name: 'a value left for a placeholder inside the comment, past a */* where no other placeholder follows',
+      sql: 'SELECT  0 , ??? , ? /*! , ? /*M!999999 , ?*/*/*',
+      values: ['a', 'b', 'c'],
+      position: 41,
+      opener: 28,
+    },
+    {
+      name: 'a value left for a placeholder inside the comment, in an executable comment that runs',
+      sql: 'SELECT 0 /*! 1 /*M! , ? */* */',
+      values: ['x'],
+      position: 22,
+      opener: 15,
+    },
+  ];
+  const rejectedInToPositional = [
+    {
+      name: 'the placeholder inside a versioned comment, which MariaDB binds the value to where toPositional binds it to a later one',
+      sql: 'SELECT 10 /*M!100100 + ? */* 2 AS c /*!99999 , ? AS z */',
+      values: [7],
+      position: 23,
+      opener: 10,
+    },
+    {
+      name: 'three question marks inside the comment, each a parameter to MariaDB',
+      sql: 'SELECT /*M! ??? */* FROM t WHERE id = ?',
+      values: [7],
+      position: 12,
+      opener: 7,
+    },
+    {
+      name: 'a placeholder inside the comment when no other one follows',
+      sql: 'SELECT /*M! ? */*',
+      values: [7],
+      position: 12,
+      opener: 7,
+    },
+  ];
+
+  for (const { name, sql, values, position, opener } of rejected)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => format(sql, values),
+        placeholderInPlainMariaDbCommentAt(position, opener)
+      );
+    });
+
+  for (const { name, sql, values, position, opener } of rejectedInToPositional)
+    it(`should reject in toPositional ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values),
+        placeholderInPlainMariaDbCommentAt(position, opener)
+      );
+    });
 });
 
 describe('MariaDB executable comments: a comment that is not one keeps its placeholders as written', () => {

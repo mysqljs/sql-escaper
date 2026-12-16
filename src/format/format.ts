@@ -104,11 +104,53 @@ export const rejectValuesNotArray = (values: unknown): never => {
   );
 };
 
-// Throws the first conflict that format reads among the executable comments, for a value left over past a /*/ right before *, once format or a plan has checked everything else
-export const rejectPlaceholderPastSlashStar = (
+// With a value left over, format fills every placeholder it reads: where the last one ends
+const endOfPlaceholders = (sql: string, modeFlags: number): number => {
+  let end = 0;
+  let position = findNextPlaceholder(sql, 0, modeFlags);
+
+  while (position !== -1) {
+    let runEnd = position + 1;
+
+    while (sql.charCodeAt(runEnd) === charCode.questionMark) runEnd++;
+
+    if (runEnd - position <= 2) end = runEnd;
+
+    position = findNextPlaceholder(sql, runEnd, modeFlags);
+  }
+
+  return end;
+};
+
+export const leavesPlaceholderPastSlashStar = (
   sql: string,
   modeFlags: number
-): never => {
+): boolean => {
+  if (!sql.includes('/*/*')) return false;
+
+  const maskedSql = maskOverlappingSlashes(
+    sql,
+    modeFlags,
+    indexOfExecutableCommentOpener(sql, 0),
+    false
+  );
+
+  return (
+    maskedSql !== sql &&
+    commentReading.leavesPlaceholderPastSlashStar(
+      sql,
+      maskedSql,
+      endOfPlaceholders(sql, modeFlags),
+      modeFlags
+    )
+  );
+};
+
+// Throws for a value left over, once format or a plan has checked everything else: the first conflict that format reads among the executable comments, for a placeholder that a server reads past a /*/ right before *, and otherwise the placeholder inside a /*M! comment that MySQL reads as a plain comment and MariaDB may run
+export const rejectValueLeftOver = (sql: string, modeFlags: number): never => {
+  if (!leavesPlaceholderPastSlashStar(sql, modeFlags))
+    commentReading.rejectPlaceholderInPlainMariaDbComment(sql, modeFlags);
+
   const reader = createCommentReader(
     sql,
     modeFlags | scanFlag.reportAmbiguousQuote,
@@ -120,7 +162,7 @@ export const rejectPlaceholderPastSlashStar = (
   return rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
 };
 
-// Kept apart from format: the options reader, inlined into this loop, took the inlining budget its callees need. Returns undefined for a value left over for a placeholder that a server reads past a /*/ right before *, which format rejects after its other checks
+// Kept apart from format: the options reader, inlined into this loop, took the inlining budget its callees need. Returns undefined for a value left over for a placeholder that a server reads past a /*/ right before *, or inside a /*M! comment that MySQL reads as a plain comment and MariaDB may run, which format rejects after its other checks
 const writeQuery = (
   sql: string,
   valuesArray: SqlValue[],
@@ -129,6 +171,7 @@ const writeQuery = (
   if (typeof sql !== 'string') return rejectSqlNotString();
 
   const length = valuesArray.length;
+  const plainMariaDbCommentsBefore = executableOpenersScanned.plainMariaDb;
   const firstExecutableCommentOpener = indexOfExecutableCommentOpener(sql, 0);
   let commentReader =
     firstExecutableCommentOpener === -1
@@ -449,6 +492,13 @@ const writeQuery = (
       return undefined;
   }
 
+  if (
+    valuesIndex < length &&
+    executableOpenersScanned.plainMariaDb !== plainMariaDbCommentsBefore &&
+    commentReading.findPlaceholderInPlainMariaDbComment(sql, modeFlags) !== -1
+  )
+    return undefined;
+
   if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
     rejectAmbiguousStringsAfter(sql, placeholderPosition, modeFlags);
 
@@ -492,8 +542,6 @@ export const format: (
   )
     commentReading.rejectAmbiguousQuotePastOverlaps(sql, modeFlags);
 
-  return query === undefined
-    ? rejectPlaceholderPastSlashStar(sql, modeFlags)
-    : query;
+  return query === undefined ? rejectValueLeftOver(sql, modeFlags) : query;
 };
 // biome-ignore-end lint/complexity/useMaxParams: the last two parameters catch an argument given after the options

@@ -1,4 +1,5 @@
 import type { AmbiguousQuoteChecks, CommentReader } from '../types.js';
+import { ambiguousSql } from '../errors.js';
 import { scanFlag, sqlModeFlag } from '../mode-flags.js';
 import {
   createAmbiguousQuoteChecks,
@@ -9,8 +10,9 @@ import {
   findNextSwallowed,
   findSwallowedPlaceholder,
 } from '../placeholders/swallowed.js';
-import { charCode } from '../scanning/characters.js';
+import { charCode, MAY_OPEN_TEXT_OR_COMMENT } from '../scanning/characters.js';
 import {
+  hasExecutableCommentMarker,
   indexOfExecutableCommentOpener,
   indexOfHiddenCommentDelimiter,
   opensExecutableComment,
@@ -128,7 +130,7 @@ export const rejectPlaceholderPastAmbiguousQuotes = (
   rejectExposedPlaceholder(sql, scanFlags, firstOpener, start);
 };
 
-/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, the blanking of overlapping slashes that both use, the tests for a placeholder that a server reads past the asterisk right after an overlapping slash, and the check under `noBackslashEscapes` for a quote after an odd number of backslashes past those slashes, which format, a plan, and toPositional run last. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
+/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, the blanking of overlapping slashes that both use, the tests for a placeholder that a server reads past the asterisk right after an overlapping slash, the check under `noBackslashEscapes` for a quote after an odd number of backslashes past those slashes, which format, a plan, and toPositional run last, and the search for a placeholder in a `/*M!` comment that MySQL reads as a plain comment and MariaDB runs. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
 export const commentReading = {
   // What may open a string, an identifier, dollar-quoted text, or a comment, or end a comment: walking the characters by hand instead cost toPositional 5.5% more CPU instructions on Node for a query with an optimizer hint and an executable comment
   contextOrCommentEnd: /['"`#$]|--|\/\*|\*\//g,
@@ -622,5 +624,60 @@ export const commentReading = {
 
     if (partingOverlap < end)
       rejectCommentConflict(sql, reader.conflict, partingOverlap);
+  },
+
+  // The first placeholder inside a /*M! comment that the scan reads as the plain comment MySQL reads, since the comment ends right before *, or -1: MariaDB may run that comment and read the placeholder as SQL. Quotes are read in the declared mode and a $ as part of a name, as MariaDB reads them, and under positionalReading a placeholder includes a name and any ?
+  findPlaceholderInPlainMariaDbComment: (
+    sql: string,
+    scanFlags: number
+  ): number => {
+    const length = sql.length;
+    const readingFlags =
+      (scanFlags & ~scanFlag.skipDollarQuotedText) |
+      scanFlag.readAmbiguousQuoteInMode;
+
+    for (let position = 0; position < length; position++) {
+      const code = sql.charCodeAt(position);
+
+      if (code >= 128 || MAY_OPEN_TEXT_OR_COMMENT[code] !== 1) continue;
+
+      const contextEnd = skipSqlContext(sql, position, readingFlags);
+
+      if (contextEnd === -1) continue;
+
+      if (
+        code === charCode.slash &&
+        hasExecutableCommentMarker(sql, position)
+      ) {
+        const placeholder = findSwallowedPlaceholder(
+          sql.slice(position + 4, contextEnd - 2),
+          0,
+          readingFlags
+        );
+
+        if (placeholder !== -1) return position + 4 + placeholder;
+      }
+
+      position = contextEnd - 1;
+    }
+
+    return -1;
+  },
+
+  rejectPlaceholderInPlainMariaDbComment: (
+    sql: string,
+    scanFlags: number
+  ): void => {
+    const placeholder = commentReading.findPlaceholderInPlainMariaDbComment(
+      sql,
+      scanFlags
+    );
+
+    if (placeholder !== -1)
+      throw ambiguousSql(
+        new TypeError(
+          `argument sql has a placeholder at position ${placeholder} inside the /*M! comment at position ${sql.lastIndexOf('/*M!', placeholder)}, which MySQL reads as a plain comment, since it ends right before *, and MariaDB may run: move the placeholder out of the comment`
+        )
+      );
   },
 };

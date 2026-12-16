@@ -63,6 +63,7 @@ export const toPositional = (
     scanFlag.skipDollarQuotedText;
   const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
   const openersBefore = executableOpenersScanned.count;
+  const plainMariaDbCommentsBefore = executableOpenersScanned.plainMariaDb;
   let ambiguousQuoteChecks: AmbiguousQuoteChecks | undefined;
   let placeholderPosition = findNextNamedOrPositional(sql, 0, modeFlags);
 
@@ -96,6 +97,11 @@ export const toPositional = (
         sql,
         ambiguousQuoteChecks !== undefined,
         modeFlags
+      );
+    if (executableOpenersScanned.plainMariaDb !== plainMariaDbCommentsBefore)
+      commentReading.rejectPlaceholderInPlainMariaDbComment(
+        sql,
+        modeFlags | scanFlag.positionalReading
       );
 
     return { sql, values: [] };
@@ -192,6 +198,11 @@ export const toPositional = (
       sql,
       ambiguousQuoteChecks !== undefined,
       modeFlags
+    );
+  if (executableOpenersScanned.plainMariaDb !== plainMariaDbCommentsBefore)
+    commentReading.rejectPlaceholderInPlainMariaDbComment(
+      sql,
+      modeFlags | scanFlag.positionalReading
     );
 
   const length = sql.length;
