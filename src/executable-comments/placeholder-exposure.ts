@@ -37,6 +37,7 @@ import {
   readAt,
 } from './reader.js';
 import { NESTING_STATES, SKIPPING_STATES } from './reading-states.js';
+import { serverReading } from './server-reading.js';
 import { passSkippingReadings } from './skipped-text.js';
 import { stackedSkipperNests } from './stacked-comments.js';
 
@@ -110,7 +111,10 @@ export const rejectExposedPlaceholder = (
     advanceReader(reader, sql.length, false);
   else commentReading.readToEnd(reader);
 
-  if (reader.exposedPlaceholder !== -1)
+  if (
+    reader.exposedPlaceholder !== -1 ||
+    serverReading.placeholderOf(reader) !== -1
+  )
     rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
 };
 
@@ -541,27 +545,42 @@ export const commentReading = {
     );
 
     if (readingSkips && reader.exposedPlaceholder === -1) {
+      const readByServersBefore = serverReading.placeholderOf(reader);
+
       passSkippingReadings(reader, dollar, bodyEnd, false);
       passSkippingReadings(reader, dollar, bodyEnd, true);
 
       const exposed = reader.exposedPlaceholder;
-      let placeholder =
-        exposed === -1
-          ? -1
-          : findNextNamedOrPositional(sql, dollar, reader.modeFlags);
+      const readByServers = serverReading.placeholderOf(reader);
 
-      while (placeholder >= 0 && placeholder < exposed)
-        placeholder = findNextNamedOrPositional(
-          sql,
-          placeholder + 1,
-          reader.modeFlags
-        );
-
-      // format refuses only a placeholder it reads, and so fills, in the text
-      if (placeholder !== exposed) reader.exposedPlaceholder = -1;
+      if (
+        exposed !== -1 &&
+        !commentReading.fillsInText(reader, dollar, exposed)
+      )
+        reader.exposedPlaceholder = -1;
+      if (
+        readByServers !== readByServersBefore &&
+        !commentReading.fillsInText(reader, dollar, readByServers)
+      )
+        serverReading.forget(reader);
     }
 
     return textEnd;
+  },
+
+  // format refuses only a placeholder it reads, and so fills, in the text that starts at `dollar`
+  fillsInText: (
+    reader: CommentReader,
+    dollar: number,
+    placeholder: number
+  ): boolean => {
+    const sql = reader.sql;
+    let position = findNextNamedOrPositional(sql, dollar, reader.modeFlags);
+
+    while (position >= 0 && position < placeholder)
+      position = findNextNamedOrPositional(sql, position + 1, reader.modeFlags);
+
+    return position === placeholder;
   },
 
   // Throws, once toPositional has converted every placeholder up to `end`, where format throws for the same reading: as format does for a placeholder that only format reads after a */* or /*/, for a placeholder after a conflict that toPositional cannot read past, for one that toPositional leaves as written but a server reads as SQL past a hidden */, and for one after a */* or /*/ past which one server reads a comment where another reads SQL

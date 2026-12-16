@@ -1167,6 +1167,43 @@ describe('Executable comments: past a hidden */, a placeholder counts where each
     });
 });
 
+describe('Executable comments: toPositional rejects a placeholder that MariaDB reads past a hidden */, whatever MySQL reads past dollar-quoted text', () => {
+  const rejected = [
+    {
+      name: 'a placeholder in a MariaDB comment, before a placeholder past dollar-quoted text',
+      sql: "SELECT 0 /*+ $a$ ? */ /*M!999999 ? */, $a$ ' $a$ , ?",
+      values: ['x'],
+      position: 19,
+    },
+    {
+      name: 'an identifier placeholder in a MariaDB comment, before a name past dollar-quoted text',
+      sql: "SELECT 0 /*+ $a$ */ /*M!999999 :id */, $a$ ' $a$ , :id",
+      values: { id: 1 },
+      position: 17,
+    },
+    {
+      name: 'a name in a MariaDB comment inside an executable comment',
+      sql: "SELECT 0 /*!50000 $a$ */ /*M!100100 :id */, $a$ ' $a$ , ?",
+      values: { id: 1 },
+      position: 22,
+    },
+    {
+      name: 'three question marks in a MariaDB comment that MySQL skips as plain',
+      sql: "SELECT 0 /*M!999999 $a$ */ /*M! ??? */, $a$ ' $a$ , ???",
+      values: [],
+      position: 24,
+    },
+  ];
+
+  for (const { name, sql, values, position } of rejected)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values),
+        dollarQuotedCommentDelimiterAt('*/', position)
+      );
+    });
+});
+
 describe('Executable comments: toPositional rejects the placeholders that servers read differently, as format does', () => {
   const rejected: {
     name: string;

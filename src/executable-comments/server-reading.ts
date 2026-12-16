@@ -151,6 +151,38 @@ export const serverReading = {
     return index === count ? -1 : positions[index]! + tagEnd - opener + 1;
   },
 
+  // The first placeholder that a server reads past a hidden end of each comment reader, kept outside the reader, which format creates for every query with an executable comment or hint
+  placeholdersByReader: new WeakMap<CommentReader, number>(),
+
+  /** The first placeholder that a server reads past a hidden end of `reader`, as `search` found it, or -1. */
+  placeholderOf: (reader: CommentReader): number =>
+    serverReading.placeholdersByReader.get(reader) ?? -1,
+
+  /** Drops the placeholder that the searches of `reader` found, for one that format does not refuse. */
+  forget: (reader: CommentReader): void => {
+    serverReading.placeholdersByReader.delete(reader);
+  },
+
+  /** Records the first placeholder that `findPlaceholder` finds, unless one was found for `reader` already. */
+  search: (
+    reader: CommentReader,
+    start: number,
+    skippingState: number,
+    readsMariaDbMarker: boolean
+  ): void => {
+    if (serverReading.placeholderOf(reader) !== -1) return;
+
+    const placeholder = serverReading.findPlaceholder(
+      reader,
+      start,
+      skippingState,
+      readsMariaDbMarker
+    );
+
+    if (placeholder !== -1)
+      serverReading.placeholdersByReader.set(reader, placeholder);
+  },
+
   /**
    * The first placeholder of the query at or after `start` that MySQL, or MariaDB when `readsMariaDbMarker`, reads as SQL in any reading its versions may make, once the comment it reads as `skippingState` ended right before `start`, or -1. Each position holds the set of readings that reach it.
    *

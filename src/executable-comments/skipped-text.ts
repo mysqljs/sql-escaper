@@ -47,7 +47,7 @@ const passHiddenDelimiters = (
   return current;
 };
 
-// Past the end, format's reading, with every /*M! read as the plain comment MySQL reads, then the servers' own
+// Past the end, format's reading, with every /*M! read as the plain comment MySQL reads, then, where it finds nothing, the servers' own, whose result stays apart from format's
 const recordExposedPlaceholder = (
   reader: CommentReader,
   sqlStart: number,
@@ -73,12 +73,7 @@ const recordExposedPlaceholder = (
       ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0 &&
         sql.indexOf('\\', sqlStart) !== -1))
   )
-    reader.exposedPlaceholder = serverReading.findPlaceholder(
-      reader,
-      sqlStart,
-      skippingState,
-      readsMariaDbMarker
-    );
+    serverReading.search(reader, sqlStart, skippingState, readsMariaDbMarker);
 };
 
 export const passSkippingReadings = (
