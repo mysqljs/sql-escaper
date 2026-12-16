@@ -11,6 +11,7 @@ import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.t
 import { overlappingCommentEndAt } from './__utils__/overlappingCommentEndAt.ts';
 import { overlappingCommentStartAt } from './__utils__/overlappingCommentStartAt.ts';
 import { placeholderAfterDollarQuotedTextAt } from './__utils__/placeholderAfterDollarQuotedTextAt.ts';
+import { placeholderInDollarQuotedTextAt } from './__utils__/placeholderInDollarQuotedTextAt.ts';
 import { placeholderInPlainMariaDbCommentAt } from './__utils__/placeholderInPlainMariaDbCommentAt.ts';
 import { placeholderInVersionAt } from './__utils__/placeholderInVersionAt.ts';
 
@@ -1165,6 +1166,15 @@ describe('Executable comments: past a hidden */, a placeholder counts where each
         hiddenCommentDelimiterAt('*/', position)
       );
     });
+});
+
+describe('Executable comments: past a hidden */, the servers read quotes, line comments, and parameters as they do', () => {
+  it('should reject a value left over for the placeholder that MySQL reads past the dollar-quoted text in the error of the text, as before', () => {
+    assert.throws(
+      () => format('SELECT $a$ ? $a$ /*+ -- */ /*!99999 " */ , ?', [1, 2]),
+      placeholderInDollarQuotedTextAt(11, 7)
+    );
+  });
 });
 
 describe('Executable comments: toPositional rejects a placeholder that MariaDB reads past a hidden */, whatever MySQL reads past dollar-quoted text', () => {

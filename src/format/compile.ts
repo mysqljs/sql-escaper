@@ -31,12 +31,10 @@ import {
 import {
   commentReading,
   maskOverlappingSlashes,
-  rejectExposedPlaceholder,
-  rejectPlaceholderPastAmbiguousQuotes,
   rejectSwallowedPlaceholder,
 } from '../executable-comments/placeholder-exposure.js';
 import { executableCommentLocation } from '../executable-comments/reader.js';
-import { optionFlag, sqlModeFlag } from '../mode-flags.js';
+import { optionFlag } from '../mode-flags.js';
 import {
   escapeOptions,
   readOptions,
@@ -354,9 +352,23 @@ const rejectJoinedCommentAt = (
     rejectJoinedComment(map.starts[index]!);
 };
 
+// The checks a writer runs once writeQuery returns, then the rejection of the value left over, since format rejects a placeholder that only the servers' own reading past a hidden */ reads after every other check
+const rejectValueLeftOverLast = (map: SegmentMap, length: number): never => {
+  if (
+    map.firstValueAtDollarQuotedText !== map.placeholderCount &&
+    length > map.firstValueAtDollarQuotedText
+  )
+    rejectValuesAtDollarQuotedText(map.sql, map.modeFlags, length);
+  if (map.ambiguousQuotePastOverlaps !== -1)
+    rejectAmbiguousQuote(map.ambiguousQuotePastOverlaps);
+
+  return rejectValueLeftOver(map.sql, map.modeFlags);
+};
+
 const rejectHiddenPlaceholdersOnce = (
   map: SegmentMap,
-  commentReader: CommentReader
+  commentReader: CommentReader,
+  length: number
 ): void => {
   const sql = map.sql;
   const modeFlags = map.modeFlags;
@@ -367,10 +379,10 @@ const rejectHiddenPlaceholdersOnce = (
   if (maskedSql !== sql)
     rejectSwallowedPlaceholder(maskedSql, start, modeFlags, commentReader);
 
-  rejectExposedPlaceholder(sql, modeFlags, firstOpener, start);
-
-  if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
-    rejectPlaceholderPastAmbiguousQuotes(commentReader, firstOpener, start);
+  if (
+    commentReading.rejectExposedPlaceholders(commentReader, firstOpener, start)
+  )
+    rejectValueLeftOverLast(map, length);
 
   map.commentReader = undefined;
 };
@@ -400,7 +412,7 @@ const writeQuery = (map: SegmentMap, valuesArray: SqlValue[]): string => {
 
   if (map.ambiguousQuote !== -1) rejectAmbiguousQuote(map.ambiguousQuote);
   if (length > placeholderCount && map.commentReader !== undefined)
-    rejectHiddenPlaceholdersOnce(map, map.commentReader);
+    rejectHiddenPlaceholdersOnce(map, map.commentReader, length);
 
   if (count === 0) return map.sql;
   if (count === placeholderCount) return result + chunks[count];

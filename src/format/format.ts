@@ -28,8 +28,6 @@ import {
 import {
   commentReading,
   maskOverlappingSlashes,
-  rejectExposedPlaceholder,
-  rejectPlaceholderPastAmbiguousQuotes,
   rejectSwallowedPlaceholder,
 } from '../executable-comments/placeholder-exposure.js';
 import { createCommentReader } from '../executable-comments/reader-state.js';
@@ -146,10 +144,16 @@ export const leavesPlaceholderPastSlashStar = (
   );
 };
 
-// Throws for a value left over, once format or a plan has checked everything else: the first conflict that format reads among the executable comments, for a placeholder that a server reads past a /*/ right before *, and otherwise the placeholder inside a /*M! comment that MySQL reads as a plain comment and MariaDB may run
+// Throws for a value left over, once format or a plan has checked everything else: the first conflict that format reads among the executable comments, for a placeholder that a server reads past a /*/ right before * or that only the servers' own reading past a hidden */ reads, and otherwise the placeholder inside a /*M! comment that MySQL reads as a plain comment and MariaDB may run
 export const rejectValueLeftOver = (sql: string, modeFlags: number): never => {
-  if (!leavesPlaceholderPastSlashStar(sql, modeFlags))
+  if (!leavesPlaceholderPastSlashStar(sql, modeFlags)) {
+    commentReading.rejectPlaceholderReadByServers(
+      sql,
+      modeFlags,
+      endOfPlaceholders(sql, modeFlags)
+    );
     commentReading.rejectPlaceholderInPlainMariaDbComment(sql, modeFlags);
+  }
 
   const reader = createCommentReader(
     sql,
@@ -162,7 +166,7 @@ export const rejectValueLeftOver = (sql: string, modeFlags: number): never => {
   return rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
 };
 
-// Kept apart from format: the options reader, inlined into this loop, took the inlining budget its callees need. Returns undefined for a value left over for a placeholder that a server reads past a /*/ right before *, or inside a /*M! comment that MySQL reads as a plain comment and MariaDB may run, which format rejects after its other checks
+// Kept apart from format: the options reader, inlined into this loop, took the inlining budget its callees need. Returns undefined for a value left over for a placeholder that a server reads past a /*/ right before *, that only the servers' own reading past a hidden */ reads, or inside a /*M! comment that MySQL reads as a plain comment and MariaDB may run, which format rejects after its other checks
 const writeQuery = (
   sql: string,
   valuesArray: SqlValue[],
@@ -465,29 +469,20 @@ const writeQuery = (
         commentReader
       );
 
-    rejectExposedPlaceholder(
-      sql,
-      modeFlags,
-      firstExecutableCommentOpener,
-      chunkIndex
-    );
-
-    if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
-      rejectPlaceholderPastAmbiguousQuotes(
+    if (
+      commentReading.rejectExposedPlaceholders(
         commentReader,
         firstExecutableCommentOpener,
         chunkIndex
-      );
-
-    if (
-      sql.includes('/*/*') &&
-      maskedSql !== sql &&
-      commentReading.leavesPlaceholderPastSlashStar(
-        sql,
-        maskedSql,
-        chunkIndex,
-        modeFlags
-      )
+      ) ||
+      (sql.includes('/*/*') &&
+        maskedSql !== sql &&
+        commentReading.leavesPlaceholderPastSlashStar(
+          sql,
+          maskedSql,
+          chunkIndex,
+          modeFlags
+        ))
     )
       return undefined;
   }
