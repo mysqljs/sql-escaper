@@ -703,11 +703,52 @@ export const commentReading = {
       rejectCommentConflict(sql, reader.conflict, partingOverlap);
   },
 
+  // Whether a ?, or under positionalReading a :, stands between a /*M! and the first */ after it, where that */ comes right before *: a /*M! comment that a scan reads as plain ends there, so one without either holds no placeholder. Each character is read once, whatever the number of openers
+  mayHoldPlaceholderInPlainMariaDbComment: (
+    sql: string,
+    scanFlags: number
+  ): boolean => {
+    const readsNames = (scanFlags & scanFlag.positionalReading) !== 0;
+    let end = -1;
+    let readUpTo = 0;
+
+    for (
+      let opener = sql.indexOf('/*M!');
+      opener !== -1;
+      opener = sql.indexOf('/*M!', opener + 4)
+    ) {
+      if (end < opener + 4) end = sql.indexOf('*/', opener + 4);
+      if (end === -1) return false;
+      if (sql.charCodeAt(end + 2) !== charCode.asterisk) continue;
+
+      for (
+        let position = Math.max(opener + 4, readUpTo);
+        position < end;
+        position++
+      ) {
+        const code = sql.charCodeAt(position);
+
+        if (
+          code === charCode.questionMark ||
+          (readsNames && code === charCode.colon)
+        )
+          return true;
+      }
+
+      readUpTo = end;
+    }
+
+    return false;
+  },
+
   // The first placeholder inside a /*M! comment that the scan reads as the plain comment MySQL reads, since the comment ends right before *, or -1: MariaDB may run that comment and read the placeholder as SQL. Quotes are read in the declared mode and a $ as part of a name, as MariaDB reads them, and under positionalReading a placeholder includes a name and any ?
   findPlaceholderInPlainMariaDbComment: (
     sql: string,
     scanFlags: number
   ): number => {
+    if (!commentReading.mayHoldPlaceholderInPlainMariaDbComment(sql, scanFlags))
+      return -1;
+
     const length = sql.length;
     const readingFlags =
       (scanFlags & ~scanFlag.skipDollarQuotedText) |
