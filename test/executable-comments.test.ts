@@ -1085,12 +1085,12 @@ describe('Executable comments: past a hidden */, a placeholder counts where each
       sql: 'SELECT 0 /*+ -- */ /*!!50000 " */ , ?',
     },
     {
-      name: 'after a skipped versioned comment whose hash comment a server that runs it ends at the line break',
-      sql: "SELECT 0 /*+ -- */ /*!99999 # */ '\n' , ?",
+      name: 'after a versioned comment whose hash comment a server that runs it ends at the line break',
+      sql: 'SELECT 0 /*+ x` */ $a$ \' $a$ /*!99999 # */ " x\n , ?',
     },
     {
-      name: 'after a skipped versioned comment whose double-dash comment a server that runs it ends at the line break',
-      sql: "SELECT 0 /*+ -- */ /*!99999 -- */ '\n' , ?",
+      name: 'after a versioned comment whose double-dash comment a server that runs it ends at the line break',
+      sql: 'SELECT 0 /*+ x` */ $a$ \' $a$ /*!99999 -- */ " x\n , ?',
     },
     {
       name: 'after three question marks, which format never reads as a placeholder',
@@ -1169,10 +1169,56 @@ describe('Executable comments: past a hidden */, a placeholder counts where each
 });
 
 describe('Executable comments: past a hidden */, the servers read quotes, line comments, and parameters as they do', () => {
-  const accepted = ['a', '1', '_', '$', 'é'].map((character) => ({
-    name: `right before ${character}, which a server reads as no parameter`,
-    sql: `SELECT 0 /*+ -- */ /*!99999 " */ , ?${character}`,
-  }));
+  const rejected = [
+    {
+      name: 'that MySQL before 8.1 reads past a $tag$ it reads as a name, after an optimizer hint',
+      sql: "SELECT /*M! --  */ /*+ ' */ $a$ ? $a$",
+      position: 16,
+    },
+    {
+      name: 'after the second */, which ends a comment nested in a skipped versioned one',
+      sql: 'SELECT 0 /*!99999 /*!99999 ` */ " */ $a$ \' $a$ , ?',
+      position: 29,
+    },
+  ];
+  const accepted = [
+    {
+      name: 'in a string',
+      sql: "SELECT 0 /*+ -- */ /*!99999 \" */ , '?'",
+    },
+    {
+      name: 'in a hash comment',
+      sql: 'SELECT 0 /*+ -- */ /*!99999 " */ # ?\n',
+    },
+    {
+      name: 'in a double-dash comment',
+      sql: 'SELECT 0 /*+ -- */ /*!99999 " */ -- ?\n',
+    },
+    {
+      name: 'in a hash comment that no line break ends',
+      sql: 'SELECT 0 /*+ x` */ $a$ \' $a$ /*!99999 # */ " x , ?',
+    },
+    {
+      name: 'among three question marks, which format never reads as a placeholder',
+      sql: 'SELECT 0 /*+ -- */ /*!99999 " */ , ???',
+    },
+    {
+      name: 'in a string that MariaDB reads past a $tag$ it reads as a name, in a comment that only MariaDB runs',
+      sql: "SELECT 0 /*+ -- */ /*+ ` */ /*M! $a$ ' $a$ , ? */",
+    },
+    ...['a', '1', '_', '$', 'é'].map((character) => ({
+      name: `right before ${character}, which a server reads as no parameter`,
+      sql: `SELECT 0 /*+ -- */ /*!99999 " */ , ?${character}`,
+    })),
+  ];
+
+  for (const { name, sql, position } of rejected)
+    it(`should reject a value left for a placeholder ${name}`, () => {
+      assert.throws(
+        () => format(sql, ['x']),
+        hiddenCommentDelimiterAt('*/', position)
+      );
+    });
 
   for (const { name, sql } of accepted)
     it(`should leave a value over for a ? ${name}`, () => {
@@ -1180,6 +1226,13 @@ describe('Executable comments: past a hidden */, the servers read quotes, line c
 
       assert.strictEqual(actual, sql);
     });
+
+  it('should reject in toPositional three question marks, each a parameter to every server', () => {
+    assert.throws(
+      () => toPositional('SELECT 0 /*+ -- */ /*!99999 " */ , ???', []),
+      hiddenCommentDelimiterAt('*/', 16)
+    );
+  });
 
   it('should convert in toPositional a query whose only ? past the end comes right before a letter, which a server reads as no parameter', () => {
     const sql = 'SELECT 0 /*+ -- */ /*!99999 " */ , ?x';
@@ -2237,6 +2290,20 @@ describe('MariaDB executable comments: a placeholder inside a comment that */* e
       position: 12,
       opener: 7,
     },
+    {
+      name: 'a placeholder between two $tag$ inside the comment, which MariaDB reads as names',
+      sql: 'SELECT /*M! $a$ ? $a$ */* 1',
+      values: [7],
+      position: 16,
+      opener: 7,
+    },
+    {
+      name: 'a placeholder inside the second of two such comments, in the error of that comment',
+      sql: 'SELECT 0 /*M! 1 */* 1, /*M! ? */* 2',
+      values: [7],
+      position: 28,
+      opener: 23,
+    },
   ];
 
   for (const { name, sql, values, position, opener } of rejected)
@@ -2254,6 +2321,14 @@ describe('MariaDB executable comments: a placeholder inside a comment that */* e
         placeholderInPlainMariaDbCommentAt(position, opener)
       );
     });
+
+  it('should reject a value left over in the error of a placeholder that a server reads past a /*/ right before *, as before', () => {
+    assert.throws(
+      () =>
+        format('SELECT 0 /*M! ? */* 1 /*+ a , ?/*/* 2 , ? -- */ */', [1, 2]),
+      overlappingCommentStartAt(31)
+    );
+  });
 });
 
 describe('MariaDB executable comments: a comment that is not one keeps its placeholders as written', () => {
