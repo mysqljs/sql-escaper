@@ -31,6 +31,7 @@ import {
   rejectAmbiguousQuote,
   skipSqlContext,
 } from '../scanning/sql-context.js';
+import { NOT_SEARCHED } from '../sentinels.js';
 import { commentConflict, rejectCommentConflict } from './conflicts.js';
 import { createCommentReader, recordConflict } from './reader-state.js';
 import {
@@ -711,39 +712,32 @@ export const commentReading = {
       rejectCommentConflict(sql, reader.conflict, partingOverlap);
   },
 
-  // Whether a ?, or under positionalReading a :, stands between a /*M! and the first */ after it, where that */ comes right before *: a /*M! comment that a scan reads as plain ends there, so one without either holds no placeholder. Each character is read once, whatever the number of openers
+  // Whether a ?, or under positionalReading a :, stands between a /*M! and the first */ after it, where that */ comes right before *: a /*M! comment that a scan reads as plain ends there, so one without either holds no placeholder. Each search is kept and advanced, whatever the number of openers
   mayHoldPlaceholderInPlainMariaDbComment: (
     sql: string,
     scanFlags: number
   ): boolean => {
-    const readsNames = (scanFlags & scanFlag.positionalReading) !== 0;
-    let end = -1;
-    let readUpTo = 0;
+    let end = NOT_SEARCHED;
+    let questionMark = NOT_SEARCHED;
+    let colon =
+      (scanFlags & scanFlag.positionalReading) === 0 ? -1 : NOT_SEARCHED;
 
     for (
       let opener = sql.indexOf('/*M!');
       opener !== -1;
       opener = sql.indexOf('/*M!', opener + 4)
     ) {
-      if (end < opener + 4) end = sql.indexOf('*/', opener + 4);
+      const bodyStart = opener + 4;
+
+      if (end < bodyStart) end = sql.indexOf('*/', bodyStart);
       if (end === -1) return false;
       if (sql.charCodeAt(end + 2) !== charCode.asterisk) continue;
-
-      for (
-        let position = Math.max(opener + 4, readUpTo);
-        position < end;
-        position++
-      ) {
-        const code = sql.charCodeAt(position);
-
-        if (
-          code === charCode.questionMark ||
-          (readsNames && code === charCode.colon)
-        )
-          return true;
-      }
-
-      readUpTo = end;
+      if (questionMark !== -1 && questionMark < bodyStart)
+        questionMark = sql.indexOf('?', bodyStart);
+      if (questionMark !== -1 && questionMark < end) return true;
+      if (colon !== -1 && colon < bodyStart)
+        colon = sql.indexOf(':', bodyStart);
+      if (colon !== -1 && colon < end) return true;
     }
 
     return false;
