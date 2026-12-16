@@ -81,23 +81,26 @@ const runCanaries = async (batch, report, template) => {
 const runValueBatch = async (batch) => {
   const nextText = batch.createTexts(batch.seed);
   const sessions = await openSessions(batch.serverModes);
-  const preparing = await openSessions(batch.serverModes);
-  const report = {
-    sessions,
-    formatting: { refused: createRefusalTally(), unchanged: 0, written: 0 },
-    planTally: createPlanTally(),
-    tallies: sessions.map(() => ({
-      answered: 0,
-      rejected: 0,
-      intact: 0,
-      joined: 0,
-      readAsSql: 0,
-    })),
-    findings: [],
-    parameters: createParameterReport(batch, preparing),
-  };
+  const preparing = [];
 
   try {
+    preparing.push(...(await openSessions(batch.serverModes)));
+
+    const report = {
+      sessions,
+      formatting: { refused: createRefusalTally(), unchanged: 0, written: 0 },
+      planTally: createPlanTally(),
+      tallies: sessions.map(() => ({
+        answered: 0,
+        rejected: 0,
+        intact: 0,
+        joined: 0,
+        readAsSql: 0,
+      })),
+      findings: [],
+      parameters: createParameterReport(batch, preparing),
+    };
+
     for (let round = 0; round < batch.total; round++) {
       const template = nextText();
 
@@ -107,12 +110,12 @@ const runValueBatch = async (batch) => {
         checkParameters(batch, report.parameters, template),
       ]);
     }
+
+    return report;
   } finally {
     closeSessions(sessions);
     closeSessions(preparing);
   }
-
-  return report;
 };
 
 /** Runs a batch of values, and reads its tallies for the counts and failures the judge reports. */

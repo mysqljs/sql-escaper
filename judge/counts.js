@@ -13,7 +13,7 @@ const countRule = {
   expected: 'a whole number',
 };
 
-/** Counts and versions of servers, nested by batch, then by server, by what format and the plans did, or by the parameters each server reads. */
+/** Counts and versions of servers, nested by batch, then by server or by what format and the plans did, and for the parameters, by server, reader, and kind. */
 const isPinned = (value) =>
   isRecordOf(
     value,
@@ -49,7 +49,7 @@ export const countsOf = (batch, report) => ({
     : { parameters: parameterCountsOf(report.parameters) }),
 });
 
-/** Each count by the names that lead to it, joined by commas: the batch, the server, what format and the plans did, or the parameters each server reads, and the count. */
+/** Each count by the names that lead to it, joined by commas: the batch, then the server or what format and the plans did, or the parameters and their server, reader, and kind, and the count. */
 const flatten = (counts, path) =>
   Object.entries(counts).flatMap(([name, value]) => {
     const key = path === undefined ? name : `${path}, ${name}`;

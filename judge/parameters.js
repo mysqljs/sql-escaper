@@ -1,5 +1,6 @@
 import { format, toPositional } from '../lib/index.mjs';
-import { readAsPackage, readParameters, serverReading } from './readings.js';
+import { explain, explanations, readTemplate } from './explanations.js';
+import { serverReading } from './readings.js';
 import {
   expectPositionalQuery,
   expectRefusal,
@@ -10,14 +11,21 @@ import { countParameters } from './servers.js';
 const differencesKept = 10;
 // Numbers that no template of the value batches holds, so each one a query holds is a value format wrote
 const firstValue = 7_700_000;
+// A name that toPositional converts where it converts a `?`, with the name characters right after it
+const placeholderName = ':p';
+const nameCharacter = /[0-9A-Z_a-z]/;
 const releaseVersion = /^(\d+)\.(\d+)\.(\d+)/;
 const readers = ['format', 'toPositional'];
+const uncompared = ['refused', 'not prepared'];
+const reasons = {
+  server: 'the judge cannot read the parameters of that server',
+  package: 'it reads otherwise than the README says',
+  rule: 'no documented rule explains the difference',
+};
 const kinds = [
   'agreed',
-  'in skipped comments',
-  'in MariaDB comments',
-  'refused',
-  'not prepared',
+  ...explanations.map(({ kind }) => kind),
+  ...uncompared,
   'unexplained',
 ];
 
@@ -45,11 +53,13 @@ const sqlModeOf = (serverModes) => ({
 /** Tallies, for each server and each of format and toPositional, how the parameters the package reads compare with those the server reads, and keeps the first differences no documented rule explains. */
 export const createParameterReport = (batch, sessions) => ({
   sessions,
-  packageMode: batch.sqlMode ?? sqlModeOf([]),
-  serverMode: sqlModeOf(batch.serverModes),
-  serverReadings: sessions.map(({ name, family, version }) =>
-    serverReading(family, versionNumberOf(name, version))
-  ),
+  context: {
+    packageMode: batch.sqlMode ?? sqlModeOf([]),
+    serverMode: sqlModeOf(batch.serverModes),
+    readings: sessions.map(({ name, family, version }) =>
+      serverReading(family, versionNumberOf(name, version))
+    ),
+  },
   preparedByEveryServer: 0,
   preparedByNoServer: 0,
   tallies: sessions.map(() =>
@@ -59,134 +69,162 @@ export const createParameterReport = (batch, sessions) => ({
   differences: [],
 });
 
-/** Formats the template with one more value than it has `?`, so a value is always left over and format reads the whole query, and returns how many values it wrote, or the code of its refusal. */
+/** The positions of the `?` where `written` holds a value of `values` instead, in order, or null when it differs from the template anywhere else. */
+const writtenPositions = (template, written, values) => {
+  const positions = [];
+  let cursor = 0;
+
+  for (let position = 0; position < template.length; position++) {
+    const value = String(values[positions.length]);
+
+    if (template[position] === '?' && written.startsWith(value, cursor)) {
+      positions.push(position);
+      cursor += value.length;
+    } else if (written[cursor] === template[position]) cursor++;
+    else return null;
+  }
+
+  return cursor === written.length ? positions : null;
+};
+
+/** Formats the template with one more value than it has `?`, so a value is always left over and format reads the whole query, and returns the positions of the `?` it wrote a value at, or the code of its refusal. */
 const readWithFormat = (batch, template) => {
   const values = Array.from(
     { length: template.split('?').length },
     (_, index) => firstValue + index
   );
+  let sql;
 
   try {
-    const sql = format(template, values, { sqlMode: batch.sqlMode });
-
-    expectString({ threw: false, result: sql }, 'format');
-
-    return {
-      sql: template,
-      count: values.filter((value) => sql.includes(String(value))).length,
-    };
+    sql = format(template, values, { sqlMode: batch.sqlMode });
   } catch (error) {
     return {
       code: expectRefusal(error, { title: batch.title, template, values }),
     };
   }
+
+  expectString({ threw: false, result: sql }, 'format');
+
+  const positions = writtenPositions(template, sql, values);
+
+  return positions === null
+    ? { mismatch: `format wrote ${JSON.stringify(sql)}` }
+    : { positions };
 };
 
-/** Converts the template with an empty array of values, and returns the query toPositional returns with how many values it returns, or the code of its refusal. */
-const readWithToPositional = (batch, template) => {
+const convert = (batch, template, values) => {
   try {
-    const positional = toPositional(template, [], { sqlMode: batch.sqlMode });
+    const positional = toPositional(template, values, {
+      sqlMode: batch.sqlMode,
+    });
 
     expectPositionalQuery(positional);
 
-    return { sql: positional.sql, count: positional.values.length };
+    return positional;
   } catch (error) {
     return {
       code: expectRefusal(error, {
         title: batch.title,
         template,
-        values: [],
+        values,
         caller: 'toPositional',
       }),
     };
   }
 };
 
-const isInside = (position, start, end) => position > start && position < end;
+/** The positions of the `?` that toPositional converts in the template, read from the query it returns for the template with each `?` written as a name, or null when that query or its values are not the conversion of the same placeholders. */
+const convertedPositions = (template, named, count) => {
+  if (named.code !== undefined || named.values.length !== count) return null;
 
-/**
- * Names the rule of the README that explains why a server reads another number of parameters than the package in the query, or returns 'unexplained'.
- *
- * Each count must be the one the judge's own reading gives, of the package and of the server: then each parameter the package reads and the server does not must be in an executable comment or hint the server skips, and each one the server reads and the package does not must be in a `/*M!` comment that the package reads as MySQL's plain comment and the server runs.
- */
-const explainDifference = (report, index, { sql, count }, serverCount) => {
-  const rules = report.serverReadings[index];
-  const asPackage = readAsPackage(sql, report.packageMode);
-  const asServer = readParameters(sql, report.serverMode, rules);
+  const positions = [];
+  let cursor = 0;
 
-  if (
-    asPackage.positions.length !== count ||
-    asServer.positions.length !== serverCount
-  )
-    return 'unexplained';
+  for (let position = 0; position < template.length; position++) {
+    if (template[position] === '?' && named.sql[cursor] === '?') {
+      positions.push(position);
+      cursor++;
 
-  const readByPackage = new Set(asPackage.positions);
-  const readByServer = new Set(asServer.positions);
-  const unreadByServer = asPackage.positions.filter(
-    (position) => !readByServer.has(position)
+      while (nameCharacter.test(template[position + 1] ?? '')) position++;
+    } else if (
+      template[position] === '?' &&
+      named.sql.startsWith(placeholderName, cursor)
+    )
+      cursor += placeholderName.length;
+    else if (named.sql[cursor] === template[position]) cursor++;
+    else return null;
+  }
+
+  return positions.length === count ? positions : null;
+};
+
+/** Converts the template with an empty array of values, which holds no `:name`, so toPositional must return it as it is, and returns the positions of the `?` it converts, or the code of its refusal. */
+const readWithToPositional = (batch, template) => {
+  const positional = convert(batch, template, []);
+
+  if (positional.code !== undefined) return positional;
+  if (positional.sql !== template)
+    return {
+      mismatch: `toPositional returned ${JSON.stringify(positional.sql)}, which is not the template`,
+    };
+
+  const positions = convertedPositions(
+    template,
+    convert(batch, template.replaceAll('?', placeholderName), {}),
+    positional.values.length
   );
-  const unreadByPackage = asServer.positions.filter(
-    (position) => !readByPackage.has(position)
-  );
-  const isSkipped = (position) =>
-    asServer.skipped.some(({ start, end }) => isInside(position, start, end));
-  const isInMariaDbComment = (position) =>
-    asPackage.plainComments.some(
-      ({ opener, end }) =>
-        rules.runs(opener) && isInside(position, opener.start, end)
-    );
 
-  if (unreadByPackage.length === 0 && unreadByServer.every(isSkipped))
-    return 'in skipped comments';
-  if (
-    unreadByPackage.every(isInMariaDbComment) &&
-    unreadByServer.every(isSkipped)
-  )
-    return 'in MariaDB comments';
-
-  return 'unexplained';
+  return positions === null
+    ? {
+        mismatch: `toPositional returned ${positional.values.length} values, but refuses or converts other placeholders when each \`?\` is the name ${placeholderName}`,
+      }
+    : { positions };
 };
 
-const kindOf = (report, index, reading, serverCount) => {
-  if (serverCount === null) return 'not prepared';
-  if (reading.code !== undefined) return 'refused';
-  if (reading.count === serverCount) return 'agreed';
+const kindOf = (read, place, reading, serverCount) => {
+  if (serverCount === null) return { kind: 'not prepared' };
+  if (reading.code !== undefined) return { kind: 'refused' };
+  if (reading.mismatch !== undefined)
+    return { kind: 'unexplained', reason: reading.mismatch };
 
-  return explainDifference(report, index, reading, serverCount);
+  return explain(read, place, reading.positions, serverCount);
 };
 
-const countOnServer = async (session, queries) => {
-  const counts = new Map();
+const describeDifference = ({
+  reader,
+  server,
+  template,
+  reason,
+  read,
+  count,
+}) =>
+  `${reader} reads parameters at ${JSON.stringify(read.package)} in ${JSON.stringify(template)}, where ${server} reads ${count}, at ${JSON.stringify(read.server)} by the judge's reading, and ${reasons[reason] ?? reason}`;
 
-  for (const sql of queries)
-    counts.set(sql, await countParameters(session, sql));
-
-  return counts;
-};
-
-/** Reads the template with format and toPositional, prepares it and the query toPositional returns on every server, and tallies how the counts compare. */
+/** Reads the template with format and toPositional, prepares it on every server, and tallies how the parameters each server reads compare with those each reader reads. */
 export const checkParameters = async (batch, report, template) => {
   const readings = {
     format: readWithFormat(batch, template),
     toPositional: readWithToPositional(batch, template),
   };
-  const queries = new Set([template, readings.toPositional.sql ?? template]);
-  const results = await Promise.all(
-    report.sessions.map((session) => countOnServer(session, queries))
+  const counts = await Promise.all(
+    report.sessions.map((session) => countParameters(session, template))
   );
+  const read = readTemplate(template, report.context);
 
-  if (results.every((counts) => counts.get(template) !== null))
-    report.preparedByEveryServer++;
-  if (results.every((counts) => counts.get(template) === null))
-    report.preparedByNoServer++;
+  if (counts.every((count) => count !== null)) report.preparedByEveryServer++;
+  if (counts.every((count) => count === null)) report.preparedByNoServer++;
 
-  for (const [index, counts] of results.entries())
+  for (const [server, count] of counts.entries())
     for (const reader of readers) {
       const reading = readings[reader];
-      const serverCount = counts.get(reading.sql ?? template);
-      const kind = kindOf(report, index, reading, serverCount);
+      const { kind, reason } = kindOf(
+        read,
+        { reader, server, reading: report.context.readings[server] },
+        reading,
+        count
+      );
 
-      report.tallies[index][reader][kind]++;
+      report.tallies[server][reader][kind]++;
 
       if (kind !== 'unexplained') continue;
 
@@ -195,26 +233,17 @@ export const checkParameters = async (batch, report, template) => {
       if (report.differences.length < differencesKept)
         report.differences.push({
           reader,
-          server: report.sessions[index].name,
+          server: report.sessions[server].name,
           template,
-          sql: reading.sql,
-          packageCount: reading.count,
-          serverCount,
+          reason,
+          read: {
+            package: reading.positions ?? null,
+            server: read.servers[server].positions,
+          },
+          count,
         });
     }
 };
-
-const describeDifference = ({
-  reader,
-  server,
-  template,
-  sql,
-  packageCount,
-  serverCount,
-}) =>
-  reader === 'format'
-    ? `format wrote ${packageCount} values in ${JSON.stringify(template)}, where ${server} reads ${serverCount} parameters, and no documented rule explains the difference`
-    : `toPositional returned ${packageCount} values for ${JSON.stringify(template)}, where ${server} reads ${serverCount} parameters in the query it returned, ${JSON.stringify(sql)}, and no documented rule explains the difference`;
 
 /** Each difference between the parameters the package and a server read that no documented rule explains. */
 export const parameterFailuresOf = (report) => {
@@ -230,12 +259,30 @@ export const parameterFailuresOf = (report) => {
   ];
 };
 
+/** How many texts each server prepared that each reader did not refuse, so that their parameters were compared. */
+export const comparedOf = (report) =>
+  report.sessions.map(({ name }, server) => ({
+    name,
+    compared: Object.fromEntries(
+      readers.map((reader) => {
+        const tally = report.tallies[server][reader];
+
+        return [
+          reader,
+          kinds
+            .filter((kind) => !uncompared.includes(kind))
+            .reduce((sum, kind) => sum + tally[kind], 0),
+        ];
+      })
+    ),
+  }));
+
 /** The counts of each kind, by server and by format and toPositional, and the texts every server and no server prepared, as the judge prints and pins them. */
 export const parameterCountsOf = (report) => ({
   'prepared by every server': report.preparedByEveryServer,
   'prepared by no server': report.preparedByNoServer,
   ...Object.fromEntries(
-    report.sessions.map(({ name }, index) => [name, report.tallies[index]])
+    report.sessions.map(({ name }, server) => [name, report.tallies[server]])
   ),
 });
 
@@ -251,9 +298,9 @@ export const printParameters = (batch, report) => {
     );
     console.table(
       Object.fromEntries(
-        report.sessions.map(({ name }, index) => [
+        report.sessions.map(({ name }, server) => [
           name,
-          report.tallies[index][reader],
+          report.tallies[server][reader],
         ])
       )
     );

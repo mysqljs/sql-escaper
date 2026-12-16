@@ -16,7 +16,11 @@ import {
   createTextGenerator,
 } from './generator.js';
 import { nameBatch } from './names.js';
-import { parameterFailuresOf, printParameters } from './parameters.js';
+import {
+  comparedOf,
+  parameterFailuresOf,
+  printParameters,
+} from './parameters.js';
 import { describePlanTally } from './plans.js';
 import { routineBatch } from './routines.js';
 import { ServerFailure } from './servers.js';
@@ -48,14 +52,19 @@ const texts = readOverride('JUDGE_TEXTS', 1, Number.MAX_SAFE_INTEGER);
 const isOverridden = seed !== null || texts !== null;
 // Under this many texts, chance alone can take a server under its floor, or leave a batch nothing to check
 const minimumTexts = 1000;
-// Each floor is set about three quarters of a share reached with the default seed and texts: for answered and intact, the lowest share a server reaches of every query the batch formats, one for each text and kind of canary, and for prepared, the share of texts every server prepares
+// Each floor is set about three quarters of a share reached with the default seed and texts: for answered and intact, the lowest share a server reaches of every query the batch formats, one for each text and kind of canary, for prepared, the share of texts every server prepares, and for compared, for format and for toPositional, the lowest share of texts a server prepares and that reader does not refuse
 const batches = [
   {
     ...valueBatch,
     title: 'format and servers in the default mode',
     seed: 11,
     total: 60_000,
-    floors: { answered: 0.25, intact: 0.49, prepared: 0.35 },
+    floors: {
+      answered: 0.25,
+      intact: 0.49,
+      prepared: 0.35,
+      compared: { format: 0.35, toPositional: 0.35 },
+    },
     sqlMode: undefined,
     serverModes: [],
     canaryKinds: ['quote', 'comment'],
@@ -66,7 +75,12 @@ const batches = [
     title: 'noBackslashEscapes on servers with NO_BACKSLASH_ESCAPES',
     seed: 13,
     total: 20_000,
-    floors: { answered: 0.26, intact: 0.48, prepared: 0.35 },
+    floors: {
+      answered: 0.26,
+      intact: 0.48,
+      prepared: 0.35,
+      compared: { format: 0.3, toPositional: 0.33 },
+    },
     sqlMode: { noBackslashEscapes: true },
     serverModes: ['NO_BACKSLASH_ESCAPES'],
     canaryKinds: ['quote', 'backslash'],
@@ -77,7 +91,12 @@ const batches = [
     title: 'noBackslashEscapes on servers in the default mode',
     seed: 14,
     total: 20_000,
-    floors: { answered: 0.26, intact: 0.49, prepared: 0.31 },
+    floors: {
+      answered: 0.26,
+      intact: 0.49,
+      prepared: 0.31,
+      compared: { format: 0.3, toPositional: 0.31 },
+    },
     sqlMode: { noBackslashEscapes: true },
     serverModes: [],
     canaryKinds: ['quote', 'backslash'],
@@ -88,7 +107,12 @@ const batches = [
     title: 'more reversed comments in the default mode',
     seed: 15,
     total: 20_000,
-    floors: { answered: 0.25, intact: 0.48, prepared: 0.32 },
+    floors: {
+      answered: 0.25,
+      intact: 0.48,
+      prepared: 0.32,
+      compared: { format: 0.34, toPositional: 0.34 },
+    },
     sqlMode: undefined,
     serverModes: [],
     canaryKinds: ['quote', 'comment'],
@@ -112,7 +136,12 @@ const batches = [
     title: 'ansiQuotes on servers with ANSI_QUOTES',
     seed: 19,
     total: 20_000,
-    floors: { answered: 0.25, intact: 0.49, prepared: 0.34 },
+    floors: {
+      answered: 0.25,
+      intact: 0.49,
+      prepared: 0.34,
+      compared: { format: 0.34, toPositional: 0.34 },
+    },
     sqlMode: { ansiQuotes: true },
     serverModes: ['ANSI_QUOTES'],
     canaryKinds: ['doubleQuote', 'comment'],
@@ -124,7 +153,12 @@ const batches = [
       'ansiQuotes and noBackslashEscapes on servers with ANSI_QUOTES and NO_BACKSLASH_ESCAPES',
     seed: 21,
     total: 20_000,
-    floors: { answered: 0.3, intact: 0.56, prepared: 0.35 },
+    floors: {
+      answered: 0.3,
+      intact: 0.56,
+      prepared: 0.35,
+      compared: { format: 0.35, toPositional: 0.35 },
+    },
     sqlMode: { ansiQuotes: true, noBackslashEscapes: true },
     serverModes: ['ANSI_QUOTES', 'NO_BACKSLASH_ESCAPES'],
     canaryKinds: ['doubleQuote', 'backslash'],
@@ -166,6 +200,15 @@ const preparedFloorFailureOf = (batch, { preparedByEveryServer }) =>
     ? null
     : `every server prepared ${preparedByEveryServer} of the ${batch.total} texts the batch generated, ${percent(preparedByEveryServer / batch.total)}, under the batch's floor of ${percent(batch.floors.prepared)}`;
 
+const comparedFloorFailuresOf = (batch, parameters) =>
+  comparedOf(parameters).flatMap(({ name, compared }) =>
+    Object.entries(compared).map(([reader, count]) =>
+      count >= batch.floors.compared[reader] * batch.total
+        ? null
+        : `${name} prepared and ${reader} read ${count} of the ${batch.total} texts the batch generated, ${percent(count / batch.total)}, under the batch's floor of ${percent(batch.floors.compared[reader])} for ${reader}`
+    )
+  );
+
 const failuresOf = (batch, report) => {
   const { sessions, tallies, planTally } = report;
   const isSampled = batch.total >= minimumTexts;
@@ -180,7 +223,12 @@ const failuresOf = (batch, report) => {
       ? []
       : [
           ...parameterFailuresOf(report.parameters),
-          isSampled ? preparedFloorFailureOf(batch, report.parameters) : null,
+          ...(isSampled
+            ? [
+                preparedFloorFailureOf(batch, report.parameters),
+                ...comparedFloorFailuresOf(batch, report.parameters),
+              ]
+            : []),
         ]),
     ...sessions.flatMap(({ name }, index) => [
       ...(isSampled ? floorFailuresOf(batch, name, tallies[index]) : []),

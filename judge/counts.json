@@ -85,16 +85,24 @@
       "MySQL 5.7": {
         "format": {
           "agreed": 22334,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 5741,
-          "in MariaDB comments": 0,
           "refused": 1239,
           "not prepared": 30686,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 22343,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 5780,
-          "in MariaDB comments": 0,
           "refused": 1191,
           "not prepared": 30686,
           "unexplained": 0
@@ -103,16 +111,24 @@
       "MySQL 8.0": {
         "format": {
           "agreed": 22334,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 5741,
-          "in MariaDB comments": 0,
           "refused": 1239,
           "not prepared": 30686,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 22343,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 5780,
-          "in MariaDB comments": 0,
           "refused": 1191,
           "not prepared": 30686,
           "unexplained": 0
@@ -121,16 +137,24 @@
       "MySQL 8.4": {
         "format": {
           "agreed": 22837,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 6749,
-          "in MariaDB comments": 0,
           "refused": 1504,
           "not prepared": 28910,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 22848,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 6793,
-          "in MariaDB comments": 0,
           "refused": 1449,
           "not prepared": 28910,
           "unexplained": 0
@@ -139,16 +163,24 @@
       "MySQL 9.7": {
         "format": {
           "agreed": 22837,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 6749,
-          "in MariaDB comments": 0,
           "refused": 1504,
           "not prepared": 28910,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 22848,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 6793,
-          "in MariaDB comments": 0,
           "refused": 1449,
           "not prepared": 28910,
           "unexplained": 0
@@ -157,16 +189,24 @@
       "MariaDB 10.6": {
         "format": {
           "agreed": 24559,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 2,
           "in skipped comments": 5929,
-          "in MariaDB comments": 2,
           "refused": 2260,
           "not prepared": 27250,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 24677,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 2,
           "in skipped comments": 5997,
-          "in MariaDB comments": 2,
           "refused": 2074,
           "not prepared": 27250,
           "unexplained": 0
@@ -175,16 +215,24 @@
       "MariaDB 11.8": {
         "format": {
           "agreed": 24559,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 2,
           "in skipped comments": 5929,
-          "in MariaDB comments": 2,
           "refused": 2260,
           "not prepared": 27250,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 24677,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 2,
           "in skipped comments": 5997,
-          "in MariaDB comments": 2,
           "refused": 2074,
           "not prepared": 27250,
           "unexplained": 0
@@ -193,16 +241,24 @@
       "MariaDB 12.3": {
         "format": {
           "agreed": 24559,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 2,
           "in skipped comments": 5929,
-          "in MariaDB comments": 2,
           "refused": 2260,
           "not prepared": 27250,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 24677,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 2,
           "in skipped comments": 5997,
-          "in MariaDB comments": 2,
           "refused": 2074,
           "not prepared": 27250,
           "unexplained": 0
@@ -211,16 +267,24 @@
       "MariaDB 13.0": {
         "format": {
           "agreed": 31010,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 8090,
-          "in MariaDB comments": 0,
           "refused": 3344,
           "not prepared": 17556,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 31186,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 8209,
-          "in MariaDB comments": 0,
           "refused": 3049,
           "not prepared": 17556,
           "unexplained": 0
@@ -314,16 +378,24 @@
       "MySQL 5.7": {
         "format": {
           "agreed": 6530,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1709,
-          "in MariaDB comments": 0,
           "refused": 1615,
           "not prepared": 10146,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7001,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1807,
-          "in MariaDB comments": 0,
           "refused": 1046,
           "not prepared": 10146,
           "unexplained": 0
@@ -332,16 +404,24 @@
       "MySQL 8.0": {
         "format": {
           "agreed": 6530,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1709,
-          "in MariaDB comments": 0,
           "refused": 1615,
           "not prepared": 10146,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7001,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1807,
-          "in MariaDB comments": 0,
           "refused": 1046,
           "not prepared": 10146,
           "unexplained": 0
@@ -350,16 +430,24 @@
       "MySQL 8.4": {
         "format": {
           "agreed": 6676,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2032,
-          "in MariaDB comments": 0,
           "refused": 1774,
           "not prepared": 9518,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7166,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2147,
-          "in MariaDB comments": 0,
           "refused": 1169,
           "not prepared": 9518,
           "unexplained": 0
@@ -368,16 +456,24 @@
       "MySQL 9.7": {
         "format": {
           "agreed": 6676,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2032,
-          "in MariaDB comments": 0,
           "refused": 1774,
           "not prepared": 9518,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7166,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2147,
-          "in MariaDB comments": 0,
           "refused": 1169,
           "not prepared": 9518,
           "unexplained": 0
@@ -386,16 +482,24 @@
       "MariaDB 10.6": {
         "format": {
           "agreed": 7169,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1794,
-          "in MariaDB comments": 1,
           "refused": 2034,
           "not prepared": 9002,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7724,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1904,
-          "in MariaDB comments": 1,
           "refused": 1369,
           "not prepared": 9002,
           "unexplained": 0
@@ -404,16 +508,24 @@
       "MariaDB 11.8": {
         "format": {
           "agreed": 7169,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1794,
-          "in MariaDB comments": 1,
           "refused": 2034,
           "not prepared": 9002,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7724,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1904,
-          "in MariaDB comments": 1,
           "refused": 1369,
           "not prepared": 9002,
           "unexplained": 0
@@ -422,16 +534,24 @@
       "MariaDB 12.3": {
         "format": {
           "agreed": 7169,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1794,
-          "in MariaDB comments": 1,
           "refused": 2034,
           "not prepared": 9002,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7724,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1904,
-          "in MariaDB comments": 1,
           "refused": 1369,
           "not prepared": 9002,
           "unexplained": 0
@@ -440,16 +560,24 @@
       "MariaDB 13.0": {
         "format": {
           "agreed": 9046,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2447,
-          "in MariaDB comments": 0,
           "refused": 2701,
           "not prepared": 5806,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 9772,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2597,
-          "in MariaDB comments": 0,
           "refused": 1825,
           "not prepared": 5806,
           "unexplained": 0
@@ -543,16 +671,24 @@
       "MySQL 5.7": {
         "format": {
           "agreed": 6445,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1744,
-          "in MariaDB comments": 0,
           "refused": 551,
           "not prepared": 11260,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 6510,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1771,
-          "in MariaDB comments": 0,
           "refused": 459,
           "not prepared": 11260,
           "unexplained": 0
@@ -561,16 +697,24 @@
       "MySQL 8.0": {
         "format": {
           "agreed": 6445,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1744,
-          "in MariaDB comments": 0,
           "refused": 551,
           "not prepared": 11260,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 6510,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1771,
-          "in MariaDB comments": 0,
           "refused": 459,
           "not prepared": 11260,
           "unexplained": 0
@@ -579,16 +723,24 @@
       "MySQL 8.4": {
         "format": {
           "agreed": 6584,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2046,
-          "in MariaDB comments": 0,
           "refused": 664,
           "not prepared": 10706,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 6660,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2081,
-          "in MariaDB comments": 0,
           "refused": 553,
           "not prepared": 10706,
           "unexplained": 0
@@ -597,16 +749,24 @@
       "MySQL 9.7": {
         "format": {
           "agreed": 6584,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2046,
-          "in MariaDB comments": 0,
           "refused": 664,
           "not prepared": 10706,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 6660,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2081,
-          "in MariaDB comments": 0,
           "refused": 553,
           "not prepared": 10706,
           "unexplained": 0
@@ -615,16 +775,24 @@
       "MariaDB 10.6": {
         "format": {
           "agreed": 7169,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1715,
-          "in MariaDB comments": 1,
           "refused": 806,
           "not prepared": 10309,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7264,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1753,
-          "in MariaDB comments": 1,
           "refused": 673,
           "not prepared": 10309,
           "unexplained": 0
@@ -633,16 +801,24 @@
       "MariaDB 11.8": {
         "format": {
           "agreed": 7169,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1715,
-          "in MariaDB comments": 1,
           "refused": 806,
           "not prepared": 10309,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7264,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1753,
-          "in MariaDB comments": 1,
           "refused": 673,
           "not prepared": 10309,
           "unexplained": 0
@@ -651,16 +827,24 @@
       "MariaDB 12.3": {
         "format": {
           "agreed": 7169,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1715,
-          "in MariaDB comments": 1,
           "refused": 806,
           "not prepared": 10309,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7264,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1753,
-          "in MariaDB comments": 1,
           "refused": 673,
           "not prepared": 10309,
           "unexplained": 0
@@ -669,16 +853,24 @@
       "MariaDB 13.0": {
         "format": {
           "agreed": 8981,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2369,
-          "in MariaDB comments": 0,
           "refused": 1162,
           "not prepared": 7488,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 9106,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2430,
-          "in MariaDB comments": 0,
           "refused": 976,
           "not prepared": 7488,
           "unexplained": 0
@@ -772,16 +964,24 @@
       "MySQL 5.7": {
         "format": {
           "agreed": 7156,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1906,
-          "in MariaDB comments": 0,
           "refused": 407,
           "not prepared": 10531,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7159,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1911,
-          "in MariaDB comments": 0,
           "refused": 399,
           "not prepared": 10531,
           "unexplained": 0
@@ -790,16 +990,24 @@
       "MySQL 8.0": {
         "format": {
           "agreed": 7156,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1906,
-          "in MariaDB comments": 0,
           "refused": 407,
           "not prepared": 10531,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7159,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1911,
-          "in MariaDB comments": 0,
           "refused": 399,
           "not prepared": 10531,
           "unexplained": 0
@@ -808,16 +1016,24 @@
       "MySQL 8.4": {
         "format": {
           "agreed": 7297,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2142,
-          "in MariaDB comments": 0,
           "refused": 467,
           "not prepared": 10094,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7301,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2147,
-          "in MariaDB comments": 0,
           "refused": 458,
           "not prepared": 10094,
           "unexplained": 0
@@ -826,16 +1042,24 @@
       "MySQL 9.7": {
         "format": {
           "agreed": 7297,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2142,
-          "in MariaDB comments": 0,
           "refused": 467,
           "not prepared": 10094,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7301,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2147,
-          "in MariaDB comments": 0,
           "refused": 458,
           "not prepared": 10094,
           "unexplained": 0
@@ -844,16 +1068,24 @@
       "MariaDB 10.6": {
         "format": {
           "agreed": 7559,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1579,
-          "in MariaDB comments": 1,
           "refused": 536,
           "not prepared": 10325,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7595,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1586,
-          "in MariaDB comments": 1,
           "refused": 493,
           "not prepared": 10325,
           "unexplained": 0
@@ -862,16 +1094,24 @@
       "MariaDB 11.8": {
         "format": {
           "agreed": 7559,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1579,
-          "in MariaDB comments": 1,
           "refused": 536,
           "not prepared": 10325,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7595,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1586,
-          "in MariaDB comments": 1,
           "refused": 493,
           "not prepared": 10325,
           "unexplained": 0
@@ -880,16 +1120,24 @@
       "MariaDB 12.3": {
         "format": {
           "agreed": 7559,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1579,
-          "in MariaDB comments": 1,
           "refused": 536,
           "not prepared": 10325,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7595,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1586,
-          "in MariaDB comments": 1,
           "refused": 493,
           "not prepared": 10325,
           "unexplained": 0
@@ -898,16 +1146,24 @@
       "MariaDB 13.0": {
         "format": {
           "agreed": 9705,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 2377,
-          "in MariaDB comments": 1,
           "refused": 1020,
           "not prepared": 6897,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 9754,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 2393,
-          "in MariaDB comments": 1,
           "refused": 955,
           "not prepared": 6897,
           "unexplained": 0
@@ -1034,16 +1290,24 @@
       "MySQL 5.7": {
         "format": {
           "agreed": 7476,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1730,
-          "in MariaDB comments": 0,
           "refused": 455,
           "not prepared": 10339,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7484,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1737,
-          "in MariaDB comments": 0,
           "refused": 440,
           "not prepared": 10339,
           "unexplained": 0
@@ -1052,16 +1316,24 @@
       "MySQL 8.0": {
         "format": {
           "agreed": 7476,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1730,
-          "in MariaDB comments": 0,
           "refused": 455,
           "not prepared": 10339,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7484,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1737,
-          "in MariaDB comments": 0,
           "refused": 440,
           "not prepared": 10339,
           "unexplained": 0
@@ -1070,16 +1342,24 @@
       "MySQL 8.4": {
         "format": {
           "agreed": 7686,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2006,
-          "in MariaDB comments": 0,
           "refused": 545,
           "not prepared": 9763,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7696,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2015,
-          "in MariaDB comments": 0,
           "refused": 526,
           "not prepared": 9763,
           "unexplained": 0
@@ -1088,16 +1368,24 @@
       "MySQL 9.7": {
         "format": {
           "agreed": 7686,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2006,
-          "in MariaDB comments": 0,
           "refused": 545,
           "not prepared": 9763,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7696,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2015,
-          "in MariaDB comments": 0,
           "refused": 526,
           "not prepared": 9763,
           "unexplained": 0
@@ -1106,16 +1394,24 @@
       "MariaDB 10.6": {
         "format": {
           "agreed": 8185,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1760,
-          "in MariaDB comments": 0,
           "refused": 789,
           "not prepared": 9266,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 8227,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1776,
-          "in MariaDB comments": 0,
           "refused": 731,
           "not prepared": 9266,
           "unexplained": 0
@@ -1124,16 +1420,24 @@
       "MariaDB 11.8": {
         "format": {
           "agreed": 8185,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1760,
-          "in MariaDB comments": 0,
           "refused": 789,
           "not prepared": 9266,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 8227,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1776,
-          "in MariaDB comments": 0,
           "refused": 731,
           "not prepared": 9266,
           "unexplained": 0
@@ -1142,16 +1446,24 @@
       "MariaDB 12.3": {
         "format": {
           "agreed": 8185,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1760,
-          "in MariaDB comments": 0,
           "refused": 789,
           "not prepared": 9266,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 8227,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1776,
-          "in MariaDB comments": 0,
           "refused": 731,
           "not prepared": 9266,
           "unexplained": 0
@@ -1160,16 +1472,24 @@
       "MariaDB 13.0": {
         "format": {
           "agreed": 10311,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2351,
-          "in MariaDB comments": 0,
           "refused": 1162,
           "not prepared": 6176,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 10365,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2381,
-          "in MariaDB comments": 0,
           "refused": 1078,
           "not prepared": 6176,
           "unexplained": 0
@@ -1263,16 +1583,24 @@
       "MySQL 5.7": {
         "format": {
           "agreed": 7526,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1814,
-          "in MariaDB comments": 0,
           "refused": 476,
           "not prepared": 10184,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7530,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1823,
-          "in MariaDB comments": 0,
           "refused": 463,
           "not prepared": 10184,
           "unexplained": 0
@@ -1281,16 +1609,24 @@
       "MySQL 8.0": {
         "format": {
           "agreed": 7526,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1814,
-          "in MariaDB comments": 0,
           "refused": 476,
           "not prepared": 10184,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7530,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 1823,
-          "in MariaDB comments": 0,
           "refused": 463,
           "not prepared": 10184,
           "unexplained": 0
@@ -1299,16 +1635,24 @@
       "MySQL 8.4": {
         "format": {
           "agreed": 7674,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2128,
-          "in MariaDB comments": 0,
           "refused": 552,
           "not prepared": 9646,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7680,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2140,
-          "in MariaDB comments": 0,
           "refused": 534,
           "not prepared": 9646,
           "unexplained": 0
@@ -1317,16 +1661,24 @@
       "MySQL 9.7": {
         "format": {
           "agreed": 7674,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2128,
-          "in MariaDB comments": 0,
           "refused": 552,
           "not prepared": 9646,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 7680,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2140,
-          "in MariaDB comments": 0,
           "refused": 534,
           "not prepared": 9646,
           "unexplained": 0
@@ -1335,16 +1687,24 @@
       "MariaDB 10.6": {
         "format": {
           "agreed": 8213,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1856,
-          "in MariaDB comments": 1,
           "refused": 773,
           "not prepared": 9157,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 8256,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1878,
-          "in MariaDB comments": 1,
           "refused": 708,
           "not prepared": 9157,
           "unexplained": 0
@@ -1353,16 +1713,24 @@
       "MariaDB 11.8": {
         "format": {
           "agreed": 8213,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1856,
-          "in MariaDB comments": 1,
           "refused": 773,
           "not prepared": 9157,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 8256,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1878,
-          "in MariaDB comments": 1,
           "refused": 708,
           "not prepared": 9157,
           "unexplained": 0
@@ -1371,16 +1739,24 @@
       "MariaDB 12.3": {
         "format": {
           "agreed": 8213,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1856,
-          "in MariaDB comments": 1,
           "refused": 773,
           "not prepared": 9157,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 8256,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 1,
           "in skipped comments": 1878,
-          "in MariaDB comments": 1,
           "refused": 708,
           "not prepared": 9157,
           "unexplained": 0
@@ -1389,16 +1765,24 @@
       "MariaDB 13.0": {
         "format": {
           "agreed": 10311,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2468,
-          "in MariaDB comments": 0,
           "refused": 1157,
           "not prepared": 6064,
           "unexplained": 0
         },
         "toPositional": {
           "agreed": 10370,
+          "past a second overlap": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in plain MariaDB comments": 0,
           "in skipped comments": 2504,
-          "in MariaDB comments": 0,
           "refused": 1062,
           "not prepared": 6064,
           "unexplained": 0
