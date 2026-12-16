@@ -20,6 +20,7 @@ const uncompared = ['refused', 'not prepared'];
 const reasons = {
   server: 'the judge cannot read the parameters of that server',
   package: 'it reads otherwise than the README says',
+  refusal: 'the README says it refuses the text',
   rule: 'no documented rule explains the difference',
 };
 const kinds = [
@@ -217,12 +218,7 @@ export const checkParameters = async (batch, report, template) => {
   for (const [server, count] of counts.entries())
     for (const reader of readers) {
       const reading = readings[reader];
-      const { kind, reason } = kindOf(
-        read,
-        { reader, server, reading: report.context.readings[server] },
-        reading,
-        count
-      );
+      const { kind, reason } = kindOf(read, { reader, server }, reading, count);
 
       report.tallies[server][reader][kind]++;
 

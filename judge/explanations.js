@@ -1,5 +1,6 @@
 import {
   isInside,
+  isSkippedByEveryMariaDb,
   overlapLimit,
   readAsPackage,
   readAsServer,
@@ -24,10 +25,6 @@ export const explanations = [
   {
     kind: 'in dollar-quoted text',
     rule: 'Dollar-quoted text: toPositional leaves the placeholders inside dollar-quoted text as written',
-  },
-  {
-    kind: 'in plain MariaDB comments',
-    rule: 'Executable comments: a `/*M! */` that every server ends right before `*` stays the plain comment MySQL reads',
   },
   {
     kind: 'in skipped comments',
@@ -64,8 +61,45 @@ const sameList = (left, right) =>
   left.length === right.length &&
   left.every((value, index) => value === right[index]);
 
+/** The first `?` that a plain `/*M!` comment of the list holds, other than inside a comment that every MariaDB skips, or Infinity. */
+const firstPlaceholderOf = (plainMariaDbComments, skippedByMariaDb) => {
+  for (const { start, placeholders } of plainMariaDbComments)
+    if (
+      placeholders.length > 0 &&
+      !skippedByMariaDb.some((span) => isInside(start, span))
+    )
+      return placeholders[0];
+
+  return Number.POSITIVE_INFINITY;
+};
+
 /**
- * Reads the template as every server and as the package do, once for every server and both readers. Returns each server's reading, the README's readings of format and toPositional, where the README stops vouching that the package reads as servers do past an overlap, and, when the package reads backslash escapes otherwise than the servers, the first quote the two modes read differently.
+ * The first `?` for which the README says each reader refuses the template, or Infinity. README, Executable comments: toPositional throws for a placeholder inside a `/*M! *\/` that every server ends right before `*`, and format does when a value is left over, since a current or later MariaDB may run that comment, unless it sits inside a `/*!NNNNN *\/` from 50700 to 99999, other than 99997, that every MariaDB skips. Past a `*\/*` or `/*\/` at which a server ends a comment, where toPositional reads as a server that reads SQL there, such a comment counts only where a MariaDB of the judge reads its opener.
+ */
+const refusalsOf = (format, toPositional, mariaDbReads) => {
+  const skippedByMariaDb = mariaDbReads.flatMap(({ skipped }) =>
+    skipped.filter(isSkippedByEveryMariaDb)
+  );
+  const mariaDbOpeners = new Set(
+    mariaDbReads.flatMap(({ openers }) => openers)
+  );
+
+  return {
+    format: firstPlaceholderOf(format.plainMariaDbComments, skippedByMariaDb),
+    toPositional: Math.min(
+      firstPlaceholderOf(toPositional.plainMariaDbComments, skippedByMariaDb),
+      firstPlaceholderOf(
+        toPositional.plainMariaDbCommentsPastOverlaps.filter(({ start }) =>
+          mariaDbOpeners.has(start)
+        ),
+        skippedByMariaDb
+      )
+    ),
+  };
+};
+
+/**
+ * Reads the template as every server and as the package do, once for every server and both readers. Returns each server's reading, the README's readings of format and toPositional, the first `?` for which the README says each refuses the template, where the README stops vouching that the package reads as servers do past an overlap, and, when the package reads backslash escapes otherwise than the servers, the first quote the two modes read differently.
  */
 export const readTemplate = (
   template,
@@ -99,6 +133,11 @@ export const readTemplate = (
     servers,
     format,
     toPositional,
+    refusals: refusalsOf(
+      format,
+      toPositional,
+      servers.filter((_, server) => readings[server].family === 'MariaDB')
+    ),
     limit: overlapLimit(template, servers, [format, toPositional]),
     ambiguousQuote:
       packageMode.noBackslashEscapes && !serverMode.noBackslashEscapes
@@ -110,19 +149,16 @@ export const readTemplate = (
 /**
  * Names the kind of difference between the positions where a reader of the package read parameters and those where a server read them, or tells why no rule explains it.
  *
- * The judge's reading of the server must give the server's count, and the README's reading of the reader the positions it read, up to where the README stops vouching for them. Then each `?` that one side reads and the other does not must sit where a rule puts it.
+ * The judge's reading of the server must give the server's count, the README must not say that the reader refuses the template, and the README's reading of the reader must give the positions it read, each up to where the README stops vouching for them. Then each `?` that one side reads and the other does not must sit where a rule puts it.
  */
-export const explain = (
-  read,
-  { reader, server, reading },
-  observed,
-  serverCount
-) => {
+export const explain = (read, { reader, server }, observed, serverCount) => {
   const serverRead = read.servers[server];
   const packageRead = read[reader];
 
   if (serverRead.positions.length !== serverCount)
     return { kind: 'unexplained', reason: 'server' };
+  if (read.refusals[reader] < read.limit)
+    return { kind: 'unexplained', reason: 'refusal' };
 
   const vouched = (positions) =>
     positions.filter((position) => position < read.limit);
@@ -144,11 +180,6 @@ export const explain = (
       ? 'in skipped comments'
       : limitFor(position);
   const ruleForServerOnly = (position) => {
-    if (
-      reading.family === 'MariaDB' &&
-      packageRead.plainMariaDbComments.some((span) => isInside(position, span))
-    )
-      return 'in plain MariaDB comments';
     if (packageRead.dollarQuotedTexts.some((span) => isInside(position, span)))
       return 'in dollar-quoted text';
     if (

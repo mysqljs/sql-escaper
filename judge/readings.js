@@ -358,7 +358,12 @@ export const serverReading = (family, version) => {
 
     return runs
       ? { kind: 'running', bodyStart: found.end, opener }
-      : { kind: 'skipped', bodyStart: versionStart, opener };
+      : {
+          kind: 'skipped',
+          bodyStart: versionStart,
+          opener,
+          version: isReversed ? null : found.number,
+        };
   };
 
   return {
@@ -370,7 +375,7 @@ export const serverReading = (family, version) => {
 };
 
 /**
- * Reads a template as the server does. Returns the positions of the `?` it reads as parameters, the spans of the executable comments and hints it skips, where it ends a comment, which of those comments do not nest and open in SQL, where it opens a comment nested in a skipped one, and the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text.
+ * Reads a template as the server does. Returns the positions of the `?` it reads as parameters, the spans of the executable comments and hints it skips, with the marker of each and the version of each that is not reversed, where it reads the opener of an executable comment or hint, where it ends a comment, which of those comments do not nest and open in SQL, where it opens a comment nested in a skipped one, and the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text.
  *
  * A `?` outside strings, names, and comments is a parameter, PARAM_MARKER, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1475-L1476 to 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1547-L1548, MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2093-L2102 to 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2104-L2113, unless a name character follows it, where the server rejects the query. A comment that runs is read as SQL and ends at the first `*\/` read as SQL, MY_LEX_END_LONG_COMMENT, which keeps one flag for it, so a comment that runs inside another adds no level, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1997-L2027 to 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2052-L2080, MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2525-L2540 to 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2593-L2608. A hint ends at its first `*\/` too: Hint_scanner::scan, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex_hints.h#L127-L134 to 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex_hints.cc#L95-L101, and consume_comment(0) before MariaDB tells a hint apart, 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2553-L2570.
  */
@@ -378,6 +383,7 @@ export const readAsServer = (sql, sqlMode, reading) => {
   const reader = { sqlMode, opensDashComment: serverOpensDashComment };
   const positions = [];
   const skipped = [];
+  const openers = [];
   const commentEnds = [];
   const sqlCommentEnds = [];
   const nestedOpeners = [];
@@ -402,6 +408,7 @@ export const readAsServer = (sql, sqlMode, reading) => {
     if (opensComment(sql, position)) {
       const comment = reading.commentAt(sql, position);
 
+      if (comment.opener !== null) openers.push(position);
       if (comment.kind === 'running') {
         isRunning = true;
         position = comment.bodyStart - 1;
@@ -419,7 +426,13 @@ export const readAsServer = (sql, sqlMode, reading) => {
             )
           : plainCommentEnd(sql, position + 2);
 
-      if (comment.opener !== null) skipped.push({ start: position, end });
+      if (comment.opener !== null)
+        skipped.push({
+          start: position,
+          end,
+          marker: comment.opener.marker,
+          version: comment.version ?? null,
+        });
       if (end - 2 > position + 1 && closesComment(sql, end - 2)) {
         commentEnds.push(end - 2);
 
@@ -446,6 +459,7 @@ export const readAsServer = (sql, sqlMode, reading) => {
   return {
     positions,
     skipped,
+    openers,
     commentEnds,
     sqlCommentEnds,
     nestedOpeners,
@@ -453,15 +467,30 @@ export const readAsServer = (sql, sqlMode, reading) => {
   };
 };
 
-/** Where every server ends a `/*M!` comment, at a `*\/` right before `*` that no comment opens before and no string, quoted name, or line comment hides, or -1. */
-const plainMariaDbCommentEnd = (sql, opener, reader) => {
+// MY_LEX_LONG_COMMENT: MariaDB skips a `/*!` comment whose version runs from 50700 to 99999, unless a build with Galera runs `/*!99997` as a consistency check, 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2446-L2452 and https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2463-L2473, 11.8.10 https://github.com/MariaDB/server/blob/mariadb-11.8.10/sql/sql_lex.cc#L2457-L2463 and https://github.com/MariaDB/server/blob/mariadb-11.8.10/sql/sql_lex.cc#L2474-L2484, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2462-L2468 and https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489, 13.0.2, where the range leaves out reversed comments, https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2466-L2480 and https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2509-L2519
+export const isSkippedByEveryMariaDb = ({ marker, version }) =>
+  marker === '!' &&
+  version !== null &&
+  version >= 50_700 &&
+  version <= 99_999 &&
+  version !== 99_997;
+
+/** The `/*M!` comment that every server ends at a `*\/` right before `*` that no comment opens before and no string, quoted name, or line comment hides, with where it ends and the positions of the `?` that a MariaDB that runs it reads, or null. */
+const plainMariaDbComment = (sql, opener, reader) => {
   const isVersioned =
     opener.digitsEnd - opener.digitsStart >= shortVersionDigits;
+  const placeholders = [];
 
   for (let position = opener.digitsEnd; position < sql.length; position++) {
     if (closesComment(sql, position))
-      return sql.charCodeAt(position + 2) === code.asterisk ? position + 2 : -1;
-    if (opensComment(sql, position)) return -1;
+      return sql.charCodeAt(position + 2) === code.asterisk
+        ? { start: opener.start, end: position + 2, placeholders }
+        : null;
+    if (opensComment(sql, position)) return null;
+    if (sql.charCodeAt(position) === code.questionMark) {
+      placeholders.push(position);
+      continue;
+    }
 
     const end = contextEnd(sql, position, reader);
 
@@ -470,12 +499,12 @@ const plainMariaDbCommentEnd = (sql, opener, reader) => {
     const inside = sql.slice(position, end);
 
     if (inside.includes('*/') || (isVersioned && inside.includes('/*')))
-      return -1;
+      return null;
 
     position = end - 1;
   }
 
-  return -1;
+  return null;
 };
 
 /** Whether the `/*` at the position is the slash of a `*\/*` at which a server ends a comment. */
@@ -491,7 +520,7 @@ const precedesCommentEnd = (sql, position, { sqlCommentEnds }) =>
 /**
  * Reads a template as the README says the package does: every executable comment and hint as SQL, so that a `*\/` ends none of them, except a `/*M!` comment that every server ends right before `*`, which it reads as MySQL's plain comment.
  *
- * With `readsDollarQuotedText`, it reads dollar-quoted text as toPositional does, and nothing past text after which servers read the rest of the query differently. With `overlaps`, the ends of the comments that servers read, it walks the template as toPositional does before it reads: it collects the slash of each `*\/*` and `/*\/` at which a server ends a comment, and reads SQL past a `*\/*`. Returns the positions of the parameters, the spans of the plain `/*M!` comments and of the dollar-quoted text, the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text, and the overlapping slashes.
+ * With `readsDollarQuotedText`, it reads dollar-quoted text as toPositional does, and nothing past text after which servers read the rest of the query differently. With `overlaps`, the ends of the comments that servers read, it walks the template as toPositional does before it reads: it collects the slash of each `*\/*` and `/*\/` at which a server ends a comment, and reads SQL past a `*\/*`. Returns the positions of the parameters, the plain `/*M!` comments with the `?` that a MariaDB that runs one reads in it, the spans of the dollar-quoted text, the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text, and the overlapping slashes.
  */
 export const readAsPackage = (
   sql,
@@ -522,23 +551,20 @@ export const readAsPackage = (
         overlappingSlashes.push(position);
 
       const opener = openerAt(sql, position);
-      const mariaDbEnd =
+      const mariaDbComment =
         opener?.marker === 'M!'
-          ? plainMariaDbCommentEnd(sql, opener, reader)
-          : -1;
+          ? plainMariaDbComment(sql, opener, reader)
+          : null;
 
-      if (opener !== null && mariaDbEnd === -1) {
+      if (opener !== null && mariaDbComment === null) {
         position = opener.digitsEnd - 1;
         continue;
       }
 
-      const end =
-        mariaDbEnd === -1 ? plainCommentEnd(sql, position + 2) : mariaDbEnd;
+      if (mariaDbComment !== null) plainMariaDbComments.push(mariaDbComment);
 
-      if (mariaDbEnd !== -1)
-        plainMariaDbComments.push({ start: position, end });
-
-      position = end - 1;
+      position =
+        (mariaDbComment?.end ?? plainCommentEnd(sql, position + 2)) - 1;
       continue;
     }
 
@@ -584,13 +610,14 @@ const blankSlashes = (sql, slashes) => {
 };
 
 /**
- * Reads a template as the README says toPositional does: as the package does, with dollar-quoted text, and again with the slash of each overlap in `overlappingSlashes` blanked, where a server that ends a comment there reads SQL. It converts the placeholders of both readings.
+ * Reads a template as the README says toPositional does: as the package does, with dollar-quoted text, and again with the slash of each overlap in `overlappingSlashes` blanked, where a server that ends a comment there reads SQL. It converts the placeholders of both readings. Returns the plain `/*M!` comments of the second apart, each that holds no blanked slash, since a blanked slash moves where such a comment ends.
  */
 export const readAsToPositional = (sql, sqlMode, overlappingSlashes) => {
   const options = { readsDollarQuotedText: true };
   const asPackage = readAsPackage(sql, sqlMode, options);
 
-  if (overlappingSlashes.length === 0) return asPackage;
+  if (overlappingSlashes.length === 0)
+    return { ...asPackage, plainMariaDbCommentsPastOverlaps: [] };
 
   const pastOverlaps = readAsPackage(
     blankSlashes(sql, overlappingSlashes),
@@ -603,7 +630,11 @@ export const readAsToPositional = (sql, sqlMode, overlappingSlashes) => {
     positions: [...new Set(merged('positions'))].sort(
       (left, right) => left - right
     ),
-    plainMariaDbComments: merged('plainMariaDbComments'),
+    plainMariaDbComments: asPackage.plainMariaDbComments,
+    plainMariaDbCommentsPastOverlaps: pastOverlaps.plainMariaDbComments.filter(
+      ({ start, end }) =>
+        !overlappingSlashes.some((slash) => slash >= start && slash < end)
+    ),
     dollarQuotedTexts: merged('dollarQuotedTexts'),
     hiddenEnds: merged('hiddenEnds'),
     overlappingSlashes,
