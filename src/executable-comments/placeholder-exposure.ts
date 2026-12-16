@@ -10,7 +10,11 @@ import {
   findNextSwallowed,
   findSwallowedPlaceholder,
 } from '../placeholders/swallowed.js';
-import { charCode, MAY_OPEN_TEXT_OR_COMMENT } from '../scanning/characters.js';
+import {
+  charCode,
+  MAY_OPEN_TEXT_OR_COMMENT,
+  skipDigits,
+} from '../scanning/characters.js';
 import {
   hasExecutableCommentMarker,
   indexOfExecutableCommentOpener,
@@ -741,7 +745,7 @@ export const commentReading = {
     return false;
   },
 
-  // The first placeholder inside a /*M! comment that the scan reads as the plain comment MySQL reads, since the comment ends right before *, or -1: MariaDB may run that comment and read the placeholder as SQL. Quotes are read in the declared mode and a $ as part of a name, as MariaDB reads them, and under positionalReading a placeholder includes a name and any ?
+  // The first placeholder inside a /*M! comment that the scan reads as the plain comment MySQL reads, since the comment ends right before *, or -1: a MariaDB version runs that comment and reads the placeholder as SQL, unless every MariaDB skips a comment around it. Quotes are read in the declared mode and a $ as part of a name, as MariaDB reads them, and under positionalReading a placeholder includes a name and any ?
   findPlaceholderInPlainMariaDbComment: (
     sql: string,
     scanFlags: number
@@ -753,6 +757,7 @@ export const commentReading = {
     const readingFlags =
       (scanFlags & ~scanFlag.skipDollarQuotedText) |
       scanFlag.readAmbiguousQuoteInMode;
+    let skippedByMariaDbUntil = 0;
 
     for (let position = 0; position < length; position++) {
       const code = sql.charCodeAt(position);
@@ -761,10 +766,19 @@ export const commentReading = {
 
       const contextEnd = skipSqlContext(sql, position, readingFlags);
 
-      if (contextEnd === -1) continue;
+      if (contextEnd === -1) {
+        if (code === charCode.slash && position >= skippedByMariaDbUntil)
+          skippedByMariaDbUntil = commentReading.endSkippedByMariaDb(
+            sql,
+            position
+          );
+
+        continue;
+      }
 
       if (
         code === charCode.slash &&
+        position >= skippedByMariaDbUntil &&
         hasExecutableCommentMarker(sql, position)
       ) {
         const placeholder = findSwallowedPlaceholder(
@@ -782,6 +796,46 @@ export const commentReading = {
     return -1;
   },
 
+  /**
+   * Where the comment at `opener` ends, when every MariaDB skips it, or `opener` itself. MariaDB 10.0 and later skip a `/*!` comment whose version, five digits or six when the sixth is one, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. A skipped comment ends at its first `*\/` outside the comments nested one level in it, with no quotes or line comments: consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870.
+   */
+  endSkippedByMariaDb: (sql: string, opener: number): number => {
+    if (sql.charCodeAt(opener + 2) !== charCode.exclamation) return opener;
+
+    const versionStart = opener + 3;
+    const versionEnd = Math.min(
+      skipDigits(sql, versionStart),
+      versionStart + 6
+    );
+    let version = 0;
+
+    if (versionEnd - versionStart < 5) return opener;
+
+    for (let position = versionStart; position < versionEnd; position++)
+      version = version * 10 + sql.charCodeAt(position) - charCode.zero;
+
+    if (version < 50700 || version > 99999 || version === 99997) return opener;
+
+    const length = sql.length;
+    let position = versionStart;
+
+    while (position < length) {
+      const end = sql.indexOf('*/', position);
+      const nestedOpener = sql.indexOf('/*', position);
+
+      if (end === -1) return length;
+      if (nestedOpener === -1 || end < nestedOpener) return end + 2;
+
+      const nestedEnd = sql.indexOf('*/', nestedOpener + 2);
+
+      if (nestedEnd === -1) return length;
+
+      position = nestedEnd + 2;
+    }
+
+    return length;
+  },
+
   rejectPlaceholderInPlainMariaDbComment: (
     sql: string,
     scanFlags: number
@@ -794,7 +848,7 @@ export const commentReading = {
     if (placeholder !== -1)
       throw ambiguousSql(
         new TypeError(
-          `argument sql has a placeholder at position ${placeholder} inside the /*M! comment at position ${sql.lastIndexOf('/*M!', placeholder)}, which MySQL reads as a plain comment, since it ends right before *, and MariaDB may run: move the placeholder out of the comment`
+          `argument sql has a placeholder at position ${placeholder} inside the /*M! comment at position ${sql.lastIndexOf('/*M!', placeholder)}, which MySQL reads as a plain comment, since it ends right before *, but a current or later MariaDB version runs: move the placeholder out of the comment`
         )
       );
   },

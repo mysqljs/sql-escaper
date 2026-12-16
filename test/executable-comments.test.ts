@@ -2331,6 +2331,85 @@ describe('MariaDB executable comments: a placeholder inside a comment that */* e
   });
 });
 
+describe('MariaDB executable comments: a comment that */* ends inside a /*! comment that every MariaDB skips is the plain comment that every server reads', () => {
+  const accepted = [
+    {
+      name: 'from 50700',
+      sql: 'SELECT 0 /*!50700 /*M!100100 , ? */*/',
+    },
+    {
+      name: 'to 99999',
+      sql: 'SELECT 0 /*!99999 /*M! , ? */*/',
+    },
+    {
+      name: 'of six digits',
+      sql: 'SELECT 0 /*!050700 /*M!100100 , ? */*/',
+    },
+    {
+      name: 'after a comment nested in it',
+      sql: 'SELECT 0 /*!99999 /* x */ /*M! , ? */*/',
+    },
+    {
+      name: 'that a later MariaDB would run alone',
+      sql: 'SELECT 0 /*!99999 /*M!999999 , ? */*/',
+    },
+  ];
+  const rejected = [
+    {
+      name: 'a /*! comment before 50700, which MariaDB runs',
+      sql: 'SELECT 0 /*!50699 /*M! , ? */*/',
+      position: 25,
+      opener: 18,
+    },
+    {
+      name: 'a /*! comment from 100000, which MariaDB 10.0 and later run',
+      sql: 'SELECT 0 /*!100000 /*M! , ? */*/',
+      position: 26,
+      opener: 19,
+    },
+    {
+      name: 'a /*!99997 comment, which a MariaDB with Galera runs',
+      sql: 'SELECT 0 /*!99997 /*M! , ? */*/',
+      position: 25,
+      opener: 18,
+    },
+    {
+      name: 'the end of the skipped comment',
+      sql: 'SELECT 0 /*!99999 */ /*M! , ? */*',
+      position: 28,
+      opener: 21,
+    },
+    {
+      name: 'a MariaDB comment, which MariaDB runs',
+      sql: 'SELECT 0 /*M!50700 /*M! , ? */* */',
+      position: 26,
+      opener: 19,
+    },
+  ];
+
+  for (const { name, sql } of accepted)
+    it(`should leave a value over for a placeholder inside a comment in a /*! comment ${name}`, () => {
+      const actual = format(sql, ['x']);
+
+      assert.strictEqual(actual, sql);
+    });
+
+  for (const { name, sql } of accepted)
+    it(`should convert in toPositional no placeholder inside a comment in a /*! comment ${name}`, () => {
+      const actual = toPositional(sql, [7]);
+
+      assert.deepStrictEqual(actual, { sql, values: [] });
+    });
+
+  for (const { name, sql, position, opener } of rejected)
+    it(`should reject a value left for a placeholder inside a comment in ${name}`, () => {
+      assert.throws(
+        () => format(sql, ['x']),
+        placeholderInPlainMariaDbCommentAt(position, opener)
+      );
+    });
+});
+
 describe('MariaDB executable comments: a comment that is not one keeps its placeholders as written', () => {
   const cases = [
     {

@@ -17,6 +17,8 @@ const placements = new WeakMap();
 const positionInMessage = /at position (\d+)/;
 const positionsInMessage = /at position (\d+)/g;
 const executableOpener = /^\/\*(?:[!+]|M!)/;
+// MariaDB reads five digits, or six when the sixth is one
+const commentVersion = /^\d{5}\d?/;
 const lineCommentAfterDashes = /^--(?:[\x00-\x20]|$)/;
 
 const takingSettings = [
@@ -139,7 +141,41 @@ const readsPastHiddenDelimiter = (sql, delimiter, sqlMode) => {
   );
 };
 
-// "Executable comments": a ? inside a /*M! comment that ends right before *, which MySQL reads as a plain comment and MariaDB may run
+// Where MariaDB 10.0 and later end a /*! comment they skip, one from version 50700 to 99999 but 99997, which MariaDB with Galera runs, or -1: at the first */ outside the comments nested one level in it
+const endSkippedByMariaDb = (sql, opener) => {
+  const version = Number(commentVersion.exec(sql.slice(opener + 3))?.[0]);
+
+  if (!(version >= 50700 && version <= 99999 && version !== 99997)) return -1;
+
+  let position = opener + 3;
+
+  for (;;) {
+    const end = sql.indexOf('*/', position);
+    const nested = sql.indexOf('/*', position);
+
+    if (end === -1) return sql.length;
+    if (nested === -1 || end < nested) return end + 2;
+
+    const nestedEnd = sql.indexOf('*/', nested + 2);
+
+    if (nestedEnd === -1) return sql.length;
+
+    position = nestedEnd + 2;
+  }
+};
+
+const isSkippedByMariaDb = (sql, position) => {
+  for (
+    let opener = sql.lastIndexOf('/*!', position);
+    opener !== -1;
+    opener = opener === 0 ? -1 : sql.lastIndexOf('/*!', opener - 1)
+  )
+    if (position < endSkippedByMariaDb(sql, opener)) return true;
+
+  return false;
+};
+
+// "Executable comments": a ? inside a /*M! comment that ends right before *, which MySQL reads as a plain comment and a current or later MariaDB runs, outside a /*! comment that every MariaDB skips
 const isInPlainMariaDbComment = (sql, placeholder, opener) => {
   const end = sql.indexOf('*/', opener + 4);
 
@@ -148,7 +184,8 @@ const isInPlainMariaDbComment = (sql, placeholder, opener) => {
     sql[end + 2] === '*' &&
     placeholder > opener &&
     placeholder < end &&
-    sql[placeholder] === '?'
+    sql[placeholder] === '?' &&
+    !isSkippedByMariaDb(sql, opener)
   );
 };
 
