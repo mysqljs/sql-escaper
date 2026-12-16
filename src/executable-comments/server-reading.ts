@@ -1,0 +1,327 @@
+import type { CommentReader, DollarTagOccurrences } from '../types.js';
+import { scanFlag } from '../mode-flags.js';
+import {
+  charCode,
+  isAsciiLetter,
+  isDigit,
+  MAY_OPEN_QUOTE_OR_COMMENT,
+  skipNameCharacters,
+} from '../scanning/characters.js';
+import {
+  closesBlockComment,
+  formsDashComment,
+  isVersion,
+  opensBlockComment,
+  opensExecutableComment,
+  versionEndOf,
+  versionStartOf,
+} from '../scanning/comment-syntax.js';
+import { dollarSign, findOpenedTagEnd } from '../scanning/dollar-tags.js';
+import { skipSqlContext } from '../scanning/sql-context.js';
+import { NOT_SEARCHED } from '../sentinels.js';
+import {
+  endComments,
+  NESTING_STATES,
+  nestInSkippedComments,
+  openComments,
+  openingOf,
+  openPlainComments,
+  readingState,
+  SKIPPING_STATES,
+  TOKENIZING_STATES,
+} from './reading-states.js';
+
+/** How each server family reads the query past the end of a comment that a string, an identifier, or a line comment hides from format. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
+export const serverReading = {
+  // Whether the characters between the $ at `runStart` and the next $ at `runEnd` match the start of the tag that follows `opener`, which no run longer than the tag does, since the tag ends at a $
+  holdsTagStart: (
+    sql: string,
+    opener: number,
+    runStart: number,
+    runEnd: number
+  ): boolean => {
+    for (let offset = runEnd - runStart - 2; offset >= 0; offset--)
+      if (
+        sql.charCodeAt(runStart + 1 + offset) !==
+        sql.charCodeAt(opener + 1 + offset)
+      )
+        return false;
+
+    return true;
+  },
+
+  // MySQL looks for the closing tag without backtracking: a $ right after part of the tag ends that partial match as text, so the next $ starts a match again
+  isPartOfTag: (
+    sql: string,
+    opener: number,
+    runStart: number,
+    runEnd: number
+  ): boolean =>
+    sql.charCodeAt(opener + runEnd - runStart) !== charCode.dollar &&
+    serverReading.holdsTagStart(sql, opener, runStart, runEnd),
+
+  isTag: (
+    sql: string,
+    opener: number,
+    runStart: number,
+    runEnd: number
+  ): boolean =>
+    sql.charCodeAt(opener + runEnd - runStart) === charCode.dollar &&
+    serverReading.holdsTagStart(sql, opener, runStart, runEnd),
+
+  indexDollarTags: (
+    sql: string,
+    start: number
+  ): Map<string, DollarTagOccurrences> => {
+    const occurrencesByTag = new Map<string, DollarTagOccurrences>();
+
+    for (
+      let dollar = sql.indexOf('$', start);
+      dollar !== -1;
+      dollar = sql.indexOf('$', dollar + 1)
+    ) {
+      const tagEnd = skipNameCharacters(sql, dollar + 1);
+
+      if (sql.charCodeAt(tagEnd) !== charCode.dollar) continue;
+
+      const tag = sql.slice(dollar + 1, tagEnd);
+      const occurrences = occurrencesByTag.get(tag);
+
+      if (occurrences === undefined)
+        occurrencesByTag.set(tag, { positions: [dollar], next: 0 });
+      else occurrences.positions.push(dollar);
+    }
+
+    return occurrencesByTag;
+  },
+
+  // Whether MySQL starts a match at an occurrence of the tag past the first $ its search meets, whatever $ that search started at
+  startsMatch: (sql: string, opener: number, occurrence: number): boolean => {
+    let runEnd = occurrence;
+    let runStart = sql.lastIndexOf('$', runEnd - 1);
+    let parts = 0;
+
+    while (serverReading.isPartOfTag(sql, opener, runStart, runEnd)) {
+      runEnd = runStart;
+      runStart = sql.lastIndexOf('$', runEnd - 1);
+      parts++;
+    }
+
+    return (parts & 1) === 0;
+  },
+
+  /** Where the dollar-quoted text that starts at `opener` ends, as `findTextEnd` finds it, for openers taken in the order of the query: each occurrence of a tag is read once, instead of the text after each opener. */
+  findTextEnd: (
+    sql: string,
+    occurrencesByTag: Map<string, DollarTagOccurrences>,
+    opener: number,
+    tagEnd: number
+  ): number => {
+    let runStart = tagEnd;
+    let runEnd = sql.indexOf('$', tagEnd + 1);
+    let parts = 0;
+
+    while (
+      runEnd !== -1 &&
+      serverReading.isPartOfTag(sql, opener, runStart, runEnd)
+    ) {
+      runStart = runEnd;
+      runEnd = sql.indexOf('$', runEnd + 1);
+      parts++;
+    }
+
+    if (runEnd === -1) return -1;
+    if ((parts & 1) === 1 && serverReading.isTag(sql, opener, runStart, runEnd))
+      return runEnd + 1;
+
+    const occurrences = occurrencesByTag.get(sql.slice(opener + 1, tagEnd))!;
+    const positions = occurrences.positions;
+    const count = positions.length;
+    let index = occurrences.next;
+
+    while (
+      index < count &&
+      (positions[index]! < runEnd ||
+        !serverReading.startsMatch(sql, opener, positions[index]!))
+    )
+      index++;
+
+    occurrences.next = index;
+
+    return index === count ? -1 : positions[index]! + tagEnd - opener + 1;
+  },
+
+  /**
+   * The first placeholder of the query at or after `start` that MySQL, or MariaDB when `readsMariaDbMarker`, reads as SQL in any reading its versions may make, once the comment it reads as `skippingState` ended right before `start`, or -1. Each position holds the set of readings that reach it.
+   *
+   * A comment that does not run is read byte by byte up to its first `*\/`, with no quotes or line comments, and one that may nest holds one level of comments: consume_comment, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1315-L1351 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1333-L1369, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870 and 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L1824-L1865. A hint is one of them: Hint_scanner::scan ends it at its first `*\/`, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex_hints.cc#L95-L101, and MariaDB ends it with consume_comment(0), 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2511-L2529.
+   *
+   * Which comments run, are skipped, or are plain, `/*M!` on MySQL and the reversed `/*!!` of MariaDB 13.0 included, is `openingOf`'s: MY_LEX_LONG_COMMENT, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1921-L2032, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2412-L2551 and 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2407-L2592. A comment that runs is read as SQL up to the first `*\/` read as a token: MY_LEX_END_LONG_COMMENT, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2033-L2061, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2552-L2567.
+   *
+   * Where it reads SQL, a `?` is a parameter: MY_LEX_CHAR, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1502-L1532, and MY_LEX_PLACEHOLDER, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2109-L2119. Strings, quoted names, and line comments are read in the declared mode, as `skipSqlContext` reads them, and MySQL 8.1 and later also read dollar-quoted text: MY_LEX_IDENT_OR_DOLLAR_QUOTED_TEXT, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2160-L2191.
+   *
+   * Each search for the end of a comment, a nested comment, or a line comment is kept and advanced: searching again from each position that a reading reaches cost a query of 20,000 versioned comments without an end over 3.7 seconds on Node.
+   */
+  findPlaceholder: (
+    reader: CommentReader,
+    start: number,
+    skippingState: number,
+    readsMariaDbMarker: boolean
+  ): number => {
+    const sql = reader.sql;
+    const modeFlags = reader.modeFlags;
+    const length = sql.length;
+    const readingsAt = new Uint16Array(length + 2);
+    const readsNames = (modeFlags & scanFlag.positionalReading) !== 0;
+    const contextFlags =
+      (modeFlags & ~scanFlag.skipDollarQuotedText) |
+      scanFlag.readAmbiguousQuoteInMode;
+    const reach = (position: number, readings: number): void => {
+      readingsAt[position] = readingsAt[position]! | readings;
+    };
+    let commentEnd = NOT_SEARCHED;
+    let nestedOpener = NOT_SEARCHED;
+    let lineEnd = NOT_SEARCHED;
+    let occurrencesByTag: Map<string, DollarTagOccurrences> | undefined;
+    let resumed = skippingState;
+
+    while ((resumed & TOKENIZING_STATES) === 0) resumed = endComments(resumed);
+
+    readingsAt[start] = resumed;
+
+    for (let position = start; position < length; position++) {
+      const readings = readingsAt[position]!;
+
+      if (readings === 0) continue;
+
+      const skipping = readings & SKIPPING_STATES;
+
+      if (skipping !== 0) {
+        if (commentEnd !== -1 && commentEnd < position)
+          commentEnd = sql.indexOf('*/', position);
+
+        if (commentEnd !== -1) {
+          const nesting = skipping & NESTING_STATES;
+
+          if (nesting !== 0 && nestedOpener !== -1 && nestedOpener < position)
+            nestedOpener = sql.indexOf('/*', position);
+
+          reach(commentEnd + 2, endComments(skipping & ~NESTING_STATES));
+
+          if (nesting !== 0 && nestedOpener !== -1 && nestedOpener < commentEnd)
+            reach(nestedOpener + 2, nestInSkippedComments(nesting));
+          else reach(commentEnd + 2, endComments(nesting));
+        }
+      }
+
+      const tokenizing = readings & TOKENIZING_STATES;
+
+      if (tokenizing === 0) continue;
+
+      const code = sql.charCodeAt(position);
+      const nextCode = sql.charCodeAt(position + 1);
+
+      if (code === charCode.questionMark) {
+        let runEnd = position + 1;
+
+        while (sql.charCodeAt(runEnd) === charCode.questionMark) runEnd++;
+
+        // As findSwallowedPlaceholder, a run of three or more is none of format's placeholders
+        if (readsNames || runEnd - position <= 2) return position;
+
+        reach(runEnd, tokenizing);
+
+        continue;
+      }
+
+      if (
+        readsNames &&
+        code === charCode.colon &&
+        (isDigit(nextCode) || isAsciiLetter(nextCode))
+      )
+        return position;
+
+      if (opensBlockComment(code, nextCode)) {
+        if (opensExecutableComment(sql, position)) {
+          const versionStart = versionStartOf(sql, position);
+          const isVersioned = isVersion(
+            versionStart,
+            versionEndOf(sql, position, versionStart)
+          );
+
+          reach(
+            position + 2,
+            openComments(
+              tokenizing,
+              openingOf(sql, position, isVersioned, readsMariaDbMarker)
+            )
+          );
+        } else {
+          // A plain comment outside the others ends at its first */, as a stray comment does
+          reach(
+            position + 2,
+            openPlainComments(tokenizing & ~readingState.outside) |
+              ((tokenizing & readingState.outside) === 0
+                ? 0
+                : readingState.strayComment)
+          );
+        }
+
+        continue;
+      }
+
+      if (closesBlockComment(code, nextCode)) {
+        reach(position + 2, endComments(tokenizing & ~readingState.outside));
+        reach(position + 1, tokenizing & readingState.outside);
+
+        continue;
+      }
+
+      if (code === charCode.dollar) {
+        const tagEnd = readsMariaDbMarker
+          ? dollarSign.inName
+          : findOpenedTagEnd(sql, position, false);
+
+        if (tagEnd !== dollarSign.inName) {
+          occurrencesByTag ??= serverReading.indexDollarTags(sql, start);
+
+          const textEnd = serverReading.findTextEnd(
+            sql,
+            occurrencesByTag,
+            position,
+            tagEnd === dollarSign.divergent
+              ? skipNameCharacters(sql, position + 1)
+              : tagEnd
+          );
+
+          if (textEnd !== -1) reach(textEnd, tokenizing);
+        }
+
+        reach(position + 1, tokenizing);
+
+        continue;
+      }
+
+      if (
+        code === charCode.hash ||
+        formsDashComment(code, nextCode, sql.charCodeAt(position + 2))
+      ) {
+        if (lineEnd !== -1 && lineEnd < position)
+          lineEnd = sql.indexOf('\n', position);
+
+        reach(lineEnd === -1 ? length : lineEnd + 1, tokenizing);
+
+        continue;
+      }
+
+      const contextEnd =
+        code < 128 && MAY_OPEN_QUOTE_OR_COMMENT[code] === 1
+          ? skipSqlContext(sql, position, contextFlags)
+          : -1;
+
+      reach(contextEnd === -1 ? position + 1 : contextEnd, tokenizing);
+    }
+
+    return -1;
+  },
+};

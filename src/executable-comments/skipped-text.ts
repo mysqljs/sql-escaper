@@ -1,4 +1,5 @@
 import type { CommentReader } from '../types.js';
+import { sqlModeFlag } from '../mode-flags.js';
 import { findSwallowedPlaceholder } from '../placeholders/swallowed.js';
 import {
   closesBlockComment,
@@ -15,6 +16,7 @@ import {
   SKIPPING_STATES,
   TOKENIZING_STATES,
 } from './reading-states.js';
+import { serverReading } from './server-reading.js';
 import { stackedSkipperNests } from './stacked-comments.js';
 
 // A server ends or nests a comment it skips at each */ or /*, even inside quotes or a line comment
@@ -45,22 +47,38 @@ const passHiddenDelimiters = (
   return current;
 };
 
-// MySQL reads every /*M! as a plain comment
-const blankMariaDbMarkers = (sql: string): string =>
-  sql.split('/*M!').join('/*  ');
-
+// Past the end, format's reading, with every /*M! read as the plain comment MySQL reads, then the servers' own
 const recordExposedPlaceholder = (
   reader: CommentReader,
   sqlStart: number,
+  skippingState: number,
   readsMariaDbMarker: boolean
 ): void => {
   if (reader.exposedPlaceholder !== -1) return;
 
+  const sql = reader.sql;
+  const modeFlags = reader.modeFlags;
+
   reader.exposedPlaceholder = findSwallowedPlaceholder(
-    readsMariaDbMarker ? reader.sql : blankMariaDbMarkers(reader.sql),
+    readsMariaDbMarker ? sql : sql.split('/*M!').join('/*  '),
     sqlStart,
-    reader.modeFlags
+    modeFlags
   );
+
+  // Without a comment, a $ that MySQL 8.1 and later may read as dollar-quoted text, or a backslash under noBackslashEscapes past the end, the servers read what format reads
+  if (
+    reader.exposedPlaceholder === -1 &&
+    (sql.indexOf('/*', sqlStart) !== -1 ||
+      (!readsMariaDbMarker && sql.indexOf('$', sqlStart) !== -1) ||
+      ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0 &&
+        sql.indexOf('\\', sqlStart) !== -1))
+  )
+    reader.exposedPlaceholder = serverReading.findPlaceholder(
+      reader,
+      sqlStart,
+      skippingState,
+      readsMariaDbMarker
+    );
 };
 
 export const passSkippingReadings = (
@@ -77,15 +95,17 @@ export const passSkippingReadings = (
     skipping !== 0;
     skipping &= skipping - 1
   ) {
-    const state = passHiddenDelimiters(
-      reader.sql,
-      start,
-      end,
-      skipping & -skipping
-    );
+    const skippingState = skipping & -skipping;
+    const state = passHiddenDelimiters(reader.sql, start, end, skippingState);
 
     if (state >= 0) passed |= state;
-    else recordExposedPlaceholder(reader, ~state, readsMariaDbMarker);
+    else
+      recordExposedPlaceholder(
+        reader,
+        ~state,
+        skippingState,
+        readsMariaDbMarker
+      );
   }
 
   return passed;

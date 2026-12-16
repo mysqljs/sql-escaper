@@ -1052,6 +1052,120 @@ describe('Executable comments: a placeholder that a server reads as SQL after a 
     });
 });
 
+describe('Executable comments: past a hidden */, a placeholder counts where each server reads the comments after it', () => {
+  const rejected: { name: string; sql: string; sqlMode?: SqlMode }[] = [
+    {
+      name: 'after a versioned comment that every server skips without reading the quote inside',
+      sql: 'SELECT 0 /*+ -- */ /*!99999 " */ , ?',
+    },
+    {
+      name: 'after a skipped versioned comment that holds a quote and a nested comment',
+      sql: `SELECT 0 /*+ -- */ /*!99999 /* ' */ " */ , ?`,
+    },
+    {
+      name: 'after an optimizer hint, which every server ends at its first */',
+      sql: 'SELECT 0 /*+ -- */ /*+ " */ , ?',
+    },
+    {
+      name: 'after a plain comment that holds a quote, and a name outside ASCII',
+      sql: 'SELECT 0 /*+ -- */ /* " */ , é , /*!99999 " */ , ?',
+    },
+    {
+      name: 'after an executable comment that ends at a */ outside any quote',
+      sql: 'SELECT 0 /*+ -- */ /*! 1 */ /*!99999 " */ , ?',
+    },
+    {
+      name: 'after a */ that ends no comment',
+      sql: 'SELECT 0 /*+ -- */ */ /*!99999 " */ , ?',
+    },
+    {
+      name: 'after a reversed comment that MySQL runs and MariaDB 13.0 skips',
+      sql: 'SELECT 0 /*+ -- */ /*!!50000 " */ , ?',
+    },
+    {
+      name: 'after a skipped versioned comment whose hash comment a server that runs it ends at the line break',
+      sql: "SELECT 0 /*+ -- */ /*!99999 # */ '\n' , ?",
+    },
+    {
+      name: 'after a skipped versioned comment whose double-dash comment a server that runs it ends at the line break',
+      sql: "SELECT 0 /*+ -- */ /*!99999 -- */ '\n' , ?",
+    },
+    {
+      name: 'after three question marks, which format never reads as a placeholder',
+      sql: 'SELECT 0 /*+ -- */ /*!99999 " */ , ??? , ?',
+    },
+    {
+      name: 'after dollar-quoted text, which MySQL 8.1 and later read past a quote inside it',
+      sql: "SELECT 0 /*+ -- */ $a$ ' $a$ , ?",
+    },
+    {
+      name: 'after dollar-quoted text that part of its tag right before the closing tag does not end',
+      sql: "SELECT 0 /*+ -- */ $ab$ x $a$ab$ ' $ab$ , ?",
+    },
+    {
+      name: 'after a $tag$ right after a digit, which servers may read as the start of dollar-quoted text',
+      sql: "SELECT 0 /*+ -- */ 1$a$ ' $a$ , ?",
+    },
+    {
+      name: 'after dollar-quoted text with an empty body',
+      sql: 'SELECT 0 /*+ -- */ $ab$$ab$ /*!99999 " */ , ?',
+    },
+    {
+      name: 'after a $tag$ right before a $ that starts no closing tag',
+      sql: 'SELECT 0 /*+ -- */ $ab$$xy$ $cd$$x$ /*!99999 " */ , ?',
+    },
+    {
+      name: 'after a $tag$ that no closing tag follows, which servers before MySQL 8.1 read as a name',
+      sql: 'SELECT 0 /*+ -- */ $ab$ x $a$ /*!99999 " */ , ?',
+    },
+    {
+      name: 'after a reversed comment that MariaDB 13.0 skips, past a $ that MariaDB reads as part of a name',
+      sql: 'SELECT 0 /*+ -- */ $a$ /*!!50000 " */ , ?',
+    },
+    {
+      name: 'after a versioned comment that every server skips, under noBackslashEscapes',
+      sql: "SELECT 0 /*+ -- */ /*!99999 ' */ , ?",
+      sqlMode: noBackslashEscapes,
+    },
+  ];
+  const rejectedInToPositional = [
+    {
+      name: 'the placeholder after the comments, which MySQL binds to the second value',
+      sql: "UPDATE t SET a = ? /*M! , b = ? */ /*+ -- */ /*!99999 ' */ , c = ? WHERE id = 1",
+      values: ['first', 'second'],
+      position: 42,
+    },
+    {
+      name: 'the placeholder after the comments, when the only one before them is in the hint',
+      sql: 'SELECT 0 /*+ ? -- */ /*!99999 " */ , ?',
+      values: ['first'],
+      position: 18,
+    },
+    {
+      name: 'a name after the comments, past an assignment operator',
+      sql: 'SELECT 0 /*+ -- */ /*!99999 " */ , @a := :id',
+      values: { id: 1 },
+      position: 16,
+    },
+  ];
+
+  for (const { name, sql, sqlMode } of rejected)
+    it(`should reject a value left for a placeholder ${name}`, () => {
+      assert.throws(
+        () => format(sql, ['x'], { sqlMode }),
+        hiddenCommentDelimiterAt('*/', 16)
+      );
+    });
+
+  for (const { name, sql, values, position } of rejectedInToPositional)
+    it(`should reject in toPositional ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values),
+        hiddenCommentDelimiterAt('*/', position)
+      );
+    });
+});
+
 describe('Executable comments: toPositional rejects the placeholders that servers read differently, as format does', () => {
   const rejected: {
     name: string;

@@ -89,6 +89,55 @@ const opensCommentAtOverlap = (sql, end, sqlMode) => {
   return false;
 };
 
+// "Executable comments": whether format, reading the query in the call's SQL mode from `start`, reads a ? as SQL. It reads past strings, quoted names, line comments, and plain comments, a /*M! comment that ends right before * among them, and reads an executable comment or optimizer hint as SQL.
+const readsPlaceholderFrom = (sql, start, sqlMode) => {
+  const ansiQuotes = setsOwnFlag(sqlMode, 'ansiQuotes');
+  const noBackslashEscapes = setsOwnFlag(sqlMode, 'noBackslashEscapes');
+
+  for (let position = start; position < sql.length; position++) {
+    const character = sql[position];
+
+    if (character === '?') return true;
+    if (character === "'" || character === '"' || character === '`') {
+      const readsEscapes =
+        character !== '`' &&
+        !noBackslashEscapes &&
+        !(ansiQuotes && character === '"');
+
+      position = quotedEnd(sql, position, readsEscapes) - 1;
+    } else if (
+      character === '#' ||
+      lineCommentAfterDashes.test(sql.slice(position, position + 3))
+    ) {
+      const lineBreak = sql.indexOf('\n', position);
+
+      position = lineBreak === -1 ? sql.length : lineBreak;
+    } else if (character === '/' && sql[position + 1] === '*') {
+      const commentEnd = sql.indexOf('*/', position + 2);
+      const isPlain =
+        !executableOpener.test(sql.slice(position, position + 4)) ||
+        (sql.startsWith('/*M!', position) && sql[commentEnd + 2] === '*');
+
+      if (isPlain) position = commentEnd === -1 ? sql.length : commentEnd + 1;
+    }
+  }
+
+  return false;
+};
+
+// "Executable comments": past the */ or /* at `delimiter` that a string, identifier, or line comment hides, a ? that format does not read but a server may: past a comment, dollar-quoted text, or, under noBackslashEscapes, a backslash
+const readsPastHiddenDelimiter = (sql, delimiter, sqlMode) => {
+  const after = delimiter + 2;
+
+  return (
+    sql.includes('?', after) &&
+    !readsPlaceholderFrom(sql, after, sqlMode) &&
+    (sql.includes('/*', after) ||
+      sql.includes('$', after) ||
+      (setsOwnFlag(sqlMode, 'noBackslashEscapes') && sql.includes('\\', after)))
+  );
+};
+
 const isNotFinite = (value) =>
   typeof value === 'number' && !Number.isFinite(value);
 
@@ -264,6 +313,19 @@ const explainedErrors = [
     heading: 'Executable comments',
     holds: (_shape, callArguments, error) =>
       opensCommentAtOverlap(
+        callArguments.sql.build(),
+        Number(positionInMessage.exec(error.message)[1]),
+        callArguments.sqlMode.build()
+      ),
+  },
+  {
+    code: ambiguousSql,
+    message:
+      /^argument sql has (?:\*\/|\/\*) at position \d+ in a string, identifier, or line comment inside an executable comment or optimizer hint, /,
+    calls: ['format'],
+    heading: 'Executable comments',
+    holds: (_shape, callArguments, error) =>
+      readsPastHiddenDelimiter(
         callArguments.sql.build(),
         Number(positionInMessage.exec(error.message)[1]),
         callArguments.sqlMode.build()

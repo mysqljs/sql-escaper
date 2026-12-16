@@ -337,6 +337,12 @@ export type DollarQuoteReader = {
   divergenceLocation: number;
 };
 
+/** Where `$tag$` occurs in a query, for one tag: `positions` holds the `$` that starts each occurrence, in order, and `next` the index of the first one a later search for the end of that tag's text can still take. */
+export type DollarTagOccurrences = {
+  readonly positions: number[];
+  next: number;
+};
+
 /** What the checks for the ambiguous quotes of one query read as SQL, one array per reading they follow: from each position marked 1, that reading reaches the end of the query without a placeholder. `maskedWithBackslashEscapes` holds the query as a server that reads backslash escapes reads it past the end of a comment right before `*` or `/`, with that slash blanked. */
 export type AmbiguousQuoteChecks = {
   readonly sql: string;

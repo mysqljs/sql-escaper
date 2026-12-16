@@ -191,6 +191,18 @@ toPositional(
 // => { sql: 'SELECT * FROM posts /*!80000 FORCE INDEX (created) */ WHERE author_id = ? -- 8.0 and later', values: [1] }
 ```
 
+Past a `*/` that a string, identifier, or line comment inside the comment hides from the package, each server reads the rest of the query its own way: it skips a comment that it does not run without reading the quotes in it, ends an optimizer hint at its first `*/`, and on **MySQL** 8.1 and later reads dollar-quoted text. `format` throws for a placeholder that a server reads there when a value is left over, where **1.x** returned the query with that placeholder left in it, and `toPositional` throws for it, where **1.x** returned values that a server binds to other placeholders:
+
+```js
+// 1.x
+toPositional(
+  "UPDATE t SET a = ? /*M! , b = ? */ /*+ -- */ /*!99999 ' */ , c = ? WHERE id = 1",
+  ['first', 'second']
+);
+// => { sql: "UPDATE t SET a = ? /*M! , b = ? */ /*+ -- */ /*!99999 ' */ , c = ? WHERE id = 1", values: ['first', 'second'] }
+// MySQL skips the /*M! comment and sets c to 'second'
+```
+
 When the first `*/*` or `/*/` at which a server ends a comment is a `/*/` right before `*`, that server reads the `*` as SQL. With a value left over, `format` also throws for a placeholder past that `*` that it leaves as it is and that this server reads, where **1.x** returned the query with that placeholder left in it. `toPositional` throws where it reads the placeholders past that `*` otherwise than this server, where **1.x** returned values that did not match the placeholders this server reads.
 
 Under `noBackslashEscapes`, `format` and `toPositional` also throw for a quote after an odd number of backslashes past a `*/*` or `/*/` at which a server ends a comment, when a placeholder follows it in either mode. **1.x** read on without checking that quote, so a server in the other mode could read those placeholders differently. Pass the string that holds the backslash as a value instead.
