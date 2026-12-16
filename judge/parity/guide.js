@@ -62,29 +62,37 @@ const quotedEnd = (sql, start, readsEscapes) => {
   return sql.length;
 };
 
+/** Where the string, quoted name, or line comment that opens at `start` ends, as the SQL mode reads it, or -1 when none opens there. */
+const contextEnd = (sql, start, sqlMode) => {
+  const character = sql[start];
+
+  if (character === "'" || character === '"' || character === '`')
+    return quotedEnd(
+      sql,
+      start,
+      character !== '`' &&
+        !setsOwnFlag(sqlMode, 'noBackslashEscapes') &&
+        !(character === '"' && setsOwnFlag(sqlMode, 'ansiQuotes'))
+    );
+  if (
+    character === '#' ||
+    lineCommentAfterDashes.test(sql.slice(start, start + 3))
+  ) {
+    const lineBreak = sql.indexOf('\n', start);
+
+    return lineBreak === -1 ? sql.length : lineBreak + 1;
+  }
+
+  return -1;
+};
+
 // "Executable comments": whether format, reading the query in the call's SQL mode, opens a comment at the / of a */* or at a /*/ before `end`, where a server may end a comment and read SQL. It reads past strings, quoted names, line comments, and plain comments, and reads an executable comment or optimizer hint as SQL.
 const opensCommentAtOverlap = (sql, end, sqlMode) => {
-  const ansiQuotes = setsOwnFlag(sqlMode, 'ansiQuotes');
-  const noBackslashEscapes = setsOwnFlag(sqlMode, 'noBackslashEscapes');
-
   for (let position = 0; position < end; position++) {
-    const character = sql[position];
+    const skippedEnd = contextEnd(sql, position, sqlMode);
 
-    if (character === "'" || character === '"' || character === '`') {
-      const readsEscapes =
-        character !== '`' &&
-        !noBackslashEscapes &&
-        !(ansiQuotes && character === '"');
-
-      position = quotedEnd(sql, position, readsEscapes) - 1;
-    } else if (
-      character === '#' ||
-      lineCommentAfterDashes.test(sql.slice(position, position + 3))
-    ) {
-      const lineBreak = sql.indexOf('\n', position);
-
-      position = lineBreak === -1 ? sql.length : lineBreak;
-    } else if (character === '/' && sql[position + 1] === '*') {
+    if (skippedEnd !== -1) position = skippedEnd - 1;
+    else if (sql[position] === '/' && sql[position + 1] === '*') {
       if (sql[position - 1] === '*' || sql[position + 2] === '/') return true;
       if (executableOpener.test(sql.slice(position, position + 4))) continue;
 
@@ -101,28 +109,13 @@ const opensCommentAtOverlap = (sql, end, sqlMode) => {
 
 // "Executable comments": whether format, reading the query in the call's SQL mode from `start`, reads a ? as SQL. It reads past strings, quoted names, line comments, and plain comments, a /*M! comment that ends right before * among them, and reads an executable comment or optimizer hint as SQL.
 const readsPlaceholderFrom = (sql, start, sqlMode) => {
-  const ansiQuotes = setsOwnFlag(sqlMode, 'ansiQuotes');
-  const noBackslashEscapes = setsOwnFlag(sqlMode, 'noBackslashEscapes');
-
   for (let position = start; position < sql.length; position++) {
-    const character = sql[position];
+    if (sql[position] === '?') return true;
 
-    if (character === '?') return true;
-    if (character === "'" || character === '"' || character === '`') {
-      const readsEscapes =
-        character !== '`' &&
-        !noBackslashEscapes &&
-        !(ansiQuotes && character === '"');
+    const skippedEnd = contextEnd(sql, position, sqlMode);
 
-      position = quotedEnd(sql, position, readsEscapes) - 1;
-    } else if (
-      character === '#' ||
-      lineCommentAfterDashes.test(sql.slice(position, position + 3))
-    ) {
-      const lineBreak = sql.indexOf('\n', position);
-
-      position = lineBreak === -1 ? sql.length : lineBreak;
-    } else if (character === '/' && sql[position + 1] === '*') {
+    if (skippedEnd !== -1) position = skippedEnd - 1;
+    else if (sql[position] === '/' && sql[position + 1] === '*') {
       const commentEnd = sql.indexOf('*/', position + 2);
       const isPlain =
         !executableOpener.test(sql.slice(position, position + 4)) ||
@@ -162,15 +155,15 @@ const skippedCommentEnd = (sql, start, nests) => {
 // "Executable comments": whether MySQL, or MariaDB when the `reading` is of MariaDB, reads a placeholder that format leaves from `start` on, `depth` running comments deep, in any reading its versions may make. Each versioned comment runs or is skipped, a hint ends at its first */, MySQL before 8.1 reads $tag$ as a name and later ones as the start of dollar-quoted text, and neither a run of three ?, which format never fills, nor a ? that a name character follows is a placeholder
 const serverReadsPlaceholderFrom = (reading, start, depth) => {
   const { sql, sqlMode, isMariaDb } = reading;
-  const ansiQuotes = setsOwnFlag(sqlMode, 'ansiQuotes');
-  const noBackslashEscapes = setsOwnFlag(sqlMode, 'noBackslashEscapes');
   const version = isMariaDb ? mariaDbVersion : mySqlVersion;
   let runningDepth = depth;
 
   for (let position = start; position < sql.length; position++) {
     const character = sql[position];
+    const skippedEnd = contextEnd(sql, position, sqlMode);
 
-    if (character === '?') {
+    if (skippedEnd !== -1) position = skippedEnd - 1;
+    else if (character === '?') {
       let runEnd = position + 1;
 
       while (sql[runEnd] === '?') runEnd++;
@@ -182,20 +175,6 @@ const serverReadsPlaceholderFrom = (reading, start, depth) => {
         return true;
 
       position = runEnd - 1;
-    } else if (character === "'" || character === '"' || character === '`') {
-      const readsEscapes =
-        character !== '`' &&
-        !noBackslashEscapes &&
-        !(ansiQuotes && character === '"');
-
-      position = quotedEnd(sql, position, readsEscapes) - 1;
-    } else if (
-      character === '#' ||
-      lineCommentAfterDashes.test(sql.slice(position, position + 3))
-    ) {
-      const lineBreak = sql.indexOf('\n', position);
-
-      position = lineBreak === -1 ? sql.length : lineBreak;
     } else if (
       character === '$' &&
       !isMariaDb &&
@@ -289,21 +268,7 @@ const endSkippedByMariaDb = (sql, opener) => {
 
   if (!(version >= 50700 && version <= 99999 && version !== 99997)) return -1;
 
-  let position = opener + 3;
-
-  for (;;) {
-    const end = sql.indexOf('*/', position);
-    const nested = sql.indexOf('/*', position);
-
-    if (end === -1) return sql.length;
-    if (nested === -1 || end < nested) return end + 2;
-
-    const nestedEnd = sql.indexOf('*/', nested + 2);
-
-    if (nestedEnd === -1) return sql.length;
-
-    position = nestedEnd + 2;
-  }
+  return skippedCommentEnd(sql, opener + 3, true);
 };
 
 const isSkippedByMariaDb = (sql, position) => {
