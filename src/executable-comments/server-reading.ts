@@ -227,7 +227,7 @@ export const serverReading = {
    *
    * Which comments run, are skipped, or are plain, `/*M!` on MySQL and the reversed `/*!!` of MariaDB 13.0 included, is `openingOf`'s: MY_LEX_LONG_COMMENT, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1921-L2032, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2412-L2551 and 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2407-L2592. A comment that runs is read as SQL up to the first `*\/` read as a token: MY_LEX_END_LONG_COMMENT, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2033-L2061, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2552-L2567.
    *
-   * Where it reads SQL, a `?` is a parameter: MY_LEX_CHAR, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1502-L1532, and MY_LEX_PLACEHOLDER, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2109-L2119. Strings, quoted names, and line comments are read in the declared mode, as `skipSqlContext` reads them, and MySQL 8.1 and later also read dollar-quoted text: MY_LEX_IDENT_OR_DOLLAR_QUOTED_TEXT, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2160-L2191.
+   * Where it reads SQL, a `?` is a parameter unless a letter, a digit, `_`, `$`, or a character outside ASCII follows it: MY_LEX_CHAR, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1502-L1532, and MY_LEX_PLACEHOLDER, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2109-L2119, with ident_map, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/strings/sql_chars.cc#L100-L122 and MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/mysys/charset.c#L85-L112. Strings, quoted names, and line comments are read in the declared mode, as `skipSqlContext` reads them, and MySQL 8.1 and later also read dollar-quoted text: MY_LEX_IDENT_OR_DOLLAR_QUOTED_TEXT, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2160-L2191.
    *
    * Each search for the end of a comment, a nested comment, or a line comment is kept and advanced: searching again from each position that a reading reaches cost a query of 20,000 versioned comments without an end over 3.7 seconds on Node.
    */
@@ -310,8 +310,17 @@ export const serverReading = {
 
         while (sql.charCodeAt(runEnd) === charCode.questionMark) runEnd++;
 
-        // As findSwallowedPlaceholder, a run of three or more is none of format's placeholders
-        if (readsNames || runEnd - position <= 2) return position;
+        const runLength = runEnd - position;
+
+        // As findSwallowedPlaceholder, a run of three or more is none of format's placeholders, and a lone ? that a name character follows is no parameter
+        if (
+          runLength === 2 ||
+          (runLength > 2
+            ? readsNames
+            : nextCode !== charCode.dollar &&
+              skipNameCharacters(sql, runEnd) === runEnd)
+        )
+          return position;
 
         reach(runEnd, tokenizing);
 

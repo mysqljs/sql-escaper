@@ -1169,6 +1169,25 @@ describe('Executable comments: past a hidden */, a placeholder counts where each
 });
 
 describe('Executable comments: past a hidden */, the servers read quotes, line comments, and parameters as they do', () => {
+  const accepted = ['a', '1', '_', '$', 'é'].map((character) => ({
+    name: `right before ${character}, which a server reads as no parameter`,
+    sql: `SELECT 0 /*+ -- */ /*!99999 " */ , ?${character}`,
+  }));
+
+  for (const { name, sql } of accepted)
+    it(`should leave a value over for a ? ${name}`, () => {
+      const actual = format(sql, ['x']);
+
+      assert.strictEqual(actual, sql);
+    });
+
+  it('should convert in toPositional a query whose only ? past the end comes right before a letter, which a server reads as no parameter', () => {
+    const sql = 'SELECT 0 /*+ -- */ /*!99999 " */ , ?x';
+    const actual = toPositional(sql, []);
+
+    assert.deepStrictEqual(actual, { sql, values: [] });
+  });
+
   it('should reject a value left over for the placeholder that MySQL reads past the dollar-quoted text in the error of the text, as before', () => {
     assert.throws(
       () => format('SELECT $a$ ? $a$ /*+ -- */ /*!99999 " */ , ?', [1, 2]),
