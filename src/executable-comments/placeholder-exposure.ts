@@ -793,10 +793,15 @@ export const commentReading = {
   },
 
   /**
-   * Where the comment at `opener` ends, when every MariaDB skips it, or `opener` itself. MariaDB 10.0 and later skip a `/*!` comment whose version, five digits or six when the sixth is one, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. A skipped comment ends at its first `*\/` outside the comments nested one level in it, with no quotes or line comments: consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870.
+   * Where the comment at `opener` ends, when every MariaDB skips it, or `opener` itself. MariaDB 10.0 and later skip a `/*!` comment whose version, five digits or six when the sixth is one, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A `/` opens no comment when no `*` follows it, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2412-L2417, and right after a `*` it may end a comment that MariaDB runs instead: MY_LEX_END_LONG_COMMENT, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2552-L2566. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. A skipped comment ends at its first `*\/` outside the comments nested one level in it, with no quotes or line comments: consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870.
    */
   endSkippedByMariaDb: (sql: string, opener: number): number => {
-    if (sql.charCodeAt(opener + 2) !== charCode.exclamation) return opener;
+    if (
+      sql.charCodeAt(opener + 1) !== charCode.asterisk ||
+      sql.charCodeAt(opener + 2) !== charCode.exclamation ||
+      sql.charCodeAt(opener - 1) === charCode.asterisk
+    )
+      return opener;
 
     const versionStart = opener + 3;
     const versionEnd = Math.min(

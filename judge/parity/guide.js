@@ -282,6 +282,9 @@ const readsPastHiddenDelimiter = (sql, delimiter, sqlMode) => {
 
 // Where MariaDB 10.0 and later end a /*! comment they skip, one from version 50700 to 99999 but 99997, which MariaDB with Galera runs, or -1: at the first */ outside the comments nested one level in it
 const endSkippedByMariaDb = (sql, opener) => {
+  // The / of a /*! right after * may end a comment that MariaDB runs
+  if (sql[opener - 1] === '*') return -1;
+
   const version = Number(commentVersion.exec(sql.slice(opener + 3))?.[0]);
 
   if (!(version >= 50700 && version <= 99999 && version !== 99997)) return -1;

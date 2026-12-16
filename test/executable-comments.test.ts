@@ -2402,6 +2402,38 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
       opener: 19,
     },
   ];
+  const rejectedPastNoSkippedComment = [
+    {
+      name: 'a division right before !50700, which opens no comment',
+      sql: 'SELECT 10 / !50700 /*M! , ? */* 2',
+      position: 26,
+      opener: 19,
+    },
+    {
+      name: 'a slash right before -!50700',
+      sql: 'SELECT 10 /-!50700 /*M! , ? */* 2',
+      position: 26,
+      opener: 19,
+    },
+    {
+      name: 'a slash right before +!99999',
+      sql: 'SELECT 10 /+!99999 /*M! , ? */* 2',
+      position: 26,
+      opener: 19,
+    },
+    {
+      name: 'the */ of an executable comment that MariaDB runs, right before *!50700',
+      sql: 'SELECT 0 /*!50000 1 */*!50700 /*M! , ? */* 2',
+      position: 37,
+      opener: 30,
+    },
+    {
+      name: 'the */ of an optimizer hint, right before *!50700',
+      sql: 'SELECT 0 /*+ 1 */*!50700 /*M! , ? */* 2',
+      position: 32,
+      opener: 25,
+    },
+  ];
 
   for (const { name, sql } of accepted)
     it(`should leave a value over for a placeholder inside a comment in a /*! comment ${name}`, () => {
@@ -2442,6 +2474,22 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
     it(`should reject a value left for a placeholder inside a comment in ${name}`, () => {
       assert.throws(
         () => format(sql, ['x']),
+        placeholderInPlainMariaDbCommentAt(position, opener)
+      );
+    });
+
+  for (const { name, sql, position, opener } of rejectedPastNoSkippedComment)
+    it(`should reject a value left for a placeholder inside a comment after ${name}`, () => {
+      assert.throws(
+        () => format(sql, ['x']),
+        placeholderInPlainMariaDbCommentAt(position, opener)
+      );
+    });
+
+  for (const { name, sql, position, opener } of rejectedPastNoSkippedComment)
+    it(`should reject in toPositional a placeholder inside a comment after ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, [7]),
         placeholderInPlainMariaDbCommentAt(position, opener)
       );
     });
