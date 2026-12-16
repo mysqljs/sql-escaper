@@ -17,8 +17,15 @@ const placements = new WeakMap();
 const positionInMessage = /at position (\d+)/;
 const positionsInMessage = /at position (\d+)/g;
 const executableOpener = /^\/\*(?:[!+]|M!)/;
+const executableOpeners = /\/\*(?:[!+]|M!)/g;
 // MariaDB reads five digits, or six when the sixth is one
 const commentVersion = /^\d{5}\d?/;
+const nameCharacter = /[\w$]/;
+const joinsDollar = /[A-Za-z_$@]/;
+const dollarTag = /^\$\w*\$/;
+const mySqlVersion = /^\d{5}/;
+// MariaDB 13.0 also reads /*!!NNNNN and /*M!!NNNNN as versioned, running them only before that version
+const mariaDbVersion = /^!?\d{5}/;
 const lineCommentAfterDashes = /^--(?:[\x00-\x20]|$)/;
 
 const takingSettings = [
@@ -128,7 +135,137 @@ const readsPlaceholderFrom = (sql, start, sqlMode) => {
   return false;
 };
 
-// "Executable comments": past the */ or /* at `delimiter` that a string, identifier, or line comment hides, a ? that format does not read but a server may: past a comment, dollar-quoted text, or, under noBackslashEscapes, a backslash
+// A ? that one of these follows is no parameter: ident_map, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/strings/sql_chars.cc#L100-L122
+const isNameCharacter = (character) =>
+  character !== undefined &&
+  (nameCharacter.test(character) || character.charCodeAt(0) >= 128);
+
+// Where a comment that a server skips, from `start` on, ends: at the first */, past the comments nested one level in it when it `nests`
+const skippedCommentEnd = (sql, start, nests) => {
+  let position = start;
+
+  for (;;) {
+    const end = sql.indexOf('*/', position);
+    const nested = nests ? sql.indexOf('/*', position) : -1;
+
+    if (end === -1) return sql.length;
+    if (nested === -1 || end < nested) return end + 2;
+
+    const nestedEnd = sql.indexOf('*/', nested + 2);
+
+    if (nestedEnd === -1) return sql.length;
+
+    position = nestedEnd + 2;
+  }
+};
+
+// "Executable comments": whether MySQL, or MariaDB when the `reading` is of MariaDB, reads a placeholder that format leaves from `start` on, `depth` running comments deep, in any reading its versions may make. Each versioned comment runs or is skipped, a hint ends at its first */, MySQL before 8.1 reads $tag$ as a name and later ones as the start of dollar-quoted text, and neither a run of three ?, which format never fills, nor a ? that a name character follows is a placeholder
+const serverReadsPlaceholderFrom = (reading, start, depth) => {
+  const { sql, sqlMode, isMariaDb } = reading;
+  const ansiQuotes = setsOwnFlag(sqlMode, 'ansiQuotes');
+  const noBackslashEscapes = setsOwnFlag(sqlMode, 'noBackslashEscapes');
+  const version = isMariaDb ? mariaDbVersion : mySqlVersion;
+  let runningDepth = depth;
+
+  for (let position = start; position < sql.length; position++) {
+    const character = sql[position];
+
+    if (character === '?') {
+      let runEnd = position + 1;
+
+      while (sql[runEnd] === '?') runEnd++;
+
+      if (
+        runEnd - position === 2 ||
+        (runEnd - position === 1 && !isNameCharacter(sql[runEnd]))
+      )
+        return true;
+
+      position = runEnd - 1;
+    } else if (character === "'" || character === '"' || character === '`') {
+      const readsEscapes =
+        character !== '`' &&
+        !noBackslashEscapes &&
+        !(ansiQuotes && character === '"');
+
+      position = quotedEnd(sql, position, readsEscapes) - 1;
+    } else if (
+      character === '#' ||
+      lineCommentAfterDashes.test(sql.slice(position, position + 3))
+    ) {
+      const lineBreak = sql.indexOf('\n', position);
+
+      position = lineBreak === -1 ? sql.length : lineBreak;
+    } else if (
+      character === '$' &&
+      !isMariaDb &&
+      !joinsDollar.test(sql[position - 1] ?? ' ')
+    ) {
+      const textTag = dollarTag.exec(sql.slice(position))?.[0];
+
+      if (textTag !== undefined) {
+        const closing = sql.indexOf(textTag, position + textTag.length);
+
+        if (serverReadsPlaceholderFrom(reading, position + 1, runningDepth))
+          return true;
+        if (closing === -1) return false;
+
+        position = closing + textTag.length - 1;
+      }
+    } else if (
+      character === '*' &&
+      sql[position + 1] === '/' &&
+      runningDepth > 0
+    ) {
+      runningDepth--;
+      position++;
+    } else if (character === '/' && sql[position + 1] === '*') {
+      const opensMariaDbComment = sql.startsWith('M!', position + 2);
+      const contentStart = position + (opensMariaDbComment ? 4 : 3);
+
+      if (sql[position + 2] !== '!' && !(isMariaDb && opensMariaDbComment))
+        position = skippedCommentEnd(sql, position + 2, false) - 1;
+      else if (version.test(sql.slice(contentStart))) {
+        if (serverReadsPlaceholderFrom(reading, contentStart, runningDepth + 1))
+          return true;
+
+        position = skippedCommentEnd(sql, position + 2, true) - 1;
+      } else {
+        runningDepth++;
+        position = contentStart - 1;
+      }
+    }
+  }
+
+  return false;
+};
+
+// Whether a server reads a placeholder past the */ or /* at `delimiter`, inside as many running comments as there are executable comments and hints before it, or fewer. A server that skips a comment nests one at a hidden /*, and reads on once both end
+const serverReadsPlaceholderPast = (sql, delimiter, sqlMode) => {
+  const openers = sql.slice(0, delimiter).match(executableOpeners)?.length ?? 0;
+  const start = sql.startsWith('/*', delimiter)
+    ? skippedCommentEnd(sql, skippedCommentEnd(sql, delimiter + 2, false), true)
+    : delimiter + 2;
+
+  for (let depth = 0; depth <= openers; depth++)
+    if (
+      serverReadsPlaceholderFrom(
+        { sql, sqlMode, isMariaDb: false },
+        start,
+        depth
+      ) ||
+      serverReadsPlaceholderFrom(
+        { sql, sqlMode, isMariaDb: true },
+        start,
+        depth
+      )
+    )
+      return true;
+
+  return false;
+};
+
+// "Executable comments": past the */ or /* at `delimiter` that a string, identifier, or line comment hides, a ? that format does not read but a server reads as a parameter: past a comment, dollar-quoted text, or, under noBackslashEscapes, a backslash
 const readsPastHiddenDelimiter = (sql, delimiter, sqlMode) => {
   const after = delimiter + 2;
 
@@ -137,7 +274,9 @@ const readsPastHiddenDelimiter = (sql, delimiter, sqlMode) => {
     !readsPlaceholderFrom(sql, after, sqlMode) &&
     (sql.includes('/*', after) ||
       sql.includes('$', after) ||
-      (setsOwnFlag(sqlMode, 'noBackslashEscapes') && sql.includes('\\', after)))
+      (setsOwnFlag(sqlMode, 'noBackslashEscapes') &&
+        sql.includes('\\', after))) &&
+    serverReadsPlaceholderPast(sql, delimiter, sqlMode)
   );
 };
 
