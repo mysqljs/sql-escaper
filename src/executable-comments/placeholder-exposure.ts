@@ -5,11 +5,9 @@ import {
   createAmbiguousQuoteChecks,
   findNextNamedOrPositional,
   readNameEnd,
+  rejectPlaceholderPastDollarSign,
 } from '../placeholders/named.js';
-import {
-  findNextSwallowed,
-  findSwallowedPlaceholder,
-} from '../placeholders/swallowed.js';
+import { findSwallowedPlaceholder } from '../placeholders/swallowed.js';
 import {
   charCode,
   MAY_OPEN_TEXT_OR_COMMENT,
@@ -29,6 +27,7 @@ import {
   holdsContextDelimiter,
 } from '../scanning/dollar-tags.js';
 import {
+  dollarSignsScanned,
   rejectAmbiguousQuote,
   skipSqlContext,
 } from '../scanning/sql-context.js';
@@ -336,7 +335,13 @@ export const commentReading = {
     }
 
     if (stop === -1 || sql.charCodeAt(~stop) === charCode.dollar) return -1;
-    if (findSwallowedPlaceholder(maskedInMode, searchStart, inModeFlags) !== -1)
+    if (
+      commentReading.findSwallowedPastQuote(
+        maskedInMode,
+        searchStart,
+        inModeFlags
+      ) !== -1
+    )
       return ~stop;
 
     const withBackslashEscapes = readingFlags & ~sqlModeFlag.noBackslashEscapes;
@@ -346,13 +351,48 @@ export const commentReading = {
       firstOpener,
       blanksAsterisks
     );
-    const placeholderWithBackslashEscapes = findSwallowedPlaceholder(
-      maskedWithBackslashEscapes,
-      searchStart,
-      withBackslashEscapes
-    );
+    const placeholderWithBackslashEscapes =
+      commentReading.findSwallowedPastQuote(
+        maskedWithBackslashEscapes,
+        searchStart,
+        withBackslashEscapes
+      );
 
     return placeholderWithBackslashEscapes === -1 ? -1 : ~stop;
+  },
+
+  // Searches past an ambiguous quote, under positionalReading as toPositional searches a masked query
+  findSwallowedPastQuote: (
+    maskedSql: string,
+    start: number,
+    modeFlags: number
+  ): number =>
+    (modeFlags & scanFlag.positionalReading) === 0
+      ? findSwallowedPlaceholder(maskedSql, start, modeFlags)
+      : commentReading.findNextSwallowedBeforeStop(maskedSql, start, modeFlags),
+
+  // The next placeholder of toPositional's search of a masked query, or -1 at a $ from which servers read the rest of the query differently, a stop it counts, or under rejectPastDollarStop checks for a placeholder past it
+  findNextSwallowedBeforeStop: (
+    maskedSql: string,
+    start: number,
+    modeFlags: number
+  ): number => {
+    const position = findNextNamedOrPositional(
+      maskedSql,
+      start,
+      modeFlags | scanFlag.reportAmbiguousQuote
+    );
+
+    if (position >= -1) return position;
+    if (maskedSql.charCodeAt(~position) === charCode.dollar) {
+      if ((modeFlags & scanFlag.rejectPastDollarStop) !== 0)
+        rejectPlaceholderPastDollarSign(maskedSql, modeFlags, ~position);
+
+      dollarSignsScanned.swallowedStops =
+        (dollarSignsScanned.swallowedStops + 1) | 0;
+    }
+
+    return -1;
   },
 
   rejectAmbiguousQuotePastOverlaps: (sql: string, modeFlags: number): void => {
@@ -426,13 +466,14 @@ export const commentReading = {
       rejectCommentConflict(sql, commentConflict.overlappingStart, slash);
   },
 
-  // A server that ends a comment at a */* or /*/ may read the query past it differently than toPositional
+  // A server that ends a comment at a */* or /*/ may read the query past it differently than toPositional. Returns whether a search stopped at a $ from which servers read the rest of the query differently
   rejectPastOverlaps: (
     commentReader: CommentReader | undefined,
     sql: string,
     searchStopped: boolean,
     modeFlags: number
-  ): void => {
+  ): boolean => {
+    const swallowedStopsBefore = dollarSignsScanned.swallowedStops;
     const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
     const noBackslashEscapes =
       (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0;
@@ -450,6 +491,30 @@ export const commentReading = {
     }
     if (searchStopped && noBackslashEscapes)
       commentReading.rejectEscapedReadPastSlashStar(sql, inModeFlags);
+
+    return dollarSignsScanned.swallowedStops !== swallowedStopsBefore;
+  },
+
+  // Last of toPositional's checks, once a search of its masked query stopped at a $ from which servers read the rest of the query differently: the searches past the overlaps, read again to reject a placeholder past such a $, then a placeholder in a /*M! comment that no scan may have reached
+  rejectPastSwallowedStops: (
+    commentReader: CommentReader | undefined,
+    sql: string,
+    searchStopped: boolean,
+    modeFlags: number
+  ): void => {
+    commentReading.rejectPastOverlaps(
+      commentReader,
+      sql,
+      searchStopped,
+      modeFlags | scanFlag.rejectPastDollarStop
+    );
+    commentReading.rejectPlaceholderInPlainMariaDbComment(
+      sql,
+      commentReader === undefined
+        ? sql
+        : commentReading.blankOverlappingSlashes(commentReader),
+      modeFlags | scanFlag.positionalReading
+    );
   },
 
   // Under noBackslashEscapes, a server that reads backslash escapes may reach a comment past a quote that ends no string in the declared mode
@@ -476,10 +541,14 @@ export const commentReading = {
     after: number,
     modeFlags: number
   ): number => {
-    let position = findNextSwallowed(maskedSql, 0, modeFlags);
+    let position = commentReading.findNextSwallowedBeforeStop(
+      maskedSql,
+      0,
+      modeFlags
+    );
 
     while (position !== -1 && position <= after)
-      position = findNextSwallowed(
+      position = commentReading.findNextSwallowedBeforeStop(
         maskedSql,
         commentReading.placeholderEnd(maskedSql, position),
         modeFlags

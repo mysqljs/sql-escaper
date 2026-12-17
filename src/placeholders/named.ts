@@ -163,15 +163,15 @@ const rejectPlaceholderAfterAmbiguousQuote = (
 };
 
 // Past a $ from which servers read the rest of the query differently, any placeholder throws as it does in format, whether MySQL 8.1 and later read it after the text or the other servers read it as format does, from the $ on
-const rejectPlaceholderPastDollarSign = (
-  checks: AmbiguousQuoteChecks,
+export const rejectPlaceholderPastDollarSign = (
+  sql: string,
+  modeFlags: number,
   dollar: number
 ): void => {
-  const sql = checks.sql;
-  const reader = createDollarQuoteReader(sql, checks.modeFlags);
+  const reader = createDollarQuoteReader(sql, modeFlags);
   const divergence = readThroughDivergence(reader, dollar);
   const readingFlags =
-    (checks.modeFlags & ~scanFlag.skipDollarQuotedText) |
+    (modeFlags & ~scanFlag.skipDollarQuotedText) |
     scanFlag.readAmbiguousQuoteInMode;
   let placeholderPosition = findNextNamedOrPositional(
     sql,
@@ -213,7 +213,7 @@ const rejectPlaceholderPastStop = (
   searchStart: number
 ): void => {
   if (checks.sql.charCodeAt(stop) === charCode.dollar)
-    rejectPlaceholderPastDollarSign(checks, stop);
+    rejectPlaceholderPastDollarSign(checks.sql, checks.modeFlags, stop);
   else rejectPlaceholderAfterAmbiguousQuote(checks, stop, searchStart);
 };
 

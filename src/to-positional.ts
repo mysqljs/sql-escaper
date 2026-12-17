@@ -18,14 +18,15 @@ import {
   findNextNamedOrPositional,
   mayHoldPlaceholder,
   readNameEnd,
+  rejectPlaceholderPastDollarSign,
 } from './placeholders/named.js';
-import { findNextSwallowed } from './placeholders/swallowed.js';
 import { charCode } from './scanning/characters.js';
 import { executableOpenersScanned } from './scanning/sql-context.js';
 
+// The search of the masked query, on the right, holds the bitwise NOT of the $ at which it stopped, or -1 when it reads no placeholder
 const nearestPosition = (left: number, right: number): number => {
   if (left === -1) return right;
-  if (right === -1 || left <= right) return left;
+  if (right < 0 || left <= right) return left;
 
   return right;
 };
@@ -86,19 +87,24 @@ export const toPositional = (
       ? sql
       : commentReading.blankOverlappingSlashes(commentReader);
   let swallowedPosition =
-    maskedSql === sql ? -1 : findNextSwallowed(maskedSql, 0, inModeFlags);
+    maskedSql === sql
+      ? -1
+      : findNextNamedOrPositional(maskedSql, 0, inModeFlags);
   let position = nearestPosition(placeholderPosition, swallowedPosition);
 
-  if (position === -1) {
+  if (position < 0) {
     if (commentReader !== undefined)
       commentReading.rejectReadDifferently(commentReader, 0, false);
-    if (maskedSql !== sql || ambiguousQuoteChecks !== undefined)
+
+    const stoppedPastOverlaps =
+      (maskedSql !== sql || ambiguousQuoteChecks !== undefined) &&
       commentReading.rejectPastOverlaps(
         commentReader,
         sql,
         ambiguousQuoteChecks !== undefined,
         modeFlags
       );
+
     if (
       executableOpenersScanned.plainMariaDbComments !==
       plainMariaDbCommentsBefore
@@ -107,6 +113,15 @@ export const toPositional = (
         sql,
         maskedSql,
         modeFlags | scanFlag.positionalReading
+      );
+    if (swallowedPosition < -1)
+      rejectPlaceholderPastDollarSign(maskedSql, modeFlags, ~swallowedPosition);
+    if (swallowedPosition < -1 || stoppedPastOverlaps)
+      commentReading.rejectPastSwallowedStops(
+        commentReader,
+        sql,
+        ambiguousQuoteChecks !== undefined,
+        modeFlags
       );
 
     return { sql, values: [] };
@@ -163,7 +178,7 @@ export const toPositional = (
 
     if (firstOverlap !== -1) {
       if (position === swallowedPosition)
-        swallowedPosition = findNextSwallowed(
+        swallowedPosition = findNextNamedOrPositional(
           maskedSql,
           placeholderEnd,
           inModeFlags
@@ -180,7 +195,7 @@ export const toPositional = (
 
       if (maskedSql !== sql) {
         firstOverlap = commentReader!.overlappingSlashes[0]!;
-        swallowedPosition = findNextSwallowed(
+        swallowedPosition = findNextNamedOrPositional(
           maskedSql,
           placeholderEnd,
           inModeFlags
@@ -189,7 +204,7 @@ export const toPositional = (
     }
 
     position = nearestPosition(placeholderPosition, swallowedPosition);
-  } while (position !== -1);
+  } while (position >= 0);
 
   if (commentReader !== undefined)
     commentReading.rejectReadDifferently(
@@ -197,13 +212,16 @@ export const toPositional = (
       chunkStart,
       readsFormatOnly
     );
-  if (maskedSql !== sql || ambiguousQuoteChecks !== undefined)
+
+  const stoppedPastOverlaps =
+    (maskedSql !== sql || ambiguousQuoteChecks !== undefined) &&
     commentReading.rejectPastOverlaps(
       commentReader,
       sql,
       ambiguousQuoteChecks !== undefined,
       modeFlags
     );
+
   if (
     executableOpenersScanned.plainMariaDbComments !== plainMariaDbCommentsBefore
   )
@@ -211,6 +229,15 @@ export const toPositional = (
       sql,
       maskedSql,
       modeFlags | scanFlag.positionalReading
+    );
+  if (swallowedPosition < -1)
+    rejectPlaceholderPastDollarSign(maskedSql, modeFlags, ~swallowedPosition);
+  if (swallowedPosition < -1 || stoppedPastOverlaps)
+    commentReading.rejectPastSwallowedStops(
+      commentReader,
+      sql,
+      ambiguousQuoteChecks !== undefined,
+      modeFlags
     );
 
   const length = sql.length;

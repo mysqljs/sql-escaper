@@ -27,8 +27,8 @@ import {
 // Counts the executable comment and optimizer hint openers that a scan reads as SQL: format and the servers can only read a */* or /*/ differently after one. `plainMariaDbComments` counts apart the /*M! comments that a scan reads as the plain comment MySQL reads, since they end right before *, and that MariaDB may run
 export const executableOpenersScanned = { count: 0, plainMariaDbComments: 0 };
 
-// Counts the $ that a scan reads as SQL where MySQL 8.1 and later may read a value after or next to it differently. A property and not a module variable: reading a module variable before and after a call cost format about 17 more CPU instructions per call on Node, and this property none measurable
-export const dollarSignsScanned = { count: 0 };
+// Counts the $ that a scan reads as SQL where MySQL 8.1 and later may read a value after or next to it differently. A property and not a module variable: reading a module variable before and after a call cost format about 17 more CPU instructions per call on Node, and this property none measurable. `swallowedStops` counts apart the $ at which toPositional's search of a masked query read no further
+export const dollarSignsScanned = { count: 0, swallowedStops: 0 };
 
 // Returns the end of the name that holds the $, which a placeholder search reads past
 const skipDollarSign = (sql: string, dollar: number): number => {

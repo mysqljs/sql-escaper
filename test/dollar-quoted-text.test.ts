@@ -2,9 +2,11 @@ import type { EscapeOptions, SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { toPositional } from '../src/index.ts';
 import { format } from './__utils__/format.ts';
+import { overlappingCommentStartAt } from './__utils__/overlappingCommentStartAt.ts';
 import { placeholderAfterDollarQuotedTextAt } from './__utils__/placeholderAfterDollarQuotedTextAt.ts';
 import { placeholderAfterDollarSignAt } from './__utils__/placeholderAfterDollarSignAt.ts';
 import { placeholderInDollarQuotedTextAt } from './__utils__/placeholderInDollarQuotedTextAt.ts';
+import { placeholderInPlainMariaDbCommentAt } from './__utils__/placeholderInPlainMariaDbCommentAt.ts';
 import { placeholderNextToDollarSignAt } from './__utils__/placeholderNextToDollarSignAt.ts';
 
 type Rejection = {
@@ -467,6 +469,134 @@ describe('Dollar-quoted text: toPositional rejects a placeholder after text or a
       values: [],
     });
   });
+});
+
+describe('Dollar-quoted text: toPositional rejects a placeholder after text or a $ that servers read differently, past a */* or /*/ at which a server ends a comment', () => {
+  const values = { 0: 'first', 1: 'second', a: 'a', b: 'b' };
+  const afterText: Omit<Rejection, 'values'>[] = [
+    {
+      name: 'a question mark past the /*/ that ends an optimizer hint, after text that holds #',
+      sql: 'SELECT 0 /*+ c /*/ * $$ # $$ + ?',
+      position: 31,
+      start: 21,
+    },
+    {
+      name: 'a name past the */* that ends a skipped versioned comment, after text that holds #',
+      sql: 'SELECT 0 /*!80000 + 1 */* $$ # $$ , :a',
+      position: 36,
+      start: 26,
+    },
+    {
+      name: 'a question mark that a server reads after the */* that ends an optimizer hint, after a quote that ends a string only under noBackslashEscapes and text that holds /*',
+      sql: "SELECT 0 /*+ a */* 'x\\'' $$ /* $$ + ?",
+      options: { sqlMode: { noBackslashEscapes: true } },
+      position: 36,
+      start: 25,
+    },
+  ];
+  const afterDollarSign: Omit<Rejection, 'values'>[] = [
+    {
+      name: 'a question mark past the /*/ that ends an optimizer hint, after a $ right after a dot inside the hint, while the hint holds another',
+      sql: 'SELECT 1 /*+ ? t.$a$ /*/ + ?',
+      position: 27,
+      start: 17,
+    },
+    {
+      name: 'a question mark past the /*/ that ends a MariaDB comment for MySQL, after a $ right after a decimal point inside the comment',
+      sql: 'SELECT 0 /*M! ? 1.$a$ /*/ + ?',
+      position: 28,
+      start: 18,
+    },
+    {
+      name: 'a name right past a /*/ right before *, which a server that ends the hint there reads as SQL, after a $ right after a decimal number inside the hint',
+      sql: 'SELECT 1 /*+ 1.5$a$ /*/*, :a',
+      position: 26,
+      start: 16,
+    },
+    {
+      name: 'a question mark that only a server that ends the hint at a /*/ right before * reads, after a $ right after a decimal point',
+      sql: 'SELECT 1 /*+ a /*/* 1.$a$ , ? */',
+      position: 28,
+      start: 22,
+    },
+  ];
+
+  for (const { name, sql, options, position, start } of afterText)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values, options),
+        placeholderAfterDollarQuotedTextAt(position, start)
+      );
+    });
+
+  for (const { name, sql, position, start } of afterDollarSign)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values),
+        placeholderAfterDollarSignAt(position, start)
+      );
+    });
+
+  it('should reject a name in a /*M! comment that ends right before *, inside text that no scan reads past the /*/ that ends an optimizer hint', () => {
+    assert.throws(
+      () => toPositional('SELECT 1 /*+ c /*/ * $$ /*M! :a */* $$', values),
+      placeholderInPlainMariaDbCommentAt(29, 24)
+    );
+  });
+
+  for (const { name, sql, position, opener } of [
+    {
+      name: 'with no placeholder before it',
+      sql: 'SELECT /*M! :a */* 1 /*+ c /*/ * $$ # $$ + :b',
+      position: 12,
+      opener: 7,
+    },
+    {
+      name: 'after a name that it converts',
+      sql: 'SELECT :a , /*M! :b */* 1 /*+ c /*/ * $$ # $$ + :c',
+      position: 17,
+      opener: 12,
+    },
+  ])
+    it(`should keep rejecting first a placeholder in a /*M! comment that ends right before *, before such text and a placeholder after it, ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values),
+        placeholderInPlainMariaDbCommentAt(position, opener)
+      );
+    });
+
+  it('should keep rejecting first a name that only format reads past the /*/ that ends an optimizer hint, although the search past that /*/ stops at a $ before it', () => {
+    assert.throws(
+      () => toPositional('SELECT 1 /*+ a /*/ 1.$a$ */ , :a', values),
+      overlappingCommentStartAt(15)
+    );
+  });
+
+  it('should reject a missing values argument first, as for any other query with a placeholder', () => {
+    assert.throws(() => toPositional('SELECT 1 /*+ :a t.$a$ /*/ + :b'), {
+      name: 'TypeError',
+      message:
+        'argument sql has a placeholder at position 13, but argument values is undefined: pass an object that holds the value of each placeholder',
+    });
+  });
+
+  for (const { name, sql, expected } of [
+    {
+      name: 'a query with no placeholder',
+      sql: 'SELECT 1 /*+ c /*/ * $$ # $$',
+      expected: { sql: 'SELECT 1 /*+ c /*/ * $$ # $$', values: [] },
+    },
+    {
+      name: 'the names before such text',
+      sql: 'SELECT :a , 1 /*+ c /*/ * $$ # $$',
+      expected: { sql: 'SELECT ? , 1 /*+ c /*/ * $$ # $$', values: ['a'] },
+    },
+  ])
+    it(`should convert ${name} when no placeholder follows such text`, () => {
+      const actual = toPositional(sql, values);
+
+      assert.deepStrictEqual(actual, expected);
+    });
 });
 
 describe('Dollar-quoted text: toPositional leaves the placeholders inside it as written', () => {

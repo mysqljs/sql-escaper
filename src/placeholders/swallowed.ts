@@ -2,7 +2,7 @@ import { scanFlag } from '../mode-flags.js';
 import { charCode } from '../scanning/characters.js';
 import { findNextNamedOrPositional } from './named.js';
 
-export const findNextSwallowed = (
+const findNextSwallowed = (
   maskedSql: string,
   start: number,
   modeFlags: number
