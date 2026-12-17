@@ -1,10 +1,10 @@
 {
   "calls": {
     "format": {
-      "same": 1821171,
+      "same": 1821183,
       "both refuse, 2.x with a code": 206520,
       "both refuse, 2.x without a code": 4326,
-      "refused as the guide explains": 399537,
+      "refused as the guide explains": 399525,
       "documented output change": 5688
     },
     "escape": {
@@ -83,7 +83,7 @@
       "documented output change": 10374
     },
     "Executable comments": {
-      "refused as the guide explains": 1026
+      "refused as the guide explains": 1014
     },
     "NaN and Infinity": {
       "refused as the guide explains": 47976
@@ -117,14 +117,14 @@
   },
   "digests": {
     "format on the judge's generated queries, seed 11": {
-      "UTC": "c3f2f3eb7a9486d0fae5fa2a419a8e9f3eafbdf180f3ab9f02f0667bcab01907",
-      "Asia/Kolkata": "c3f2f3eb7a9486d0fae5fa2a419a8e9f3eafbdf180f3ab9f02f0667bcab01907",
-      "America/St_Johns": "c3f2f3eb7a9486d0fae5fa2a419a8e9f3eafbdf180f3ab9f02f0667bcab01907"
+      "UTC": "83330f894895731222d95c8b70cf88b5685346dc6132d1f015289cdf001ea857",
+      "Asia/Kolkata": "83330f894895731222d95c8b70cf88b5685346dc6132d1f015289cdf001ea857",
+      "America/St_Johns": "83330f894895731222d95c8b70cf88b5685346dc6132d1f015289cdf001ea857"
     },
     "format on the judge's generated queries, seed 13 written for noBackslashEscapes": {
-      "UTC": "29045bda38ac14b2eed982498295201cb4cec3243e4de3b6d02d3dc1a99b5a92",
-      "Asia/Kolkata": "29045bda38ac14b2eed982498295201cb4cec3243e4de3b6d02d3dc1a99b5a92",
-      "America/St_Johns": "29045bda38ac14b2eed982498295201cb4cec3243e4de3b6d02d3dc1a99b5a92"
+      "UTC": "79d7e81be11b1c9a181f1c40113a5691ca6bc8913f9185eb6e8cf37be7b22bbf",
+      "Asia/Kolkata": "79d7e81be11b1c9a181f1c40113a5691ca6bc8913f9185eb6e8cf37be7b22bbf",
+      "America/St_Johns": "79d7e81be11b1c9a181f1c40113a5691ca6bc8913f9185eb6e8cf37be7b22bbf"
     },
     "format on the judge's generated queries, seed 15 with more reversed comments": {
       "UTC": "2157e3a4e31a59df9724960ba74b6e623001687129be6fde85835fe9e565cea0",

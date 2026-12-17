@@ -11,8 +11,8 @@
       "written": 79426
     },
     "plans": {
-      "checked": 455695,
-      "reused": 335695,
+      "checked": 455571,
+      "reused": 335571,
       "disagreed": 0
     },
     "MySQL 5.7": {
@@ -92,8 +92,8 @@
       "written": 27760
     },
     "plans": {
-      "checked": 132686,
-      "reused": 92686,
+      "checked": 132666,
+      "reused": 92666,
       "disagreed": 0
     },
     "MySQL 5.7": {
@@ -165,16 +165,16 @@
     "texts": 20000,
     "format": {
       "refused": {
-        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 7044,
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 7042,
         "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
         "ERR_SQL_ESCAPER_INVALID_VALUE": 0
       },
-      "unchanged": 5348,
+      "unchanged": 5350,
       "written": 27608
     },
     "plans": {
-      "checked": 134992,
-      "reused": 94992,
+      "checked": 134934,
+      "reused": 94934,
       "disagreed": 0
     },
     "MySQL 5.7": {
@@ -360,16 +360,16 @@
     "texts": 20000,
     "format": {
       "refused": {
-        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 7206,
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 7208,
         "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
         "ERR_SQL_ESCAPER_INVALID_VALUE": 0
       },
-      "unchanged": 6340,
+      "unchanged": 6338,
       "written": 26454
     },
     "plans": {
-      "checked": 152951,
-      "reused": 112951,
+      "checked": 152934,
+      "reused": 112934,
       "disagreed": 0
     },
     "MySQL 5.7": {
@@ -449,8 +449,8 @@
       "written": 31578
     },
     "plans": {
-      "checked": 93558,
-      "reused": 53558,
+      "checked": 93466,
+      "reused": 53466,
       "disagreed": 0
     },
     "MySQL 5.7": {
