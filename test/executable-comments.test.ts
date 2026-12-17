@@ -2625,6 +2625,12 @@ describe('MariaDB executable comments: past a */* or /*/ at which MariaDB ends a
       position: 41,
       opener: 28,
     },
+    {
+      name: 'past a */* nested in a /*!99997 comment, where the */ right after it ends that comment instead of opening a hint',
+      sql: "SELECT 1 /*!99997 , 2 /*! c */*/*+ b /*M! '?' , ? */* 4",
+      position: 48,
+      opener: 37,
+    },
   ];
 
   for (const { name, sql, values, position, opener } of rejectedInToPositional)
@@ -2658,6 +2664,55 @@ describe('MariaDB executable comments: past a */* or /*/ at which MariaDB ends a
       placeholderInPlainMariaDbCommentAt(35, 28)
     );
   });
+});
+
+describe('MariaDB executable comments: past a */* or /*/ at which MariaDB ends a comment, a comment that */* ends where no MariaDB runs it is the plain comment that every server reads', () => {
+  const accepted = [
+    {
+      name: 'inside a /*! comment that every MariaDB skips',
+      sql: 'SELECT 1 /*!80000 , 2 */* 3 /*!80000 + 5 /*M! + ?*/* 6 */ , 4',
+      values: ['x'],
+      expected: 'SELECT 1 /*!80000 , 2 */* 3 /*!80000 + 5 /*M! + ?*/* 6 */ , 4',
+      positional: [],
+    },
+    {
+      name: 'inside an optimizer hint',
+      sql: 'SELECT 1 /*!80000 , 2 */* 3 /*+ a /*M! + ?*/* 4',
+      values: ['x'],
+      expected: 'SELECT 1 /*!80000 , 2 */* 3 /*+ a /*M! + ?*/* 4',
+      positional: [],
+    },
+    {
+      name: 'inside a comment that MariaDB nests at a /*/',
+      sql: 'SELECT ? /*M!100100 , 1 /*/ , 2 /*!50000 /*M! , ? */* 3 */ , 4',
+      values: ['x', 'y'],
+      expected:
+        "SELECT 'x' /*M!100100 , 1 /*/ , 2 /*!50000 /*M! , ? */* 3 */ , 4",
+      positional: ['x'],
+    },
+    {
+      name: 'inside a /*! comment that every MariaDB skips, opened by the second / of a */*/',
+      sql: 'SELECT 1 /*!50000 , 2 */*/*!80000 , 3 /*M!100100 , ? */* 4 */ , 5',
+      values: ['x'],
+      expected:
+        'SELECT 1 /*!50000 , 2 */*/*!80000 , 3 /*M!100100 , ? */* 4 */ , 5',
+      positional: [],
+    },
+  ];
+
+  for (const { name, sql, values, expected } of accepted)
+    it(`should leave a value over for a placeholder inside a comment ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+
+  for (const { name, sql, values, positional } of accepted)
+    it(`should convert in toPositional no placeholder inside a comment ${name}`, () => {
+      const actual = toPositional(sql, values);
+
+      assert.deepStrictEqual(actual, { sql, values: positional });
+    });
 });
 
 describe('MariaDB executable comments: a comment that is not one keeps its placeholders as written', () => {
