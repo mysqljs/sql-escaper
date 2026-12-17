@@ -85,7 +85,7 @@
       "MySQL 5.7": {
         "format": {
           "agreed": 22324,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -96,7 +96,7 @@
         },
         "toPositional": {
           "agreed": 22333,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -109,7 +109,7 @@
       "MySQL 8.0": {
         "format": {
           "agreed": 22324,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -120,7 +120,7 @@
         },
         "toPositional": {
           "agreed": 22333,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -133,7 +133,7 @@
       "MySQL 8.4": {
         "format": {
           "agreed": 22824,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -144,7 +144,7 @@
         },
         "toPositional": {
           "agreed": 22835,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -157,7 +157,7 @@
       "MySQL 9.7": {
         "format": {
           "agreed": 22824,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -168,7 +168,7 @@
         },
         "toPositional": {
           "agreed": 22835,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -181,7 +181,7 @@
       "MariaDB 10.6": {
         "format": {
           "agreed": 24554,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -192,7 +192,7 @@
         },
         "toPositional": {
           "agreed": 24672,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -205,7 +205,7 @@
       "MariaDB 11.8": {
         "format": {
           "agreed": 24554,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -216,7 +216,7 @@
         },
         "toPositional": {
           "agreed": 24672,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -229,7 +229,7 @@
       "MariaDB 12.3": {
         "format": {
           "agreed": 24554,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -240,7 +240,7 @@
         },
         "toPositional": {
           "agreed": 24672,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -253,7 +253,7 @@
       "MariaDB 13.0": {
         "format": {
           "agreed": 31001,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -264,7 +264,7 @@
         },
         "toPositional": {
           "agreed": 31177,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -362,7 +362,7 @@
       "MySQL 5.7": {
         "format": {
           "agreed": 6526,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -373,7 +373,7 @@
         },
         "toPositional": {
           "agreed": 6996,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -386,7 +386,7 @@
       "MySQL 8.0": {
         "format": {
           "agreed": 6526,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -397,7 +397,7 @@
         },
         "toPositional": {
           "agreed": 6996,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -410,7 +410,7 @@
       "MySQL 8.4": {
         "format": {
           "agreed": 6673,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -421,7 +421,7 @@
         },
         "toPositional": {
           "agreed": 7162,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -434,7 +434,7 @@
       "MySQL 9.7": {
         "format": {
           "agreed": 6673,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -445,7 +445,7 @@
         },
         "toPositional": {
           "agreed": 7162,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -458,7 +458,7 @@
       "MariaDB 10.6": {
         "format": {
           "agreed": 7169,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -469,7 +469,7 @@
         },
         "toPositional": {
           "agreed": 7723,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -482,7 +482,7 @@
       "MariaDB 11.8": {
         "format": {
           "agreed": 7169,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -493,7 +493,7 @@
         },
         "toPositional": {
           "agreed": 7723,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -506,7 +506,7 @@
       "MariaDB 12.3": {
         "format": {
           "agreed": 7169,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -517,7 +517,7 @@
         },
         "toPositional": {
           "agreed": 7723,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -530,7 +530,7 @@
       "MariaDB 13.0": {
         "format": {
           "agreed": 9046,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -541,7 +541,7 @@
         },
         "toPositional": {
           "agreed": 9771,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -639,7 +639,7 @@
       "MySQL 5.7": {
         "format": {
           "agreed": 6442,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -650,7 +650,7 @@
         },
         "toPositional": {
           "agreed": 6507,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -663,7 +663,7 @@
       "MySQL 8.0": {
         "format": {
           "agreed": 6442,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -674,7 +674,7 @@
         },
         "toPositional": {
           "agreed": 6507,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -687,7 +687,7 @@
       "MySQL 8.4": {
         "format": {
           "agreed": 6581,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -698,7 +698,7 @@
         },
         "toPositional": {
           "agreed": 6657,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -711,7 +711,7 @@
       "MySQL 9.7": {
         "format": {
           "agreed": 6581,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -722,7 +722,7 @@
         },
         "toPositional": {
           "agreed": 6657,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -735,7 +735,7 @@
       "MariaDB 10.6": {
         "format": {
           "agreed": 7168,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -746,7 +746,7 @@
         },
         "toPositional": {
           "agreed": 7263,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -759,7 +759,7 @@
       "MariaDB 11.8": {
         "format": {
           "agreed": 7168,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -770,7 +770,7 @@
         },
         "toPositional": {
           "agreed": 7263,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -783,7 +783,7 @@
       "MariaDB 12.3": {
         "format": {
           "agreed": 7168,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -794,7 +794,7 @@
         },
         "toPositional": {
           "agreed": 7263,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -807,7 +807,7 @@
       "MariaDB 13.0": {
         "format": {
           "agreed": 8979,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -818,7 +818,7 @@
         },
         "toPositional": {
           "agreed": 9104,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -916,7 +916,7 @@
       "MySQL 5.7": {
         "format": {
           "agreed": 7155,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -927,7 +927,7 @@
         },
         "toPositional": {
           "agreed": 7158,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -940,7 +940,7 @@
       "MySQL 8.0": {
         "format": {
           "agreed": 7155,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -951,7 +951,7 @@
         },
         "toPositional": {
           "agreed": 7158,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -964,7 +964,7 @@
       "MySQL 8.4": {
         "format": {
           "agreed": 7296,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -975,7 +975,7 @@
         },
         "toPositional": {
           "agreed": 7300,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -988,7 +988,7 @@
       "MySQL 9.7": {
         "format": {
           "agreed": 7296,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -999,7 +999,7 @@
         },
         "toPositional": {
           "agreed": 7300,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1012,7 +1012,7 @@
       "MariaDB 10.6": {
         "format": {
           "agreed": 7557,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1023,7 +1023,7 @@
         },
         "toPositional": {
           "agreed": 7593,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1036,7 +1036,7 @@
       "MariaDB 11.8": {
         "format": {
           "agreed": 7557,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1047,7 +1047,7 @@
         },
         "toPositional": {
           "agreed": 7593,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1060,7 +1060,7 @@
       "MariaDB 12.3": {
         "format": {
           "agreed": 7557,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1071,7 +1071,7 @@
         },
         "toPositional": {
           "agreed": 7593,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1084,7 +1084,7 @@
       "MariaDB 13.0": {
         "format": {
           "agreed": 9699,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1095,7 +1095,7 @@
         },
         "toPositional": {
           "agreed": 9748,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1226,7 +1226,7 @@
       "MySQL 5.7": {
         "format": {
           "agreed": 7476,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1237,7 +1237,7 @@
         },
         "toPositional": {
           "agreed": 7484,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1250,7 +1250,7 @@
       "MySQL 8.0": {
         "format": {
           "agreed": 7476,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1261,7 +1261,7 @@
         },
         "toPositional": {
           "agreed": 7484,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1274,7 +1274,7 @@
       "MySQL 8.4": {
         "format": {
           "agreed": 7684,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1285,7 +1285,7 @@
         },
         "toPositional": {
           "agreed": 7694,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1298,7 +1298,7 @@
       "MySQL 9.7": {
         "format": {
           "agreed": 7684,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1309,7 +1309,7 @@
         },
         "toPositional": {
           "agreed": 7694,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1322,7 +1322,7 @@
       "MariaDB 10.6": {
         "format": {
           "agreed": 8184,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1333,7 +1333,7 @@
         },
         "toPositional": {
           "agreed": 8226,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1346,7 +1346,7 @@
       "MariaDB 11.8": {
         "format": {
           "agreed": 8184,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1357,7 +1357,7 @@
         },
         "toPositional": {
           "agreed": 8226,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1370,7 +1370,7 @@
       "MariaDB 12.3": {
         "format": {
           "agreed": 8184,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1381,7 +1381,7 @@
         },
         "toPositional": {
           "agreed": 8226,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1394,7 +1394,7 @@
       "MariaDB 13.0": {
         "format": {
           "agreed": 10307,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1405,7 +1405,7 @@
         },
         "toPositional": {
           "agreed": 10361,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1503,7 +1503,7 @@
       "MySQL 5.7": {
         "format": {
           "agreed": 7524,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1514,7 +1514,7 @@
         },
         "toPositional": {
           "agreed": 7528,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1527,7 +1527,7 @@
       "MySQL 8.0": {
         "format": {
           "agreed": 7524,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1538,7 +1538,7 @@
         },
         "toPositional": {
           "agreed": 7528,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1551,7 +1551,7 @@
       "MySQL 8.4": {
         "format": {
           "agreed": 7672,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1562,7 +1562,7 @@
         },
         "toPositional": {
           "agreed": 7678,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1575,7 +1575,7 @@
       "MySQL 9.7": {
         "format": {
           "agreed": 7672,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1586,7 +1586,7 @@
         },
         "toPositional": {
           "agreed": 7678,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1599,7 +1599,7 @@
       "MariaDB 10.6": {
         "format": {
           "agreed": 8211,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1610,7 +1610,7 @@
         },
         "toPositional": {
           "agreed": 8254,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1623,7 +1623,7 @@
       "MariaDB 11.8": {
         "format": {
           "agreed": 8211,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1634,7 +1634,7 @@
         },
         "toPositional": {
           "agreed": 8254,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1647,7 +1647,7 @@
       "MariaDB 12.3": {
         "format": {
           "agreed": 8211,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1658,7 +1658,7 @@
         },
         "toPositional": {
           "agreed": 8254,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1671,7 +1671,7 @@
       "MariaDB 13.0": {
         "format": {
           "agreed": 10307,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
@@ -1682,7 +1682,7 @@
         },
         "toPositional": {
           "agreed": 10366,
-          "past a second overlap": 0,
+          "past a second overlap or a hidden end": 0,
           "past a quote the SQL modes read differently": 0,
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
