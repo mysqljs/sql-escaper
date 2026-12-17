@@ -37,7 +37,6 @@ const code = {
 };
 const shortVersionDigits = 5;
 const longVersionDigits = 6;
-const noOverlaps = { commentEnds: new Set(), sqlCommentEnds: new Set() };
 
 const isDigit = (character) => character >= code.zero && character <= code.nine;
 
@@ -235,7 +234,7 @@ const realEnd = (sql, fractionStart) => {
     : exponentStart + 1;
 };
 
-// MY_LEX_NUMBER_IDENT: a hex or binary number, an integer, a decimal, or a number with an exponent, unless a name character follows, which makes the whole a name
+// MY_LEX_NUMBER_IDENT: a hex or binary number or an integer, unless a name character follows, which makes the whole a name. Whatever follows, a number with an exponent ends with the digits of its exponent, and a decimal where MY_LEX_REAL ends it
 const numberEnd = (sql, start) => {
   const radix = sql.charCodeAt(start + 1);
 
@@ -584,7 +583,7 @@ export const serverReading = (
 };
 
 /**
- * Reads a template as the server does. Returns the positions of the `?` it reads as parameters, the spans of the executable comments and hints it skips, with the marker of each and the version of each that is not reversed, where it reads the opener of an executable comment or hint, where it ends a comment, which of those comments do not nest and open in SQL, which ends it reads SQL after, where it opens a comment nested in a skipped one, and the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text, and the first quote that a string it reads holds after an odd number of backslashes.
+ * Reads a template as the server does. Returns the positions of the `?` it reads as parameters, the spans of the executable comments and hints it skips, with the marker of each and the version of each that is not reversed, the spans of every comment it skips, where it reads the opener of an executable comment or hint, where it ends a comment, which of those comments do not nest and open in SQL, which ends it reads SQL after, where it opens a comment nested in a skipped one, and the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text, and the first quote that a string it reads holds after an odd number of backslashes.
  *
  * A `?` outside strings, names, and comments is a parameter, PARAM_MARKER, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1475-L1476 to 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1547-L1548, MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2093-L2102 to 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2104-L2113, unless a name character follows it, where the server rejects the query. A comment that runs is read as SQL and ends at the first `*\/` read as SQL, MY_LEX_END_LONG_COMMENT, which keeps one flag for it, so a comment that runs inside another adds no level, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1997-L2027 to 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2052-L2080, MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2525-L2540 to 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2593-L2608. A hint ends at its first `*\/` too: Hint_scanner::scan, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex_hints.h#L127-L134 to 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex_hints.cc#L95-L101, and consume_comment(0) before MariaDB tells a hint apart, 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2553-L2570.
  */
@@ -592,6 +591,7 @@ export const readAsServer = (sql, sqlMode, reading) => {
   const reader = { sqlMode, opensDashComment: serverOpensDashComment };
   const positions = [];
   const skipped = [];
+  const comments = [];
   const openers = [];
   const commentEnds = [];
   const sqlCommentEnds = [];
@@ -638,6 +638,8 @@ export const readAsServer = (sql, sqlMode, reading) => {
             )
           : plainCommentEnd(sql, position + 2);
 
+      comments.push({ start: position, end });
+
       if (comment.opener !== null)
         skipped.push({
           start: position,
@@ -676,6 +678,7 @@ export const readAsServer = (sql, sqlMode, reading) => {
   return {
     positions,
     skipped,
+    comments,
     openers,
     commentEnds,
     sqlCommentEnds,
@@ -757,25 +760,31 @@ const plainMariaDbComment = (sql, opener, reader) => {
   return null;
 };
 
-/** Whether the `/*` at the position is the slash of a `*\/*` at which a server ends a comment. */
-const followsCommentEnd = (sql, position, { commentEnds }) =>
+/** Whether the `/*` at the position is the slash of a `*\/*` at which one of the readings ends a comment. */
+const followsCommentEnd = (sql, position, readings) =>
   sql.charCodeAt(position - 1) === code.asterisk &&
-  commentEnds.has(position - 1);
+  readings.some(({ commentEnds }) => commentEnds.includes(position - 1));
 
-/** Whether the `/*` at the position starts a `/*\/` at which a server ends a comment that does not nest, and reads SQL after it. */
-const precedesCommentEnd = (sql, position, { sqlCommentEnds }) =>
+/** Whether the `/*` at the position starts a `/*\/` at which one of the readings ends a comment that does not nest, and reads SQL after it. */
+const precedesCommentEnd = (sql, position, readings) =>
   sql.charCodeAt(position + 2) === code.slash &&
-  sqlCommentEnds.has(position + 1);
+  readings.some(({ sqlCommentEnds }) => sqlCommentEnds.includes(position + 1));
+
+const holdsCommentEnd = (sql, start, end) => {
+  const found = sql.indexOf('*/', start + 1);
+
+  return found !== -1 && found + 1 < end;
+};
 
 /**
  * Reads a template as the README says the package does: every executable comment and hint as SQL, so that a `*\/` ends none of them, except a `/*M!` comment that every server ends right before `*`, which it reads as MySQL's plain comment.
  *
- * With `readsDollarQuotedText`, it reads dollar-quoted text as toPositional does, and nothing past text or a `$` after which servers read the rest of the query differently. With `overlaps`, the ends of the comments that servers read, it walks the template as toPositional does before it reads: it collects the slash of each `*\/*` and `/*\/` at which a server ends a comment, and reads SQL past a `*\/*`. With `template`, the query that `sql` reads with characters blanked, it ends each hint and `/*!` comment that no MariaDB runs where that query ends it. Returns the positions of the parameters, the plain `/*M!` comments with the `?` that a MariaDB that runs one reads in it, the spans of the hints and `/*!` comments that no MariaDB runs, each that opens outside the one before, the spans of the dollar-quoted text, the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text, the overlapping slashes, and the first quote that a string it reads holds after an odd number of backslashes.
+ * With `readsDollarQuotedText`, it reads dollar-quoted text as toPositional does, and nothing from a `$` at which servers may disagree on whether text starts, or from text after which they read the rest of the query differently. With `overlaps`, the readings of the servers, each with the ends of the comments it reads, it walks the template as toPositional does before it reads: it collects the slash of each `*\/*` and `/*\/` at which a reading ends a comment, and reads SQL past a `*\/*`. It stops following a reading that skips a string, quoted name, or line comment that holds `*\/`, as the package's reader of executable comments stops following every reading that skips such text. With `template`, the query that `sql` reads with characters blanked, it ends each hint and `/*!` comment that no MariaDB runs where that query ends it. Returns the positions of the parameters, the plain `/*M!` comments with the `?` that a MariaDB that runs one reads in it, the spans of the hints and `/*!` comments that no MariaDB runs, each that opens outside the one before, the spans of the dollar-quoted text, the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text, the overlapping slashes, the first quote that a string it reads holds after an odd number of backslashes, outside those `/*M!` comments and inside them, and the `$` where it stops reading, or Infinity.
  */
 export const readAsPackage = (
   sql,
   sqlMode,
-  { readsDollarQuotedText = false, overlaps = noOverlaps, template = sql } = {}
+  { readsDollarQuotedText = false, overlaps = [], template = sql } = {}
 ) => {
   const reader = { sqlMode, opensDashComment: packageOpensDashComment };
   const positions = [];
@@ -784,9 +793,12 @@ export const readAsPackage = (
   const dollarQuotedTexts = [];
   const hiddenEnds = [];
   const overlappingSlashes = [];
+  let followed = overlaps;
   let lastTextEnd = -1;
   let skippedByEveryMariaDbUntil = 0;
   let ambiguousQuote = Number.POSITIVE_INFINITY;
+  let mariaDbAmbiguousQuote = Number.POSITIVE_INFINITY;
+  let stop = Number.POSITIVE_INFINITY;
 
   for (let position = 0; position < sql.length; position++) {
     if (sql.charCodeAt(position) === code.questionMark) {
@@ -795,12 +807,12 @@ export const readAsPackage = (
     }
 
     if (opensComment(sql, position)) {
-      if (followsCommentEnd(sql, position, overlaps)) {
+      if (followsCommentEnd(sql, position, followed)) {
         overlappingSlashes.push(position);
         continue;
       }
 
-      if (precedesCommentEnd(sql, position, overlaps))
+      if (precedesCommentEnd(sql, position, followed))
         overlappingSlashes.push(position);
 
       const opener = openerAt(sql, position);
@@ -826,8 +838,8 @@ export const readAsPackage = (
 
       if (mariaDbComment !== null) {
         plainMariaDbComments.push(mariaDbComment);
-        ambiguousQuote = Math.min(
-          ambiguousQuote,
+        mariaDbAmbiguousQuote = Math.min(
+          mariaDbAmbiguousQuote,
           mariaDbComment.ambiguousQuote
         );
       }
@@ -840,12 +852,19 @@ export const readAsPackage = (
     if (readsDollarQuotedText && sql.charCodeAt(position) === code.dollar) {
       const text = packageDollarQuotedText(sql, position, lastTextEnd);
 
-      if (text === divergentDollarSign) break;
+      if (text === divergentDollarSign) {
+        stop = position;
+        break;
+      }
+
       if (text !== null) {
         dollarQuotedTexts.push({ start: position, end: text.end });
         collectHiddenEnds(sql, position, text.end, hiddenEnds);
 
-        if (text.divergesAfter) break;
+        if (text.divergesAfter) {
+          stop = position;
+          break;
+        }
 
         position = text.end - 1;
         lastTextEnd = text.end;
@@ -856,6 +875,12 @@ export const readAsPackage = (
     const end = contextEnd(sql, position, reader);
 
     if (end === -1) continue;
+
+    if (followed.length > 0 && holdsCommentEnd(sql, position, end))
+      followed = followed.filter(
+        ({ comments }) =>
+          !comments.some((comment) => isInside(position, comment))
+      );
 
     collectHiddenEnds(sql, position, end, hiddenEnds);
     ambiguousQuote = Math.min(
@@ -873,6 +898,8 @@ export const readAsPackage = (
     hiddenEnds,
     overlappingSlashes,
     ambiguousQuote,
+    mariaDbAmbiguousQuote,
+    stop,
   };
 };
 
@@ -916,6 +943,11 @@ export const readAcrossOverlaps = (
       asPackage.ambiguousQuote,
       pastOverlaps.ambiguousQuote
     ),
+    mariaDbAmbiguousQuote: Math.min(
+      asPackage.mariaDbAmbiguousQuote,
+      pastOverlaps.mariaDbAmbiguousQuote
+    ),
+    stop: Math.max(asPackage.stop, pastOverlaps.stop),
   };
 };
 
