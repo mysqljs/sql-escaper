@@ -2449,6 +2449,14 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
       name: 'that opens right after a multiplication, past another such comment',
       sql: 'SELECT 2 */*!99999 /*M! , ? */* 3 */ , 4 */*!50700 /*M! , ? */* 5 */',
     },
+    {
+      name: 'that opens right after *, past a */* that ends an executable comment',
+      sql: 'SELECT 0 /*! 1 */* /* c */ */*!50700 /*M! + ? */* 3 */ 4',
+    },
+    {
+      name: 'that opens right after a multiplication, past a quote after a backslash',
+      sql: "SELECT 'a\\'' , 2 */*!99999 /*M! , ? */* 3 */ 4",
+    },
   ];
   const rejected = [
     {
@@ -2532,6 +2540,8 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
       opener: 60,
     },
   ];
+  const pastQuoteAfterBackslash =
+    "SELECT 0 /*!99999 2 */*2 , 'x\\'' /*/*/*!99999 /*M! , ? */*3 , '*/' AS c";
 
   for (const { name, sql } of accepted)
     it(`should leave a value over for a placeholder inside a comment in a /*! comment ${name}`, () => {
@@ -2591,6 +2601,31 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
         placeholderInPlainMariaDbCommentAt(position, opener)
       );
     });
+
+  it('should reject a value left under noBackslashEscapes for a placeholder inside a comment in a /*! comment that opens right after * past a quote after a backslash, where a server in the default mode ends a comment at that */', () => {
+    assert.throws(
+      () =>
+        format(pastQuoteAfterBackslash, ['x'], { sqlMode: noBackslashEscapes }),
+      placeholderInPlainMariaDbCommentAt(53, 46)
+    );
+  });
+
+  it('should convert in toPositional under noBackslashEscapes no placeholder inside a comment in a /*! comment that opens right after a multiplication, before a quote after a backslash', () => {
+    const sql = "SELECT 2 */*!99999 /*M! , ? */* 3 */ 4 , 'a\\''";
+    const actual = toPositional(sql, [7], { sqlMode: noBackslashEscapes });
+
+    assert.deepStrictEqual(actual, { sql, values: [] });
+  });
+
+  it('should reject in toPositional under noBackslashEscapes a placeholder inside a comment in a /*! comment that opens right after * past a quote after a backslash, where a server in the default mode ends a comment at that */', () => {
+    assert.throws(
+      () =>
+        toPositional(pastQuoteAfterBackslash, [7], {
+          sqlMode: noBackslashEscapes,
+        }),
+      placeholderInPlainMariaDbCommentAt(53, 46)
+    );
+  });
 });
 
 describe('MariaDB executable comments: a comment that */* ends inside an optimizer hint is the plain comment that every server reads', () => {

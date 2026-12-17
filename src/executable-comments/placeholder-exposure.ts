@@ -273,7 +273,7 @@ export const commentReading = {
       )
     ),
 
-  holdsQuoteAfterOddBackslashes: (sql: string): boolean => {
+  indexOfQuoteAfterOddBackslashes: (sql: string): number => {
     let runStart = sql.indexOf('\\');
 
     while (runStart !== -1) {
@@ -287,12 +287,12 @@ export const commentReading = {
         ((runEnd - runStart) & 1) === 1 &&
         (code === charCode.singleQuote || code === charCode.doubleQuote)
       )
-        return true;
+        return runEnd;
 
       runStart = sql.indexOf('\\', runEnd + 1);
     }
 
-    return false;
+    return -1;
   },
 
   // Under noBackslashEscapes, the first quote after an odd number of backslashes that a server which ends a comment at a */* or /*/ reads as SQL, when a placeholder follows it in either mode, or -1. Under positionalReading, a placeholder includes a name
@@ -396,7 +396,7 @@ export const commentReading = {
   },
 
   rejectAmbiguousQuotePastOverlaps: (sql: string, modeFlags: number): void => {
-    if (!commentReading.holdsQuoteAfterOddBackslashes(sql)) return;
+    if (commentReading.indexOfQuoteAfterOddBackslashes(sql) === -1) return;
 
     const quote = commentReading.findAmbiguousQuotePastOverlaps(sql, modeFlags);
 
@@ -860,12 +860,12 @@ export const commentReading = {
     return placeholder === -1 ? -1 : bodyStart + placeholder;
   },
 
-  createMariaDbReader: (reading: string, scanFlags: number): CommentReader =>
+  createMariaDbReader: (sql: string, scanFlags: number): CommentReader =>
     createCommentReader(
-      reading,
+      sql,
       commentReading.mariaDbReadingFlags(scanFlags) |
         scanFlag.reportAmbiguousQuote,
-      indexOfExecutableCommentOpener(reading, 0)
+      indexOfExecutableCommentOpener(sql, 0)
     ),
 
   // The MariaDB readings that end a comment at the overlapping slash, as they read past it: at a */* every reading inside a comment, and at a /*/ only one inside a comment that does not nest
@@ -913,6 +913,7 @@ export const commentReading = {
     const readingFlags = commentReading.mariaDbReadingFlags(scanFlags);
     let skippedByMariaDbUntil = 0;
     let commentEndReader: CommentReader | undefined;
+    let ambiguousQuote = NOT_SEARCHED;
 
     for (let position = 0; position < length; position++) {
       const code = reading.charCodeAt(position);
@@ -927,8 +928,16 @@ export const commentReading = {
 
         // Right after a *, a / opens nothing where it ends a comment that a server runs or skips, or an optimizer hint: MY_LEX_END_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2552-L2566, and consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870
         if (reading.charCodeAt(position - 1) === charCode.asterisk) {
+          // Under noBackslashEscapes, a server in the default mode may read a string or a comment over that * past a quote after an odd number of backslashes
+          if (ambiguousQuote === NOT_SEARCHED)
+            ambiguousQuote =
+              (scanFlags & sqlModeFlag.noBackslashEscapes) === 0
+                ? -1
+                : commentReading.indexOfQuoteAfterOddBackslashes(reading);
+          if (ambiguousQuote !== -1 && ambiguousQuote < position) continue;
+
           commentEndReader ??= commentReading.createMariaDbReader(
-            reading,
+            sql,
             scanFlags
           );
 
