@@ -756,7 +756,7 @@ export const commentReading = {
     return false;
   },
 
-  // Quotes in the declared mode and a $ as part of a name, as MariaDB reads them in a /*M! comment that it runs
+  // Quotes in the declared mode and a $ as part of a name, as MariaDB reads them
   mariaDbReadingFlags: (scanFlags: number): number =>
     (scanFlags & ~scanFlag.skipDollarQuotedText) |
     scanFlag.readAmbiguousQuoteInMode,
@@ -787,9 +787,8 @@ export const commentReading = {
     const opensComment = sql.charCodeAt(slash - 1) !== charCode.asterisk;
     const reader = createCommentReader(
       sql,
-      (scanFlags & ~scanFlag.skipDollarQuotedText) |
-        scanFlag.reportAmbiguousQuote |
-        scanFlag.readAmbiguousQuoteInMode,
+      commentReading.mariaDbReadingFlags(scanFlags) |
+        scanFlag.reportAmbiguousQuote,
       indexOfExecutableCommentOpener(sql, 0)
     );
 
@@ -802,7 +801,7 @@ export const commentReading = {
   },
 
   // The query as a MariaDB reading that ends a comment at the overlapping slash reads it up to a second one: with that slash blanked, and the * it reads as SQL right after a /*/, or, when it reads outside every comment, the * of a */ right after a */*
-  readPastOverlap: (
+  readingPastOverlap: (
     sql: string,
     slash: number,
     readsOutside: boolean
@@ -893,7 +892,7 @@ export const commentReading = {
 
     if ((statesPast & TOKENIZING_STATES) === 0) return undefined;
 
-    const reading = commentReading.readPastOverlap(
+    const reading = commentReading.readingPastOverlap(
       sql,
       slash,
       statesPast === readingState.outside
