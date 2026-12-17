@@ -779,12 +779,17 @@ const holdsCommentEnd = (sql, start, end) => {
 /**
  * Reads a template as the README says the package does: every executable comment and hint as SQL, so that a `*\/` ends none of them, except a `/*M!` comment that every server ends right before `*`, which it reads as MySQL's plain comment.
  *
- * With `readsDollarQuotedText`, it reads dollar-quoted text as toPositional does, and nothing from a `$` at which servers may disagree on whether text starts, or from text after which they read the rest of the query differently. With `overlaps`, the readings of the servers, each with the ends of the comments it reads, it walks the template as toPositional does before it reads: it collects the slash of each `*\/*` and `/*\/` at which a reading ends a comment, and reads SQL past a `*\/*`. It stops following a reading that skips a string, quoted name, or line comment that holds `*\/`, as the package's reader of executable comments stops following every reading that skips such text. With `template`, the query that `sql` reads with characters blanked, it ends each hint and `/*!` comment that no MariaDB runs where that query ends it. Returns the positions of the parameters, the plain `/*M!` comments with the `?` that a MariaDB that runs one reads in it, the spans of the hints and `/*!` comments that no MariaDB runs, each that opens outside the one before, the spans of the dollar-quoted text, the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text, the overlapping slashes, the first quote that a string it reads holds after an odd number of backslashes, outside those `/*M!` comments and inside them, and the `$` where it stops reading, or Infinity.
+ * With `readsDollarQuotedText`, it reads dollar-quoted text as toPositional does, and nothing from a `$` at which servers may disagree on whether text starts, or from text after which they read the rest of the query differently. With `overlaps`, the readings of the servers, each with the ends of the comments it reads, it walks the template as toPositional does before it reads: it collects the slash of each `*\/*` and `/*\/` at which a reading ends a comment, and reads SQL past a `*\/*`. It stops following a reading that skips a string, quoted name, or line comment that holds `*\/`, as the package's reader of executable comments stops following every reading that skips such text, unless `followsEveryReading` is set. With `template`, the query that `sql` reads with characters blanked, it ends each hint and `/*!` comment that no MariaDB runs where that query ends it. Returns the positions of the parameters, the plain `/*M!` comments with the `?` that a MariaDB that runs one reads in it, the spans of the hints and `/*!` comments that no MariaDB runs, each that opens outside the one before, the spans of the dollar-quoted text, the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text, the overlapping slashes, the first quote that a string it reads holds after an odd number of backslashes, outside those `/*M!` comments and inside them, and the `$` where it stops reading, or Infinity.
  */
 export const readAsPackage = (
   sql,
   sqlMode,
-  { readsDollarQuotedText = false, overlaps = [], template = sql } = {}
+  {
+    readsDollarQuotedText = false,
+    overlaps = [],
+    followsEveryReading = false,
+    template = sql,
+  } = {}
 ) => {
   const reader = { sqlMode, opensDashComment: packageOpensDashComment };
   const positions = [];
@@ -876,7 +881,11 @@ export const readAsPackage = (
 
     if (end === -1) continue;
 
-    if (followed.length > 0 && holdsCommentEnd(sql, position, end))
+    if (
+      !followsEveryReading &&
+      followed.length > 0 &&
+      holdsCommentEnd(sql, position, end)
+    )
       followed = followed.filter(
         ({ comments }) =>
           !comments.some((comment) => isInside(position, comment))

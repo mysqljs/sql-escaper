@@ -42,6 +42,9 @@ const everyVersion = [
   serverReading('MariaDB', 999_999, { skipsMySqlOnlyVersions: false }),
 ];
 
+// Every quote that an odd number of backslashes precedes comes right after a backslash
+const backslashQuote = /\\['"]/;
+
 const sameList = (left, right) =>
   left.length === right.length &&
   left.every((value, index) => value === right[index]);
@@ -109,7 +112,36 @@ const refusalOf = (
 };
 
 /**
- * Reads the template as every server and as the package do, once for every server and both readers. Returns each server's reading, the README's readings of format and toPositional, the first `?` for which the README says each reader refuses the template, where the README stops vouching that the package reads as servers do past an overlap, the spans of the hints and executable comments that a server of some version skips, the `?` that format reads, also as a server that reads SQL past each overlap does, whether the package reads backslash escapes otherwise than the servers, and if so the `?` that each server reads in the package's mode, and where each reader stops converting placeholders. README, SQL mode and toPositional: under noBackslashEscapes, format and toPositional throw when a placeholder follows, in either mode, a quote that a string they read holds after an odd number of backslashes, so they convert none past it.
+ * The first `?` that follows, in either SQL mode, the first quote that a string the reader reads holds after an odd number of backslashes, or Infinity. README, SQL mode and toPositional: under noBackslashEscapes, format and toPositional throw for such a quote when a placeholder follows it in either mode, including past a `*\/*` or `/*\/` at which a server ends a comment. Each mode is read past every one at which a server of the batch ends a comment, not only those that the package's reader of executable comments finds.
+ */
+const firstPlaceholderPastQuote = (template, packageMode, servers, options) => {
+  if (!backslashQuote.test(template)) return Number.POSITIVE_INFINITY;
+
+  const readInMode = (sqlMode) =>
+    readAcrossOverlaps(
+      template,
+      sqlMode,
+      readAsPackage(template, sqlMode, {
+        overlaps: servers,
+        followsEveryReading: true,
+      }).overlappingSlashes,
+      options
+    );
+  const inPackageMode = readInMode(packageMode);
+  const quote = inPackageMode.ambiguousQuote;
+
+  if (quote === Number.POSITIVE_INFINITY) return quote;
+
+  const following = [
+    ...inPackageMode.positions,
+    ...readInMode({ ...packageMode, noBackslashEscapes: false }).positions,
+  ].filter((position) => position > quote);
+
+  return Math.min(...following);
+};
+
+/**
+ * Reads the template as every server and as the package do, once for every server and both readers. Returns each server's reading, the README's readings of format and toPositional, the first `?` for which the README says each reader refuses the template, where the README stops vouching that the package reads as servers do past an overlap, the spans of the hints and executable comments that a server of some version skips, the `?` that format reads, also as a server that reads SQL past each overlap does, and whether the package reads backslash escapes otherwise than the servers.
  */
 export const readTemplate = (
   template,
@@ -135,16 +167,10 @@ export const readTemplate = (
     packageMode,
     overlappingSlashes
   );
-  const readsBackslashesOtherwise =
-    packageMode.noBackslashEscapes && !serverMode.noBackslashEscapes;
-  const readInPackageMode = readsBackslashesOtherwise
-    ? readings.map(
-        (reading) =>
-          new Set(readAsServer(template, packageMode, reading).positions)
-      )
-    : [];
-  const convertsBefore = ({ ambiguousQuote }) =>
-    packageMode.noBackslashEscapes ? ambiguousQuote : Number.POSITIVE_INFINITY;
+  const refusalPastQuote = (options) =>
+    packageMode.noBackslashEscapes
+      ? firstPlaceholderPastQuote(template, packageMode, servers, options)
+      : Number.POSITIVE_INFINITY;
   const refusalContext = {
     format,
     toPositional,
@@ -162,50 +188,41 @@ export const readTemplate = (
     format,
     toPositional,
     refusals: {
-      format: refusalOf(template, packageMode, refusalContext, 'format'),
-      toPositional: refusalOf(
-        template,
-        packageMode,
-        refusalContext,
-        'toPositional'
+      format: Math.min(
+        refusalOf(template, packageMode, refusalContext, 'format'),
+        refusalPastQuote({})
+      ),
+      toPositional: Math.min(
+        refusalOf(template, packageMode, refusalContext, 'toPositional'),
+        refusalPastQuote({ readsDollarQuotedText: true })
       ),
     },
     limit: overlapLimit(template, servers, [format, toPositional]),
     skippable: [...servers, ...versions].flatMap(({ skipped }) => skipped),
     readByFormatAcrossOverlaps: new Set(formatAcrossOverlaps.positions),
-    readsBackslashesOtherwise,
-    readInPackageMode,
-    convertsBefore: {
-      format: convertsBefore(format),
-      toPositional: convertsBefore(toPositional),
-    },
+    readsBackslashesOtherwise:
+      packageMode.noBackslashEscapes && !serverMode.noBackslashEscapes,
   };
 };
 
 /**
  * Names the kind of difference between the positions where a reader of the package read parameters and those where a server read them, or tells why no rule explains it.
  *
- * The judge's reading of the server must give the server's count, the README must not say that the reader refuses the template, and the README's reading of the reader must give the positions it read, each up to where the README stops vouching for them, with none from where the reader stops converting. Then each `?` that one side reads and the other does not must sit where a rule puts it.
+ * The judge's reading of the server must give the server's count, the README must not say that the reader refuses the template, and the README's reading of the reader must give the positions it read, each up to where the README stops vouching for them. Then each `?` that one side reads and the other does not must sit where a rule puts it.
  */
 export const explain = (read, { reader, server }, observed, serverCount) => {
   const serverRead = read.servers[server];
   const packageRead = read[reader];
-  const converted = Math.min(read.limit, read.convertsBefore[reader]);
 
   if (serverRead.positions.length !== serverCount)
     return { kind: 'unexplained', reason: 'server' };
-  if (read.refusals[reader] < converted)
+  if (read.refusals[reader] < read.limit)
     return { kind: 'unexplained', reason: 'refusal' };
 
-  const before = (positions, end) =>
-    positions.filter((position) => position < end);
+  const vouched = (positions) =>
+    positions.filter((position) => position < read.limit);
 
-  if (
-    !sameList(
-      before(observed, read.limit),
-      before(packageRead.positions, converted)
-    )
-  )
+  if (!sameList(vouched(observed), vouched(packageRead.positions)))
     return { kind: 'unexplained', reason: 'package' };
 
   const readByPackage = new Set(observed);
@@ -231,12 +248,10 @@ export const explain = (read, { reader, server }, observed, serverCount) => {
   const serverQuote = read.readsBackslashesOtherwise
     ? serverRead.ambiguousQuote
     : Number.POSITIVE_INFINITY;
-  // Past where the reader stops reading, the server's quote explains only a `?` that the server reads in its own mode and not in the package's
+  // README, Dollar-quoted text: toPositional throws for a placeholder past a `$` that servers read differently, whatever quote a server reads before that placeholder
   const isPastQuote = (position) =>
     position > packageQuote ||
-    (position > serverQuote &&
-      (serverQuote < packageRead.stop ||
-        !read.readInPackageMode[server].has(position)));
+    (position > serverQuote && serverQuote < packageRead.stop);
   const limitFor = (position) => {
     if (position > read.limit) return 'past a second overlap or a hidden end';
     if (isPastQuote(position))
