@@ -115,7 +115,11 @@ export const toPositional = (
         modeFlags | scanFlag.positionalReading
       );
     if (swallowedPosition < -1)
-      rejectPlaceholderPastDollarSign(maskedSql, modeFlags, ~swallowedPosition);
+      rejectPlaceholderPastDollarSign(
+        maskedSql,
+        modeFlags | scanFlag.rejectPastDollarStop,
+        ~swallowedPosition
+      );
     if (swallowedPosition < -1 || stoppedPastOverlaps)
       commentReading.rejectPastSwallowedStops(
         commentReader,
@@ -123,6 +127,8 @@ export const toPositional = (
         ambiguousQuoteChecks !== undefined,
         modeFlags
       );
+    if (ambiguousQuoteChecks !== undefined)
+      commentReading.rejectPastDollarStopInDefaultMode(ambiguousQuoteChecks);
 
     return { sql, values: [] };
   }
@@ -231,7 +237,11 @@ export const toPositional = (
       modeFlags | scanFlag.positionalReading
     );
   if (swallowedPosition < -1)
-    rejectPlaceholderPastDollarSign(maskedSql, modeFlags, ~swallowedPosition);
+    rejectPlaceholderPastDollarSign(
+      maskedSql,
+      modeFlags | scanFlag.rejectPastDollarStop,
+      ~swallowedPosition
+    );
   if (swallowedPosition < -1 || stoppedPastOverlaps)
     commentReading.rejectPastSwallowedStops(
       commentReader,
@@ -239,6 +249,8 @@ export const toPositional = (
       ambiguousQuoteChecks !== undefined,
       modeFlags
     );
+  if (ambiguousQuoteChecks !== undefined)
+    commentReading.rejectPastDollarStopInDefaultMode(ambiguousQuoteChecks);
 
   const length = sql.length;
 

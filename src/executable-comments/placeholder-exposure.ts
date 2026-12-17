@@ -517,6 +517,19 @@ export const commentReading = {
     );
   },
 
+  // Last of toPositional's checks under noBackslashEscapes, once its search stopped at a $ from which servers read the rest of the query differently: a placeholder past that $ as a server in the default mode reads it
+  rejectPastDollarStopInDefaultMode: (checks: AmbiguousQuoteChecks): void => {
+    if (
+      checks.dollarStop !== -1 &&
+      (checks.modeFlags & sqlModeFlag.noBackslashEscapes) !== 0
+    )
+      rejectPlaceholderPastDollarSign(
+        checks.sql,
+        checks.modeFlags & ~sqlModeFlag.noBackslashEscapes,
+        checks.dollarStop
+      );
+  },
+
   // Under noBackslashEscapes, a server that reads backslash escapes may reach a comment past a quote that ends no string in the declared mode
   rejectEscapedReadPastSlashStar: (sql: string, inModeFlags: number): void => {
     if (!sql.includes('/*/*')) return;

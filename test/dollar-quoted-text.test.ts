@@ -2,6 +2,7 @@ import type { EscapeOptions, SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { toPositional } from '../src/index.ts';
 import { format } from './__utils__/format.ts';
+import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { overlappingCommentStartAt } from './__utils__/overlappingCommentStartAt.ts';
 import { placeholderAfterDollarQuotedTextAt } from './__utils__/placeholderAfterDollarQuotedTextAt.ts';
 import { placeholderAfterDollarSignAt } from './__utils__/placeholderAfterDollarSignAt.ts';
@@ -597,6 +598,82 @@ describe('Dollar-quoted text: toPositional rejects a placeholder after text or a
 
       assert.deepStrictEqual(actual, expected);
     });
+});
+
+describe('Dollar-quoted text: under noBackslashEscapes, toPositional also rejects a placeholder past text or a $ that servers read differently where a server in the default mode reads one', () => {
+  const values = { 0: 'first', 1: 'second', 2: 'third', a: 'a', b: 'b' };
+  const options = { sqlMode: { noBackslashEscapes: true } };
+  const afterText: Omit<Rejection, 'values' | 'options'>[] = [
+    {
+      name: 'a name after text that holds #, past a quote after a backslash',
+      sql: "SELECT :a , $$ # $$ , 'a\\'b' , :b",
+      position: 31,
+      start: 12,
+    },
+  ];
+  const afterDollarSign: Omit<Rejection, 'values' | 'options'>[] = [
+    {
+      name: 'a question mark after a $ right after a decimal point, past a quote after a backslash',
+      sql: "SELECT ? , 1 /*!50700 , ? */ , 1.$a$ , CONCAT('a\\'b' , ?)",
+      position: 55,
+      start: 33,
+    },
+    {
+      name: 'a question mark after a $ right after a decimal point, past a double quote after a backslash',
+      sql: 'SELECT ? , 1.$a$ , "a\\"b" , ?',
+      position: 28,
+      start: 13,
+    },
+    {
+      name: 'a question mark past the /*/ that ends an optimizer hint, after a $ right after a dot inside the hint and a quote after a backslash',
+      sql: "SELECT 1 /*+ ? t.$a$ /*/ + 'a\\'b' , ?",
+      position: 36,
+      start: 17,
+    },
+  ];
+
+  for (const { name, sql, position, start } of afterText)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values, options),
+        placeholderAfterDollarQuotedTextAt(position, start)
+      );
+    });
+
+  for (const { name, sql, position, start } of afterDollarSign)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values, options),
+        placeholderAfterDollarSignAt(position, start)
+      );
+    });
+
+  it('should reject first the placeholder that the declared mode reads past such a $', () => {
+    assert.throws(
+      () => toPositional("SELECT 1.$a$ , 'x\\' , ? , ' , ?", values, options),
+      placeholderAfterDollarSignAt(22, 9)
+    );
+  });
+
+  it('should keep rejecting first a */ that a string hides inside an optimizer hint, past such a $', () => {
+    assert.throws(
+      () => toPositional("SELECT 1 /*+ t.$a$ '\\''  */ + ?", values, options),
+      hiddenCommentDelimiterAt('*/', 25)
+    );
+  });
+
+  it('should convert the placeholders before such a $ when neither mode reads one past it', () => {
+    const actual = toPositional(
+      "SELECT ? , 1.$a$ , 'a\\'b' , 'c'",
+      values,
+      options
+    );
+
+    assert.deepStrictEqual(actual, {
+      sql: "SELECT ? , 1.$a$ , 'a\\'b' , 'c'",
+      values: ['first'],
+    });
+  });
 });
 
 describe('Dollar-quoted text: toPositional leaves the placeholders inside it as written', () => {

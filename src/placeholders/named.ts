@@ -162,7 +162,7 @@ const rejectPlaceholderAfterAmbiguousQuote = (
     rejectAmbiguousQuote(quotePosition);
 };
 
-// Past a $ from which servers read the rest of the query differently, any placeholder throws as it does in format, whether MySQL 8.1 and later read it after the text or the other servers read it as format does, from the $ on
+// Past a $ from which servers read the rest of the query differently, any placeholder throws as it does in format, whether MySQL 8.1 and later read it after the text or the other servers read it as format does, from the $ on, in the declared mode and, under noBackslashEscapes with rejectPastDollarStop, then as a server in the default mode reads it
 export const rejectPlaceholderPastDollarSign = (
   sql: string,
   modeFlags: number,
@@ -180,13 +180,12 @@ export const rejectPlaceholderPastDollarSign = (
   );
 
   if (placeholderPosition >= 0) rejectValueAt(reader, placeholderPosition);
-  if (
+
+  let position =
     divergence >= sql.length ||
     (sql.indexOf('?', divergence) === -1 && sql.indexOf(':', divergence) === -1)
-  )
-    return;
-
-  let position = dollar;
+      ? divergence
+      : dollar;
 
   while (position < divergence) {
     const code = sql.charCodeAt(position);
@@ -199,11 +198,23 @@ export const rejectPlaceholderPastDollarSign = (
   }
 
   // Both readings go on alike unless a string, an identifier, or a comment that opens in the text ends past it
-  if (position === divergence) return;
-
-  placeholderPosition = findNextNamedOrPositional(sql, position, readingFlags);
+  if (position !== divergence)
+    placeholderPosition = findNextNamedOrPositional(
+      sql,
+      position,
+      readingFlags
+    );
 
   if (placeholderPosition >= 0) rejectValueAt(reader, placeholderPosition);
+  if (
+    (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0 &&
+    (modeFlags & scanFlag.rejectPastDollarStop) !== 0
+  )
+    rejectPlaceholderPastDollarSign(
+      sql,
+      modeFlags & ~sqlModeFlag.noBackslashEscapes,
+      dollar
+    );
 };
 
 // A scan stops at an ambiguous quote, or under skipDollarQuotedText at a $ from which servers read the query differently
@@ -212,9 +223,15 @@ const rejectPlaceholderPastStop = (
   stop: number,
   searchStart: number
 ): void => {
-  if (checks.sql.charCodeAt(stop) === charCode.dollar)
-    rejectPlaceholderPastDollarSign(checks.sql, checks.modeFlags, stop);
-  else rejectPlaceholderAfterAmbiguousQuote(checks, stop, searchStart);
+  if (checks.sql.charCodeAt(stop) !== charCode.dollar) {
+    rejectPlaceholderAfterAmbiguousQuote(checks, stop, searchStart);
+
+    return;
+  }
+
+  if (checks.dollarStop === -1) checks.dollarStop = stop;
+
+  rejectPlaceholderPastDollarSign(checks.sql, checks.modeFlags, stop);
 };
 
 // A MariaDB comment that only the declared mode ends right before *: its names stay as written, and its ambiguous quote rejects as it would were the comment read as SQL
@@ -271,6 +288,7 @@ export const createAmbiguousQuoteChecks = (
   readMaskedWithBackslashEscapes: new Uint8Array(
     maskedWithBackslashEscapes === sql ? 0 : sql.length
   ),
+  dollarStop: -1,
 });
 
 export const findNextConvertiblePastAmbiguousQuotes = (
