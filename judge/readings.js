@@ -125,6 +125,22 @@ const collectHiddenEnds = (sql, start, end, hiddenEnds) => {
     hiddenEnds.push(found);
 };
 
+// MY_LEX_INT_OR_REAL and MY_LEX_REAL read the `.` right after the digits that start a number as its decimal point, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1805-L1828 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1824-L1847, so a `$` after it starts a token; digits after a name character, `.`, or `@` belong to a name, a number, or a variable that the token before reads
+const isDecimalPoint = (sql, dot) => {
+  let digitsStart = dot;
+
+  while (isDigit(sql.charCodeAt(digitsStart - 1))) digitsStart--;
+
+  const before = sql.charCodeAt(digitsStart - 1);
+
+  return (
+    digitsStart < dot &&
+    !isIdentifierCharacter(before) &&
+    before !== code.dot &&
+    before !== code.at
+  );
+};
+
 const tagEndOf = (sql, dollar) => {
   let tagEnd = dollar + 1;
 
@@ -160,13 +176,15 @@ const closingTagEnd = (sql, opener, tagEnd) => {
   return -1;
 };
 
-// MY_LEX_IDENT_OR_DOLLAR_QUOTED_TEXT: a `$` that starts a token opens text when a tag of name characters and a `$` follow it, and reads as a name otherwise, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2160-L2191 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2179-L2210, where 8.0.46 reads it as a name, https://github.com/mysql/mysql-server/blob/mysql-8.0.46/sql/sql_lex.cc#L1485-L1489. A `$` after a name character, `@`, or `.` belongs to the name or variable that token reads
+// MY_LEX_IDENT_OR_DOLLAR_QUOTED_TEXT: a `$` that starts a token opens text when a tag of name characters and a `$` follow it, and reads as a name otherwise, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2160-L2191 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2179-L2210, where 8.0.46 reads it as a name, https://github.com/mysql/mysql-server/blob/mysql-8.0.46/sql/sql_lex.cc#L1485-L1489. A `$` after a name character or `@` belongs to the name or variable that token reads, and so does a `$` after a `.` read as a separator, MY_LEX_IDENT_SEP, which reads the name character after it as the start of a name, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1660-L1674 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1679-L1693: the lexer reads a `.` so after a name, https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1611-L1612 and https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1753-L1754, after a system variable, https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2144, and where a token starts with a `.` that no digit follows, after a quoted name included, https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2092-L2098, 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1629-L1630, https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1772-L1773, https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2163, and https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2111-L2117
 const serverDollarQuotedTextEnd = (sql, dollar, lastContextEnd) => {
   const before = sql.charCodeAt(dollar - 1);
 
   if (
     dollar !== lastContextEnd &&
-    (isIdentifierCharacter(before) || before === code.at || before === code.dot)
+    (isIdentifierCharacter(before) ||
+      before === code.at ||
+      (before === code.dot && !isDecimalPoint(sql, dollar - 1)))
   )
     return -1;
 
