@@ -14,16 +14,23 @@ const code = {
   dot: 46,
   slash: 47,
   zero: 48,
+  one: 49,
   nine: 57,
   questionMark: 63,
   at: 64,
   uppercaseA: 65,
+  uppercaseE: 69,
+  uppercaseF: 70,
   uppercaseM: 77,
   uppercaseZ: 90,
   backslash: 92,
   underscore: 95,
   backtick: 96,
   lowercaseA: 97,
+  lowercaseB: 98,
+  lowercaseE: 101,
+  lowercaseF: 102,
+  lowercaseX: 120,
   lowercaseZ: 122,
   delete: 127,
   firstNonAscii: 128,
@@ -115,6 +122,37 @@ const contextEnd = (sql, position, { sqlMode, opensDashComment }) => {
   return -1;
 };
 
+const opensString = (sql, position, { ansiQuotes }) => {
+  const character = sql.charCodeAt(position);
+
+  return (
+    character === code.singleQuote ||
+    (character === code.doubleQuote && !ansiQuotes)
+  );
+};
+
+/** The first quote of the string from `start` to `end` that an odd number of backslashes precedes, where the string ends when a backslash escapes nothing and goes on when it escapes the quote, or Infinity. */
+const ambiguousQuoteIn = (sql, start, end) => {
+  const quote = sql.charCodeAt(start);
+  let backslashes = 0;
+
+  for (let position = start + 1; position < end; position++) {
+    const character = sql.charCodeAt(position);
+
+    if (character === quote && backslashes % 2 === 1) return position;
+
+    backslashes = character === code.backslash ? backslashes + 1 : 0;
+  }
+
+  return Number.POSITIVE_INFINITY;
+};
+
+/** The first quote that the string the reader reads from `start` to `end`, if it is one, holds after an odd number of backslashes, or Infinity. */
+const ambiguousQuoteOf = (sql, start, end, { sqlMode }) =>
+  opensString(sql, start, sqlMode)
+    ? ambiguousQuoteIn(sql, start, end)
+    : Number.POSITIVE_INFINITY;
+
 /** Adds the position of each `*\/` from after `start` to before `end` to `hiddenEnds`. */
 const collectHiddenEnds = (sql, start, end, hiddenEnds) => {
   for (
@@ -125,20 +163,170 @@ const collectHiddenEnds = (sql, start, end, hiddenEnds) => {
     hiddenEnds.push(found);
 };
 
-// MY_LEX_INT_OR_REAL and MY_LEX_REAL read the `.` right after the digits that start a number as its decimal point, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1805-L1828 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1824-L1847, so a `$` after it starts a token; digits after a name character, `.`, or `@` belong to a name, a number, or a variable that the token before reads
-const isDecimalPoint = (sql, dot) => {
-  let digitsStart = dot;
+const isExponent = (character) =>
+  character === code.lowercaseE || character === code.uppercaseE;
 
-  while (isDigit(sql.charCodeAt(digitsStart - 1))) digitsStart--;
+const isSign = (character) =>
+  character === code.plus || character === code.dash;
 
-  const before = sql.charCodeAt(digitsStart - 1);
+const isHexDigit = (character) =>
+  isDigit(character) ||
+  (character >= code.uppercaseA && character <= code.uppercaseF) ||
+  (character >= code.lowercaseA && character <= code.lowercaseF);
+
+const isBinaryDigit = (character) =>
+  character === code.zero || character === code.one;
+
+const isHostnameCharacter = (character) =>
+  isDigit(character) ||
+  isLetter(character) ||
+  character === code.dot ||
+  character === code.underscore ||
+  character === code.dollar;
+
+/** Whether the character at the position may belong to a name, a number, a separator `.`, or a variable: an exponent's sign counts after `e` or `E`. */
+const isWordCharacter = (sql, position) => {
+  const character = sql.charCodeAt(position);
 
   return (
-    digitsStart < dot &&
-    !isIdentifierCharacter(before) &&
-    before !== code.dot &&
-    before !== code.at
+    isIdentifierCharacter(character) ||
+    character === code.dot ||
+    character === code.at ||
+    (isSign(character) && isExponent(sql.charCodeAt(position - 1)))
   );
+};
+
+const endOfRun = (sql, start, belongs) => {
+  let end = start;
+
+  while (belongs(sql.charCodeAt(end))) end++;
+
+  return end;
+};
+
+const identifierEnd = (sql, start) =>
+  endOfRun(sql, start, isIdentifierCharacter);
+
+// After a name, a `.` that a name character follows is a separator, and the name after it is read with no keyword and no dollar-quoted text
+const separatedNamesEnd = (sql, nameEnd) => {
+  let end = nameEnd;
+
+  while (
+    sql.charCodeAt(end) === code.dot &&
+    isIdentifierCharacter(sql.charCodeAt(end + 1))
+  )
+    end = identifierEnd(sql, end + 1);
+
+  return end;
+};
+
+// MY_LEX_REAL: digits, then an exponent with an optional sign and digits, where MY_LEX_CHAR reads a character other than a digit after the exponent as a token of its own
+const realEnd = (sql, fractionStart) => {
+  const fractionEnd = endOfRun(sql, fractionStart, isDigit);
+
+  if (!isExponent(sql.charCodeAt(fractionEnd))) return fractionEnd;
+
+  const exponentStart = isSign(sql.charCodeAt(fractionEnd + 1))
+    ? fractionEnd + 2
+    : fractionEnd + 1;
+
+  return isDigit(sql.charCodeAt(exponentStart))
+    ? endOfRun(sql, exponentStart, isDigit)
+    : exponentStart + 1;
+};
+
+// MY_LEX_NUMBER_IDENT: a hex or binary number, an integer, a decimal, or a number with an exponent, unless a name character follows, which makes the whole a name
+const numberEnd = (sql, start) => {
+  const radix = sql.charCodeAt(start + 1);
+
+  if (
+    sql.charCodeAt(start) === code.zero &&
+    (radix === code.lowercaseX || radix === code.lowercaseB)
+  ) {
+    const digitsEnd = endOfRun(
+      sql,
+      start + 2,
+      radix === code.lowercaseX ? isHexDigit : isBinaryDigit
+    );
+
+    return digitsEnd > start + 2 &&
+      !isIdentifierCharacter(sql.charCodeAt(digitsEnd))
+      ? digitsEnd
+      : separatedNamesEnd(sql, identifierEnd(sql, digitsEnd));
+  }
+
+  const digitsEnd = endOfRun(sql, start, isDigit);
+  const after = sql.charCodeAt(digitsEnd);
+
+  if (after === code.dot) return realEnd(sql, digitsEnd + 1);
+  if (!isIdentifierCharacter(after)) return digitsEnd;
+  if (isExponent(after)) {
+    const exponentStart = isSign(sql.charCodeAt(digitsEnd + 1))
+      ? digitsEnd + 2
+      : digitsEnd + 1;
+
+    if (isDigit(sql.charCodeAt(exponentStart)))
+      return endOfRun(sql, exponentStart, isDigit);
+  }
+
+  return separatedNamesEnd(sql, identifierEnd(sql, digitsEnd + 1));
+};
+
+// MY_LEX_USER_END, MY_LEX_HOSTNAME, MY_LEX_SYSTEM_VAR, and MY_LEX_IDENT_OR_KEYWORD: `@` before a quote or a backtick stands alone, `@@` reads a system variable, with a separator `.` after it, and a lone `@` the letters, digits, `.`, `_`, and `$` after it
+const variableEnd = (sql, at) => {
+  const next = sql.charCodeAt(at + 1);
+
+  if (
+    next === code.singleQuote ||
+    next === code.doubleQuote ||
+    next === code.backtick
+  )
+    return at + 1;
+  if (next !== code.at) return endOfRun(sql, at + 1, isHostnameCharacter);
+  if (sql.charCodeAt(at + 2) === code.backtick) return at + 2;
+
+  const nameEnd = identifierEnd(sql, at + 2);
+
+  if (sql.charCodeAt(nameEnd) !== code.dot) return nameEnd;
+
+  return isIdentifierCharacter(sql.charCodeAt(nameEnd + 1))
+    ? separatedNamesEnd(sql, nameEnd)
+    : nameEnd + 1;
+};
+
+// Where the token that starts at the position ends and the next one starts, with each name that a separator `.` joins to it
+const tokenEnd = (sql, start) => {
+  const character = sql.charCodeAt(start);
+
+  if (isDigit(character)) return numberEnd(sql, start);
+  if (character === code.dot && isDigit(sql.charCodeAt(start + 1)))
+    return realEnd(sql, start + 1);
+  if (
+    character === code.dot &&
+    isIdentifierCharacter(sql.charCodeAt(start + 1))
+  )
+    return separatedNamesEnd(sql, start);
+  if (character === code.at) return variableEnd(sql, start);
+  if (isIdentifierCharacter(character))
+    return separatedNamesEnd(sql, identifierEnd(sql, start));
+
+  return start + 1;
+};
+
+/**
+ * Whether the lexer of MySQL 8.4 and 9.7 starts a token at the `$`, read from the start of the names, numbers, separators, and variables right before it, which `lastContextEnd`, the end of the string, quoted name, comment, or dollar-quoted text before them, bounds.
+ *
+ * MY_LEX_NUMBER_IDENT and MY_LEX_IDENT_START, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1676-L1763 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1695-L1782: digits that a name character follows, `$` included, make a name, `0x` and `0b` numbers included, except a number with an exponent, `1e5` or `1e+5`, which ends with the digits of its exponent. MY_LEX_INT_OR_REAL and MY_LEX_REAL, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1805-L1828 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1824-L1847: digits that a `.` follows are a decimal, with the digits and the exponent after the `.`, and MY_LEX_REAL_OR_POINT, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2092-L2099 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2111-L2118, reads a `.` that starts a token as a decimal when a digit follows it, so a `$` after a number starts a token. A decimal's exponent with no digit after it, as in `1.e$`, leaves the character there to MY_LEX_CHAR, which reads it as a token of its own, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1502-L1532 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1520-L1550. Otherwise the `.` is a separator, MY_LEX_IDENT_SEP, which has the lexer read a name character after it as the start of a name, never of dollar-quoted text, as it does after a name, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1611-L1612, https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1660-L1674, and https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1753-L1754, 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1629-L1630, https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1679-L1693, and https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1772-L1773. A variable after `@` reads the `$` after it, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2100-L2158 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2119-L2177. get_token gives back the character that ends each token, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L976-L978 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L990-L992.
+ */
+const startsToken = (sql, dollar, lastContextEnd) => {
+  let position = dollar;
+
+  while (position > lastContextEnd && isWordCharacter(sql, position - 1))
+    position--;
+
+  while (position < dollar) position = tokenEnd(sql, position);
+
+  return position === dollar;
 };
 
 const tagEndOf = (sql, dollar) => {
@@ -176,17 +364,9 @@ const closingTagEnd = (sql, opener, tagEnd) => {
   return -1;
 };
 
-// MY_LEX_IDENT_OR_DOLLAR_QUOTED_TEXT: a `$` that starts a token opens text when a tag of name characters and a `$` follow it, and reads as a name otherwise, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2160-L2191 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2179-L2210, where 8.0.46 reads it as a name, https://github.com/mysql/mysql-server/blob/mysql-8.0.46/sql/sql_lex.cc#L1485-L1489. A `$` after a name character or `@` belongs to the name or variable that token reads, and so does a `$` after a `.` read as a separator, MY_LEX_IDENT_SEP, which reads the name character after it as the start of a name, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1660-L1674 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1679-L1693: the lexer reads a `.` so after a name, https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1611-L1612 and https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1753-L1754, after a system variable, https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2144, and where a token starts with a `.` that no digit follows, after a quoted name included, https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2092-L2098, 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1629-L1630, https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1772-L1773, https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2163, and https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2111-L2117
+// MY_LEX_IDENT_OR_DOLLAR_QUOTED_TEXT: a `$` that starts a token opens text when a tag of name characters and a `$` follow it, and reads as a name otherwise, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2160-L2191 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2179-L2210, where 8.0.46 reads it as a name, https://github.com/mysql/mysql-server/blob/mysql-8.0.46/sql/sql_lex.cc#L1485-L1489
 const serverDollarQuotedTextEnd = (sql, dollar, lastContextEnd) => {
-  const before = sql.charCodeAt(dollar - 1);
-
-  if (
-    dollar !== lastContextEnd &&
-    (isIdentifierCharacter(before) ||
-      before === code.at ||
-      (before === code.dot && !isDecimalPoint(sql, dollar - 1)))
-  )
-    return -1;
+  if (!startsToken(sql, dollar, lastContextEnd)) return -1;
 
   const tagEnd = tagEndOf(sql, dollar);
 
@@ -218,8 +398,18 @@ const holdsContextDelimiter = (sql, start, end) => {
   return false;
 };
 
+// README, Dollar-quoted text: a `$tag$` right after a digit, a dot, or a character outside ASCII, or with a character outside ASCII in its tag, may start text on one server and not on another, and toPositional throws for a placeholder past it
+const divergentDollarSign = Symbol('divergent dollar sign');
+
+const holdsNonAscii = (sql, start, end) => {
+  for (let position = start; position < end; position++)
+    if (sql.charCodeAt(position) >= code.firstNonAscii) return true;
+
+  return false;
+};
+
 /**
- * The dollar-quoted text that the README says the package reads at the `$`, or null when the `$` is part of a name: where it ends, the end of the query when it never closes, and whether servers read the rest of the query differently, after a `$tag$` right after a digit, a dot, or a character outside ASCII, or with a character outside ASCII in its tag, or after text that holds a quote, a backtick, `#`, `--` followed by whitespace, `/*`, or `*\/`.
+ * What the README says the package reads at the `$`. Null when the `$` starts no text: right after a letter, `_`, `@`, or another `$` that ends no text, or with no tag and `$` after it. `divergentDollarSign` when servers may disagree on whether it starts text. Otherwise the text it starts, with where the text ends, the end of the query when it never closes, and whether servers read the rest of the query differently after it, for text that holds a quote, a backtick, `#`, `--` followed by whitespace, `/*`, or `*\/`.
  */
 const packageDollarQuotedText = (sql, dollar, lastTextEnd) => {
   const before = sql.charCodeAt(dollar - 1);
@@ -237,26 +427,20 @@ const packageDollarQuotedText = (sql, dollar, lastTextEnd) => {
   const tagEnd = tagEndOf(sql, dollar);
 
   if (tagEnd === -1) return null;
+  if (
+    holdsNonAscii(sql, dollar + 1, tagEnd) ||
+    (!followsText &&
+      (isDigit(before) || before === code.dot || before >= code.firstNonAscii))
+  )
+    return divergentDollarSign;
 
   const closedAt = closingTagEnd(sql, dollar, tagEnd);
-  const holdsNonAscii = [...sql.slice(dollar + 1, tagEnd)].some(
-    (character) => character.charCodeAt(0) >= code.firstNonAscii
-  );
-  const followsNumber =
-    !followsText &&
-    (isDigit(before) || before === code.dot || before >= code.firstNonAscii);
 
   return {
     end: closedAt === -1 ? sql.length : closedAt,
     divergesAfter:
-      holdsNonAscii ||
-      followsNumber ||
-      (closedAt !== -1 &&
-        holdsContextDelimiter(
-          sql,
-          tagEnd + 1,
-          closedAt - (tagEnd - dollar) - 1
-        )),
+      closedAt !== -1 &&
+      holdsContextDelimiter(sql, tagEnd + 1, closedAt - (tagEnd - dollar) - 1),
   };
 };
 
@@ -400,7 +584,7 @@ export const serverReading = (
 };
 
 /**
- * Reads a template as the server does. Returns the positions of the `?` it reads as parameters, the spans of the executable comments and hints it skips, with the marker of each and the version of each that is not reversed, where it reads the opener of an executable comment or hint, where it ends a comment, which of those comments do not nest and open in SQL, which ends it reads SQL after, where it opens a comment nested in a skipped one, and the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text.
+ * Reads a template as the server does. Returns the positions of the `?` it reads as parameters, the spans of the executable comments and hints it skips, with the marker of each and the version of each that is not reversed, where it reads the opener of an executable comment or hint, where it ends a comment, which of those comments do not nest and open in SQL, which ends it reads SQL after, where it opens a comment nested in a skipped one, and the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text, and the first quote that a string it reads holds after an odd number of backslashes.
  *
  * A `?` outside strings, names, and comments is a parameter, PARAM_MARKER, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1475-L1476 to 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1547-L1548, MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2093-L2102 to 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2104-L2113, unless a name character follows it, where the server rejects the query. A comment that runs is read as SQL and ends at the first `*\/` read as SQL, MY_LEX_END_LONG_COMMENT, which keeps one flag for it, so a comment that runs inside another adds no level, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1997-L2027 to 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2052-L2080, MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2525-L2540 to 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2593-L2608. A hint ends at its first `*\/` too: Hint_scanner::scan, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex_hints.h#L127-L134 to 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex_hints.cc#L95-L101, and consume_comment(0) before MariaDB tells a hint apart, 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2553-L2570.
  */
@@ -416,6 +600,7 @@ export const readAsServer = (sql, sqlMode, reading) => {
   const hiddenEnds = [];
   let isRunning = false;
   let lastContextEnd = 0;
+  let ambiguousQuote = Number.POSITIVE_INFINITY;
 
   for (let position = 0; position < sql.length; position++) {
     if (sql.charCodeAt(position) === code.questionMark) {
@@ -480,6 +665,10 @@ export const readAsServer = (sql, sqlMode, reading) => {
     if (end === -1) continue;
 
     collectHiddenEnds(sql, position, end, hiddenEnds);
+    ambiguousQuote = Math.min(
+      ambiguousQuote,
+      ambiguousQuoteOf(sql, position, end, reader)
+    );
     position = end - 1;
     lastContextEnd = end;
   }
@@ -493,6 +682,7 @@ export const readAsServer = (sql, sqlMode, reading) => {
     endsBeforeSql,
     nestedOpeners,
     hiddenEnds,
+    ambiguousQuote,
   };
 };
 
@@ -525,16 +715,22 @@ const endSkippedByEveryMariaDb = (sql, start) => {
   return -1;
 };
 
-/** The `/*M!` comment that every server ends at a `*\/` right before `*` that no comment opens before and no string, quoted name, or line comment hides, with where it ends and the positions of the `?` that a MariaDB that runs it reads, or null. */
+/** The `/*M!` comment that every server ends at a `*\/` right before `*` that no comment opens before and no string, quoted name, or line comment hides, with where it ends, the positions of the `?` that a MariaDB that runs it reads, and the first quote that a string in it holds after an odd number of backslashes, or null. */
 const plainMariaDbComment = (sql, opener, reader) => {
   const isVersioned =
     opener.digitsEnd - opener.digitsStart >= shortVersionDigits;
   const placeholders = [];
+  let ambiguousQuote = Number.POSITIVE_INFINITY;
 
   for (let position = opener.digitsEnd; position < sql.length; position++) {
     if (closesComment(sql, position))
       return sql.charCodeAt(position + 2) === code.asterisk
-        ? { start: opener.start, end: position + 2, placeholders }
+        ? {
+            start: opener.start,
+            end: position + 2,
+            placeholders,
+            ambiguousQuote,
+          }
         : null;
     if (opensComment(sql, position)) return null;
     if (sql.charCodeAt(position) === code.questionMark) {
@@ -551,6 +747,10 @@ const plainMariaDbComment = (sql, opener, reader) => {
     if (inside.includes('*/') || (isVersioned && inside.includes('/*')))
       return null;
 
+    ambiguousQuote = Math.min(
+      ambiguousQuote,
+      ambiguousQuoteOf(sql, position, end, reader)
+    );
     position = end - 1;
   }
 
@@ -570,7 +770,7 @@ const precedesCommentEnd = (sql, position, { sqlCommentEnds }) =>
 /**
  * Reads a template as the README says the package does: every executable comment and hint as SQL, so that a `*\/` ends none of them, except a `/*M!` comment that every server ends right before `*`, which it reads as MySQL's plain comment.
  *
- * With `readsDollarQuotedText`, it reads dollar-quoted text as toPositional does, and nothing past text after which servers read the rest of the query differently. With `overlaps`, the ends of the comments that servers read, it walks the template as toPositional does before it reads: it collects the slash of each `*\/*` and `/*\/` at which a server ends a comment, and reads SQL past a `*\/*`. With `template`, the query that `sql` reads with characters blanked, it ends each hint and `/*!` comment that no MariaDB runs where that query ends it. Returns the positions of the parameters, the plain `/*M!` comments with the `?` that a MariaDB that runs one reads in it, the spans of the hints and `/*!` comments that no MariaDB runs, each that opens outside the one before, the spans of the dollar-quoted text, the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text, and the overlapping slashes.
+ * With `readsDollarQuotedText`, it reads dollar-quoted text as toPositional does, and nothing past text or a `$` after which servers read the rest of the query differently. With `overlaps`, the ends of the comments that servers read, it walks the template as toPositional does before it reads: it collects the slash of each `*\/*` and `/*\/` at which a server ends a comment, and reads SQL past a `*\/*`. With `template`, the query that `sql` reads with characters blanked, it ends each hint and `/*!` comment that no MariaDB runs where that query ends it. Returns the positions of the parameters, the plain `/*M!` comments with the `?` that a MariaDB that runs one reads in it, the spans of the hints and `/*!` comments that no MariaDB runs, each that opens outside the one before, the spans of the dollar-quoted text, the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text, the overlapping slashes, and the first quote that a string it reads holds after an odd number of backslashes.
  */
 export const readAsPackage = (
   sql,
@@ -586,6 +786,7 @@ export const readAsPackage = (
   const overlappingSlashes = [];
   let lastTextEnd = -1;
   let skippedByEveryMariaDbUntil = 0;
+  let ambiguousQuote = Number.POSITIVE_INFINITY;
 
   for (let position = 0; position < sql.length; position++) {
     if (sql.charCodeAt(position) === code.questionMark) {
@@ -623,7 +824,13 @@ export const readAsPackage = (
         continue;
       }
 
-      if (mariaDbComment !== null) plainMariaDbComments.push(mariaDbComment);
+      if (mariaDbComment !== null) {
+        plainMariaDbComments.push(mariaDbComment);
+        ambiguousQuote = Math.min(
+          ambiguousQuote,
+          mariaDbComment.ambiguousQuote
+        );
+      }
 
       position =
         (mariaDbComment?.end ?? plainCommentEnd(sql, position + 2)) - 1;
@@ -633,6 +840,7 @@ export const readAsPackage = (
     if (readsDollarQuotedText && sql.charCodeAt(position) === code.dollar) {
       const text = packageDollarQuotedText(sql, position, lastTextEnd);
 
+      if (text === divergentDollarSign) break;
       if (text !== null) {
         dollarQuotedTexts.push({ start: position, end: text.end });
         collectHiddenEnds(sql, position, text.end, hiddenEnds);
@@ -650,6 +858,10 @@ export const readAsPackage = (
     if (end === -1) continue;
 
     collectHiddenEnds(sql, position, end, hiddenEnds);
+    ambiguousQuote = Math.min(
+      ambiguousQuote,
+      ambiguousQuoteOf(sql, position, end, reader)
+    );
     position = end - 1;
   }
 
@@ -660,6 +872,7 @@ export const readAsPackage = (
     dollarQuotedTexts,
     hiddenEnds,
     overlappingSlashes,
+    ambiguousQuote,
   };
 };
 
@@ -673,10 +886,14 @@ const blankCharactersAt = (sql, positions) => {
 };
 
 /**
- * Reads a template as the README says toPositional does: as the package does, with dollar-quoted text, and again with the slash of each overlap in `overlappingSlashes` blanked, where a server that ends a comment there reads SQL. It converts the placeholders of both readings.
+ * Reads a template as the package does, with the options of readAsPackage, and again with the slash of each overlap in `overlappingSlashes` blanked, as a server that ends a comment there and reads SQL after it does, and merges both readings.
  */
-export const readAsToPositional = (sql, sqlMode, overlappingSlashes) => {
-  const options = { readsDollarQuotedText: true };
+export const readAcrossOverlaps = (
+  sql,
+  sqlMode,
+  overlappingSlashes,
+  options = {}
+) => {
   const asPackage = readAsPackage(sql, sqlMode, options);
 
   if (overlappingSlashes.length === 0) return asPackage;
@@ -695,8 +912,18 @@ export const readAsToPositional = (sql, sqlMode, overlappingSlashes) => {
     dollarQuotedTexts: merged('dollarQuotedTexts'),
     hiddenEnds: merged('hiddenEnds'),
     overlappingSlashes,
+    ambiguousQuote: Math.min(
+      asPackage.ambiguousQuote,
+      pastOverlaps.ambiguousQuote
+    ),
   };
 };
+
+/** Reads a template as the README says toPositional does: with dollar-quoted text, across the overlaps, and converts the placeholders of both readings. */
+export const readAsToPositional = (sql, sqlMode, overlappingSlashes) =>
+  readAcrossOverlaps(sql, sqlMode, overlappingSlashes, {
+    readsDollarQuotedText: true,
+  });
 
 /** Where a server that ends a comment at the overlapping slash ends it: the `*` of a `*\/*`, or the `*` after the slash of a `/*\/`. */
 export const commentEndAt = (sql, slash) =>

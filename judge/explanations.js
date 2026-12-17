@@ -2,6 +2,7 @@ import {
   commentEndAt,
   isInside,
   overlapLimit,
+  readAcrossOverlaps,
   readAsPackage,
   readAsServer,
   readAsToPositional,
@@ -21,11 +22,11 @@ export const explanations = [
   },
   {
     kind: 'past a delimiter in dollar-quoted text',
-    rule: 'Dollar-quoted text: a `*/` in such text ends the comment for a server that does not read the text, and a `/*` nests one in a versioned comment that it skips, so toPositional throws for a placeholder past it that both that server and format read',
+    rule: 'Dollar-quoted text: inside an optimizer hint, or an executable comment that a server may skip, a `*/` in such text ends the comment for a server that does not read the text, and a `/*` nests one in a versioned comment that it skips, so toPositional throws for a placeholder past it that both that server and format read',
   },
   {
     kind: 'in dollar-quoted text',
-    rule: 'Dollar-quoted text: toPositional leaves the placeholders inside dollar-quoted text as written',
+    rule: 'Dollar-quoted text: toPositional leaves the placeholders inside dollar-quoted text as written, and text that never closes runs to the end of the query',
   },
   {
     kind: 'in skipped comments',
@@ -40,23 +41,6 @@ const everyVersion = [
   serverReading('MariaDB', 0),
   serverReading('MariaDB', 999_999, { skipsMySqlOnlyVersions: false }),
 ];
-
-/** The first quote right after an odd number of backslashes, which ends a string in one SQL mode and not in the other, or Infinity. */
-const quoteAfterOddBackslashes = (sql, { ansiQuotes }) => {
-  for (let position = 1; position < sql.length; position++) {
-    const character = sql[position];
-
-    if (character !== "'" && (character !== '"' || ansiQuotes)) continue;
-
-    let backslashes = 0;
-
-    while (sql[position - 1 - backslashes] === '\\') backslashes++;
-
-    if (backslashes % 2 === 1) return position;
-  }
-
-  return Number.POSITIVE_INFINITY;
-};
 
 const sameList = (left, right) =>
   left.length === right.length &&
@@ -125,7 +109,7 @@ const refusalOf = (
 };
 
 /**
- * Reads the template as every server and as the package do, once for every server and both readers. Returns each server's reading, the README's readings of format and toPositional, the first `?` for which the README says each reader refuses the template, where the README stops vouching that the package reads as servers do past an overlap, and, when the package reads backslash escapes otherwise than the servers, the first quote the two modes read differently.
+ * Reads the template as every server and as the package do, once for every server and both readers. Returns each server's reading, the README's readings of format and toPositional, the first `?` for which the README says each reader refuses the template, where the README stops vouching that the package reads as servers do past an overlap, the spans of the hints and executable comments that a server of some version skips, the `?` that format reads, also as a server that reads SQL past each overlap does, and whether the package reads backslash escapes otherwise than the servers.
  */
 export const readTemplate = (
   template,
@@ -154,6 +138,13 @@ export const readTemplate = (
     packageMode,
     overlappingSlashes
   );
+  const formatAcrossOverlaps = readAcrossOverlaps(
+    template,
+    packageMode,
+    overlappingSlashes
+  );
+  const readsBackslashesOtherwise =
+    packageMode.noBackslashEscapes && !serverMode.noBackslashEscapes;
   const refusalContext = {
     format,
     toPositional,
@@ -180,10 +171,9 @@ export const readTemplate = (
       ),
     },
     limit: overlapLimit(template, servers, [format, toPositional]),
-    ambiguousQuote:
-      packageMode.noBackslashEscapes && !serverMode.noBackslashEscapes
-        ? quoteAfterOddBackslashes(template, packageMode)
-        : Number.POSITIVE_INFINITY,
+    skippable: [...servers, ...versions].flatMap(({ skipped }) => skipped),
+    readByFormatAcrossOverlaps: new Set(formatAcrossOverlaps.positions),
+    readsBackslashesOtherwise,
   };
 };
 
@@ -209,9 +199,27 @@ export const explain = (read, { reader, server }, observed, serverCount) => {
 
   const readByPackage = new Set(observed);
   const readByServer = new Set(serverRead.positions);
+  const isInText = (position) =>
+    packageRead.dollarQuotedTexts.some((span) => isInside(position, span));
+  const delimitersInText = [
+    ...serverRead.commentEnds,
+    ...serverRead.nestedOpeners,
+  ].filter((delimiter) =>
+    packageRead.dollarQuotedTexts.some(
+      (text) =>
+        isInside(delimiter, text) &&
+        read.skippable.some(
+          (comment) =>
+            isInside(text.start, comment) && isInside(delimiter, comment)
+        )
+    )
+  );
+  const ambiguousQuote = read.readsBackslashesOtherwise
+    ? Math.min(packageRead.ambiguousQuote, serverRead.ambiguousQuote)
+    : Number.POSITIVE_INFINITY;
   const limitFor = (position) => {
     if (position > read.limit) return 'past a second overlap or a hidden end';
-    if (position > read.ambiguousQuote)
+    if (position > ambiguousQuote)
       return 'past a quote the SQL modes read differently';
 
     return null;
@@ -221,19 +229,11 @@ export const explain = (read, { reader, server }, observed, serverCount) => {
       ? 'in skipped comments'
       : limitFor(position);
   const ruleForServerOnly = (position) => {
-    if (packageRead.dollarQuotedTexts.some((span) => isInside(position, span)))
-      return 'in dollar-quoted text';
-    if (
-      !read.format.positions.includes(position) &&
-      [...serverRead.commentEnds, ...serverRead.nestedOpeners].some(
-        (delimiter) =>
-          delimiter < position &&
-          packageRead.dollarQuotedTexts.some((span) =>
-            isInside(delimiter, span)
-          )
-      )
-    )
-      return 'past a delimiter in dollar-quoted text';
+    if (delimitersInText.some((delimiter) => delimiter < position))
+      return read.readByFormatAcrossOverlaps.has(position)
+        ? limitFor(position)
+        : 'past a delimiter in dollar-quoted text';
+    if (isInText(position)) return 'in dollar-quoted text';
 
     return limitFor(position);
   };
