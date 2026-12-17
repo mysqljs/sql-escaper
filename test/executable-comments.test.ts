@@ -2563,6 +2563,33 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
     });
 });
 
+describe('MariaDB executable comments: a comment that */* ends inside an optimizer hint is the plain comment that every server reads', () => {
+  const accepted = [
+    {
+      name: 'with no */* after it',
+      sql: 'SELECT 1 /*+ a /*M! + ? */* 4',
+    },
+    {
+      name: 'before a second */*',
+      sql: 'SELECT 1 /*+ a /*M! , ? */* 2 /*!80000 , 3 */* 4',
+    },
+  ];
+
+  for (const { name, sql } of accepted)
+    it(`should leave a value over for a placeholder inside a comment in an optimizer hint ${name}`, () => {
+      const actual = format(sql, ['x']);
+
+      assert.strictEqual(actual, sql);
+    });
+
+  for (const { name, sql } of accepted)
+    it(`should convert in toPositional no placeholder inside a comment in an optimizer hint ${name}`, () => {
+      const actual = toPositional(sql, [7]);
+
+      assert.deepStrictEqual(actual, { sql, values: [] });
+    });
+});
+
 describe('MariaDB executable comments: past a */* or /*/ at which MariaDB ends a comment, a placeholder inside a comment that */* ends is rejected', () => {
   const rejectedInToPositional = [
     {

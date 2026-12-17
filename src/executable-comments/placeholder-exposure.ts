@@ -819,11 +819,10 @@ export const commentReading = {
       : pastSlash;
   },
 
-  // The opener of the first /*M! comment that `reading` holds as the plain comment MySQL reads, since it ends right before *, with a placeholder inside, or -1: a MariaDB version runs that comment and reads the placeholder as SQL, unless every MariaDB skips a comment around it, which ends where the query ends it, or reads an optimizer hint around it past `hintsSkippedFrom` as a comment
+  // The opener of the first /*M! comment that `reading` holds as the plain comment MySQL reads, since it ends right before *, with a placeholder inside, or -1: a MariaDB version runs that comment and reads the placeholder as SQL, unless every MariaDB skips a comment or an optimizer hint around it, which ends where the query ends it
   findPlainMariaDbCommentIn: (
     sql: string,
     reading: string,
-    hintsSkippedFrom: number,
     scanFlags: number
   ): number => {
     const length = sql.length;
@@ -842,8 +841,7 @@ export const commentReading = {
           skippedByMariaDbUntil = commentReading.endSkippedByMariaDb(
             sql,
             reading,
-            position,
-            position > hintsSkippedFrom
+            position
           );
 
         continue;
@@ -876,14 +874,7 @@ export const commentReading = {
   ): string | undefined => {
     if (!commentReading.mayHoldPlaceholderInPlainMariaDbComment(sql, scanFlags))
       return undefined;
-    if (
-      commentReading.findPlainMariaDbCommentIn(
-        sql,
-        sql,
-        sql.length,
-        scanFlags
-      ) !== -1
-    )
+    if (commentReading.findPlainMariaDbCommentIn(sql, sql, scanFlags) !== -1)
       return sql;
 
     const masked =
@@ -908,24 +899,19 @@ export const commentReading = {
       statesPast === readingState.outside
     );
 
-    return commentReading.findPlainMariaDbCommentIn(
-      sql,
-      reading,
-      slash,
-      scanFlags
-    ) === -1
+    return commentReading.findPlainMariaDbCommentIn(sql, reading, scanFlags) ===
+      -1
       ? undefined
       : reading;
   },
 
   /**
-   * Where the comment at `opener` ends, when every MariaDB skips it, or `opener` itself. MariaDB 10.0.7 and later skip a `/*!` comment whose version, the five digits after `!` or six when a sixth digit follows them, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A `/` opens no comment when no `*` follows it, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2412-L2417, and right after a `*` it may end a comment that MariaDB runs instead: MY_LEX_END_LONG_COMMENT, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2552-L2566. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. A skipped comment ends at its first `*\/` outside the comments nested one level in it, with no quotes or line comments: consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870. With `skipsHint`, an optimizer hint counts too: MariaDB reads it as a plain comment, which ends at its first `*\/`, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2511-L2529. `reading` holds the opener as the scan reads it.
+   * Where the comment at `opener` ends, when every MariaDB skips it, or `opener` itself. MariaDB 10.0.7 and later skip a `/*!` comment whose version, the five digits after `!` or six when a sixth digit follows them, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A `/` opens no comment when no `*` follows it, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2412-L2417, and right after a `*` it may end a comment that MariaDB runs instead: MY_LEX_END_LONG_COMMENT, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2552-L2566. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. A skipped comment ends at its first `*\/` outside the comments nested one level in it, with no quotes or line comments: consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870. Every server ends an optimizer hint at its first `*\/`, quotes included, and runs no comment inside it: MySQL's hint scanner, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex_hints.cc#L95-L101, or a plain comment where no hint may stand, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1999-L2011, and MariaDB's consume_comment(0), as a plain comment up to 11.8, 11.8.10 https://github.com/MariaDB/server/blob/mariadb-11.8.10/sql/sql_lex.cc#L2506-L2513, and as HINT_COMMENT from 12.0, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2511-L2529. `reading` holds the opener as the scan reads it.
    */
   endSkippedByMariaDb: (
     sql: string,
     reading: string,
-    opener: number,
-    skipsHint: boolean
+    opener: number
   ): number => {
     if (
       reading.charCodeAt(opener + 1) !== charCode.asterisk ||
@@ -936,8 +922,6 @@ export const commentReading = {
     const marker = reading.charCodeAt(opener + 2);
 
     if (marker === charCode.plus) {
-      if (!skipsHint) return opener;
-
       const end = sql.indexOf('*/', opener + 2);
 
       return end === -1 ? sql.length : end + 2;
@@ -994,9 +978,6 @@ export const commentReading = {
     const opener = commentReading.findPlainMariaDbCommentIn(
       sql,
       reading,
-      reading === sql
-        ? sql.length
-        : commentReading.firstBlankedSlash(sql, reading),
       scanFlags
     );
     const readingFlags = commentReading.mariaDbReadingFlags(scanFlags);
