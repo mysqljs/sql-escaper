@@ -2437,6 +2437,18 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
       name: 'whose second nested comment opens at a /*/ that no */ follows',
       sql: 'SELECT 0 /*!50700 /*M! , ? */* /*/',
     },
+    {
+      name: 'that opens right after a multiplication',
+      sql: 'SELECT 2 */*!50700 /*M! , ? */* 3 */ 4',
+    },
+    {
+      name: 'to 99999 that opens right after a multiplication',
+      sql: 'SELECT 2 */*!99999 /*M! , ? */* 3 */ 4',
+    },
+    {
+      name: 'that opens right after a multiplication, past another such comment',
+      sql: 'SELECT 2 */*!99999 /*M! , ? */* 3 */ , 4 */*!50700 /*M! , ? */* 5 */',
+    },
   ];
   const rejected = [
     {
@@ -2466,6 +2478,12 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
     {
       name: 'a MariaDB comment, which MariaDB runs',
       sql: 'SELECT 0 /*M!50700 /*M! , ? */* */',
+      position: 26,
+      opener: 19,
+    },
+    {
+      name: 'a /*!99997 comment that opens right after a multiplication, which a MariaDB with Galera runs',
+      sql: 'SELECT 2 */*!99997 /*M! , ? */* 3 */ 4',
       position: 26,
       opener: 19,
     },
@@ -2500,6 +2518,18 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
       sql: 'SELECT 0 /*+ 1 */*!50700 /*M! , ? */* 2',
       position: 32,
       opener: 25,
+    },
+    {
+      name: 'the */ of a /*! comment that every MariaDB skips, right before *!50700',
+      sql: 'SELECT 0 /*!99999 1 */*!50700 /*M! , ? */* 2',
+      position: 37,
+      opener: 30,
+    },
+    {
+      name: 'the */ of an executable comment that MariaDB runs, right before *!50700, past a /*! comment that every MariaDB skips and that opens right after a multiplication',
+      sql: 'SELECT 2 */*!99999 /*M! , ? */* 3 */ , /*!50000 4 */*!50700 /*M! , ? */* 5',
+      position: 67,
+      opener: 60,
     },
   ];
 
@@ -2572,6 +2602,10 @@ describe('MariaDB executable comments: a comment that */* ends inside an optimiz
     {
       name: 'before a second */*',
       sql: 'SELECT 1 /*+ a /*M! , ? */* 2 /*!80000 , 3 */* 4',
+    },
+    {
+      name: 'that opens right after a multiplication',
+      sql: 'SELECT 2 */*+ /*M! , ? */* 3',
     },
   ];
 

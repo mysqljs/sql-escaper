@@ -847,6 +847,14 @@ export const commentReading = {
     return placeholder === -1 ? -1 : bodyStart + placeholder;
   },
 
+  createMariaDbReader: (reading: string, scanFlags: number): CommentReader =>
+    createCommentReader(
+      reading,
+      commentReading.mariaDbReadingFlags(scanFlags) |
+        scanFlag.reportAmbiguousQuote,
+      indexOfExecutableCommentOpener(reading, 0)
+    ),
+
   // The MariaDB readings that end a comment at the overlapping slash, as they read past it: at a */* every reading inside a comment, and at a /*/ only one inside a comment that does not nest
   mariaDbStatesPast: (
     sql: string,
@@ -854,12 +862,7 @@ export const commentReading = {
     scanFlags: number
   ): number => {
     const opensComment = sql.charCodeAt(slash - 1) !== charCode.asterisk;
-    const reader = createCommentReader(
-      sql,
-      commentReading.mariaDbReadingFlags(scanFlags) |
-        scanFlag.reportAmbiguousQuote,
-      indexOfExecutableCommentOpener(sql, 0)
-    );
+    const reader = commentReading.createMariaDbReader(sql, scanFlags);
 
     advanceReader(reader, opensComment ? slash : slash - 1, false);
 
@@ -896,6 +899,7 @@ export const commentReading = {
     const length = sql.length;
     const readingFlags = commentReading.mariaDbReadingFlags(scanFlags);
     let skippedByMariaDbUntil = 0;
+    let commentEndReader: CommentReader | undefined;
 
     for (let position = 0; position < length; position++) {
       const code = reading.charCodeAt(position);
@@ -905,12 +909,26 @@ export const commentReading = {
       const contextEnd = skipSqlContext(reading, position, readingFlags);
 
       if (contextEnd === -1) {
-        if (code === charCode.slash && position >= skippedByMariaDbUntil)
-          skippedByMariaDbUntil = commentReading.endSkippedByMariaDb(
-            sql,
+        if (code !== charCode.slash || position < skippedByMariaDbUntil)
+          continue;
+
+        // Right after a *, a / opens nothing where it ends a comment that a server runs or skips, or an optimizer hint: MY_LEX_END_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2552-L2566, and consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870
+        if (reading.charCodeAt(position - 1) === charCode.asterisk) {
+          commentEndReader ??= commentReading.createMariaDbReader(
             reading,
-            position
+            scanFlags
           );
+
+          advanceReader(commentEndReader, position - 1, false);
+
+          if (!isOutsideEveryComment(commentEndReader)) continue;
+        }
+
+        skippedByMariaDbUntil = commentReading.endSkippedByMariaDb(
+          sql,
+          reading,
+          position
+        );
 
         continue;
       }
@@ -974,18 +992,14 @@ export const commentReading = {
   },
 
   /**
-   * Where the comment at `opener` ends, when every MariaDB skips it, or `opener` itself. MariaDB 10.0.7 and later skip a `/*!` comment whose version, the five digits after `!` or six when a sixth digit follows them, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A `/` opens no comment when no `*` follows it, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2412-L2417, and right after a `*` it may end a comment that MariaDB runs instead: MY_LEX_END_LONG_COMMENT, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2552-L2566. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. A skipped comment ends at its first `*\/` outside the comments nested one level in it, with no quotes or line comments: consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870. Every server ends an optimizer hint at its first `*\/`, quotes included, and runs no comment inside it: MySQL's hint scanner, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex_hints.cc#L95-L101, or a plain comment where no hint may stand, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1999-L2011, and MariaDB's consume_comment(0), as a plain comment up to 11.8, 11.8.10 https://github.com/MariaDB/server/blob/mariadb-11.8.10/sql/sql_lex.cc#L2506-L2513, and as HINT_COMMENT from 12.0, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2511-L2529. `reading` holds the opener as the scan reads it.
+   * Where the comment at `opener` ends, when every MariaDB skips it, or `opener` itself. MariaDB 10.0.7 and later skip a `/*!` comment whose version, the five digits after `!` or six when a sixth digit follows them, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A `/` opens no comment when no `*` follows it, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2412-L2417. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. A skipped comment ends at its first `*\/` outside the comments nested one level in it, with no quotes or line comments: consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870. Every server ends an optimizer hint at its first `*\/`, quotes included, and runs no comment inside it: MySQL's hint scanner, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex_hints.cc#L95-L101, or a plain comment where no hint may stand, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1999-L2011, and MariaDB's consume_comment(0), as a plain comment up to 11.8, 11.8.10 https://github.com/MariaDB/server/blob/mariadb-11.8.10/sql/sql_lex.cc#L2506-L2513, and as HINT_COMMENT from 12.0, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2511-L2529. `reading` holds the opener as the scan reads it.
    */
   endSkippedByMariaDb: (
     sql: string,
     reading: string,
     opener: number
   ): number => {
-    if (
-      reading.charCodeAt(opener + 1) !== charCode.asterisk ||
-      reading.charCodeAt(opener - 1) === charCode.asterisk
-    )
-      return opener;
+    if (reading.charCodeAt(opener + 1) !== charCode.asterisk) return opener;
 
     const marker = reading.charCodeAt(opener + 2);
 
