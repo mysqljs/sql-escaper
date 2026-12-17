@@ -42,7 +42,14 @@ import {
   nextOpenerFrom,
   readAt,
 } from './reader.js';
-import { NESTING_STATES, SKIPPING_STATES } from './reading-states.js';
+import {
+  endComments,
+  NESTING_STATES,
+  NON_NESTING_SKIPPING_STATES,
+  readingState,
+  SKIPPING_STATES,
+  TOKENIZING_STATES,
+} from './reading-states.js';
 import { serverReading } from './server-reading.js';
 import { passSkippingReadings } from './skipped-text.js';
 import { stackedSkipperNests } from './stacked-comments.js';
@@ -365,6 +372,16 @@ export const commentReading = {
   blankSlashStar: (maskedSql: string, slash: number): string =>
     maskedSql.slice(0, slash + 3) + ' ' + maskedSql.slice(slash + 4),
 
+  // The first overlapping slash of a mask that blanked at least one
+  firstBlankedSlash: (sql: string, maskedSql: string): number => {
+    let slash = indexOfExecutableCommentOpener(sql, 0);
+
+    while (maskedSql.charCodeAt(slash) !== charCode.space)
+      slash = sql.indexOf('/', slash + 1);
+
+    return slash;
+  },
+
   // Whether a server that ends a comment at the first overlapping slash, a /*/ right before *, reads as SQL a placeholder past `start` that format leaves without a value, for a mask that blanked at least one slash
   leavesPlaceholderPastSlashStar: (
     sql: string,
@@ -372,10 +389,7 @@ export const commentReading = {
     start: number,
     modeFlags: number
   ): boolean => {
-    let slash = indexOfExecutableCommentOpener(sql, 0);
-
-    while (maskedSql.charCodeAt(slash) !== charCode.space)
-      slash = sql.indexOf('/', slash + 1);
+    const slash = commentReading.firstBlankedSlash(sql, maskedSql);
 
     return (
       commentReading.opensSlashStar(sql, slash) &&
@@ -764,30 +778,72 @@ export const commentReading = {
     return placeholder === -1 ? -1 : bodyStart + placeholder;
   },
 
-  // The opener of the first /*M! comment that the scan reads as the plain comment MySQL reads, since the comment ends right before *, and that holds a placeholder, or -1: a MariaDB version runs that comment and reads the placeholder as SQL, unless every MariaDB skips a comment around it
-  findPlainMariaDbCommentWithPlaceholder: (
+  // The MariaDB readings that end a comment at the overlapping slash, as they read past it: at a */* every reading inside a comment, and at a /*/ only one inside a comment that does not nest
+  mariaDbStatesPast: (
     sql: string,
+    slash: number,
     scanFlags: number
   ): number => {
-    if (!commentReading.mayHoldPlaceholderInPlainMariaDbComment(sql, scanFlags))
-      return -1;
+    const opensComment = sql.charCodeAt(slash - 1) !== charCode.asterisk;
+    const reader = createCommentReader(
+      sql,
+      (scanFlags & ~scanFlag.skipDollarQuotedText) |
+        scanFlag.reportAmbiguousQuote |
+        scanFlag.readAmbiguousQuoteInMode,
+      indexOfExecutableCommentOpener(sql, 0)
+    );
 
+    advanceReader(reader, opensComment ? slash : slash - 1, false);
+
+    return endComments(
+      reader.mariaDbStates &
+        (opensComment ? NON_NESTING_SKIPPING_STATES : ~readingState.outside)
+    );
+  },
+
+  // The query as a MariaDB reading that ends a comment at the overlapping slash reads it up to a second one: with that slash blanked, and the * it reads as SQL right after a /*/, or, when it reads outside every comment, the * of a */ right after a */*
+  readPastOverlap: (
+    sql: string,
+    slash: number,
+    readsOutside: boolean
+  ): string => {
+    const pastSlash = sql.slice(0, slash) + ' ' + sql.slice(slash + 1);
+
+    if (commentReading.opensSlashStar(sql, slash))
+      return commentReading.blankSlashStar(pastSlash, slash);
+
+    return readsOutside &&
+      sql.charCodeAt(slash - 1) === charCode.asterisk &&
+      sql.charCodeAt(slash + 2) === charCode.slash
+      ? pastSlash.slice(0, slash + 1) + ' ' + pastSlash.slice(slash + 2)
+      : pastSlash;
+  },
+
+  // The opener of the first /*M! comment that `reading` holds as the plain comment MySQL reads, since it ends right before *, with a placeholder inside, or -1: a MariaDB version runs that comment and reads the placeholder as SQL, unless every MariaDB skips a comment around it, which ends where the query ends it, or reads an optimizer hint around it past `hintsSkippedFrom` as a comment
+  findPlainMariaDbCommentIn: (
+    sql: string,
+    reading: string,
+    hintsSkippedFrom: number,
+    scanFlags: number
+  ): number => {
     const length = sql.length;
     const readingFlags = commentReading.mariaDbReadingFlags(scanFlags);
     let skippedByMariaDbUntil = 0;
 
     for (let position = 0; position < length; position++) {
-      const code = sql.charCodeAt(position);
+      const code = reading.charCodeAt(position);
 
       if (code >= 128 || MAY_OPEN_TEXT_OR_COMMENT[code] !== 1) continue;
 
-      const contextEnd = skipSqlContext(sql, position, readingFlags);
+      const contextEnd = skipSqlContext(reading, position, readingFlags);
 
       if (contextEnd === -1) {
         if (code === charCode.slash && position >= skippedByMariaDbUntil)
           skippedByMariaDbUntil = commentReading.endSkippedByMariaDb(
             sql,
-            position
+            reading,
+            position,
+            position > hintsSkippedFrom
           );
 
         continue;
@@ -796,9 +852,9 @@ export const commentReading = {
       if (
         code === charCode.slash &&
         position >= skippedByMariaDbUntil &&
-        hasExecutableCommentMarker(sql, position) &&
+        hasExecutableCommentMarker(reading, position) &&
         commentReading.findPlaceholderInComment(
-          sql,
+          reading,
           position,
           contextEnd,
           readingFlags
@@ -812,16 +868,81 @@ export const commentReading = {
     return -1;
   },
 
-  /**
-   * Where the comment at `opener` ends, when every MariaDB skips it, or `opener` itself. MariaDB 10.0.7 and later skip a `/*!` comment whose version, the five digits after `!` or six when a sixth digit follows them, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A `/` opens no comment when no `*` follows it, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2412-L2417, and right after a `*` it may end a comment that MariaDB runs instead: MY_LEX_END_LONG_COMMENT, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2552-L2566. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. A skipped comment ends at its first `*\/` outside the comments nested one level in it, with no quotes or line comments: consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870.
-   */
-  endSkippedByMariaDb: (sql: string, opener: number): number => {
+  // The reading in which a /*M! comment that MySQL reads as plain holds a placeholder, or undefined: format's reading of the query, then the reading past the first overlapping slash of a MariaDB that ends a comment there and reads SQL after it. `maskedSql` is the caller's mask, or undefined for format's, which it computes only once format's reading holds none
+  findPlainMariaDbReading: (
+    sql: string,
+    maskedSql: string | undefined,
+    scanFlags: number
+  ): string | undefined => {
+    if (!commentReading.mayHoldPlaceholderInPlainMariaDbComment(sql, scanFlags))
+      return undefined;
     if (
-      sql.charCodeAt(opener + 1) !== charCode.asterisk ||
-      sql.charCodeAt(opener + 2) !== charCode.exclamation ||
-      sql.charCodeAt(opener - 1) === charCode.asterisk
+      commentReading.findPlainMariaDbCommentIn(
+        sql,
+        sql,
+        sql.length,
+        scanFlags
+      ) !== -1
+    )
+      return sql;
+
+    const masked =
+      maskedSql ??
+      maskOverlappingSlashes(
+        sql,
+        scanFlags,
+        indexOfExecutableCommentOpener(sql, 0),
+        false
+      );
+
+    if (masked === sql) return undefined;
+
+    const slash = commentReading.firstBlankedSlash(sql, masked);
+    const statesPast = commentReading.mariaDbStatesPast(sql, slash, scanFlags);
+
+    if ((statesPast & TOKENIZING_STATES) === 0) return undefined;
+
+    const reading = commentReading.readPastOverlap(
+      sql,
+      slash,
+      statesPast === readingState.outside
+    );
+
+    return commentReading.findPlainMariaDbCommentIn(
+      sql,
+      reading,
+      slash,
+      scanFlags
+    ) === -1
+      ? undefined
+      : reading;
+  },
+
+  /**
+   * Where the comment at `opener` ends, when every MariaDB skips it, or `opener` itself. MariaDB 10.0.7 and later skip a `/*!` comment whose version, the five digits after `!` or six when a sixth digit follows them, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A `/` opens no comment when no `*` follows it, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2412-L2417, and right after a `*` it may end a comment that MariaDB runs instead: MY_LEX_END_LONG_COMMENT, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2552-L2566. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. A skipped comment ends at its first `*\/` outside the comments nested one level in it, with no quotes or line comments: consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870. With `skipsHint`, an optimizer hint counts too: MariaDB reads it as a plain comment, which ends at its first `*\/`, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2511-L2529. `reading` holds the opener as the scan reads it.
+   */
+  endSkippedByMariaDb: (
+    sql: string,
+    reading: string,
+    opener: number,
+    skipsHint: boolean
+  ): number => {
+    if (
+      reading.charCodeAt(opener + 1) !== charCode.asterisk ||
+      reading.charCodeAt(opener - 1) === charCode.asterisk
     )
       return opener;
+
+    const marker = reading.charCodeAt(opener + 2);
+
+    if (marker === charCode.plus) {
+      if (!skipsHint) return opener;
+
+      const end = sql.indexOf('*/', opener + 2);
+
+      return end === -1 ? sql.length : end + 2;
+    }
+    if (marker !== charCode.exclamation) return opener;
 
     const versionStart = opener + 3;
     const versionEnd = Math.min(
@@ -859,20 +980,30 @@ export const commentReading = {
 
   rejectPlaceholderInPlainMariaDbComment: (
     sql: string,
+    maskedSql: string | undefined,
     scanFlags: number
   ): void => {
-    const opener = commentReading.findPlainMariaDbCommentWithPlaceholder(
+    const reading = commentReading.findPlainMariaDbReading(
       sql,
+      maskedSql,
       scanFlags
     );
 
-    if (opener === -1) return;
+    if (reading === undefined) return;
 
+    const opener = commentReading.findPlainMariaDbCommentIn(
+      sql,
+      reading,
+      reading === sql
+        ? sql.length
+        : commentReading.firstBlankedSlash(sql, reading),
+      scanFlags
+    );
     const readingFlags = commentReading.mariaDbReadingFlags(scanFlags);
     const placeholder = commentReading.findPlaceholderInComment(
-      sql,
+      reading,
       opener,
-      skipSqlContext(sql, opener, readingFlags),
+      skipSqlContext(reading, opener, readingFlags),
       readingFlags
     );
 

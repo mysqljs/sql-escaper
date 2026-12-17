@@ -105,6 +105,7 @@ export const toPositional = (
     )
       commentReading.rejectPlaceholderInPlainMariaDbComment(
         sql,
+        maskedSql,
         modeFlags | scanFlag.positionalReading
       );
 
@@ -208,6 +209,7 @@ export const toPositional = (
   )
     commentReading.rejectPlaceholderInPlainMariaDbComment(
       sql,
+      maskedSql,
       modeFlags | scanFlag.positionalReading
     );
 

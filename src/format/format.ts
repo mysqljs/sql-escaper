@@ -152,7 +152,11 @@ export const rejectValueLeftOver = (sql: string, modeFlags: number): never => {
       modeFlags,
       endOfPlaceholders(sql, modeFlags)
     );
-    commentReading.rejectPlaceholderInPlainMariaDbComment(sql, modeFlags);
+    commentReading.rejectPlaceholderInPlainMariaDbComment(
+      sql,
+      undefined,
+      modeFlags
+    );
   }
 
   const reader = createCommentReader(
@@ -454,8 +458,11 @@ const writeQuery = (
     placeholderPosition = findNextPlaceholder(sql, placeholderEnd, modeFlags);
   }
 
+  // Stays the query when format has dropped its comment reader, which it does only where no conflict, an overlapping slash included, comes before
+  let maskedSql = sql;
+
   if (valuesIndex < length && commentReader !== undefined) {
-    const maskedSql = maskOverlappingSlashes(
+    maskedSql = maskOverlappingSlashes(
       sql,
       modeFlags,
       firstExecutableCommentOpener,
@@ -492,7 +499,8 @@ const writeQuery = (
     valuesIndex < length &&
     executableOpenersScanned.plainMariaDbComments !==
       plainMariaDbCommentsBefore &&
-    commentReading.findPlainMariaDbCommentWithPlaceholder(sql, modeFlags) !== -1
+    commentReading.findPlainMariaDbReading(sql, maskedSql, modeFlags) !==
+      undefined
   )
     return undefined;
 

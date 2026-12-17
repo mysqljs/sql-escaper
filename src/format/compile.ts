@@ -454,10 +454,8 @@ const withValueLeftOverRejected =
 const holdsPlaceholderInPlainMariaDbComment = (map: SegmentMap): boolean =>
   map.firstExecutableCommentOpener !== -1 &&
   map.sql.includes('*/*', map.firstExecutableCommentOpener) &&
-  commentReading.findPlainMariaDbCommentWithPlaceholder(
-    map.sql,
-    map.modeFlags
-  ) !== -1;
+  commentReading.findPlainMariaDbReading(map.sql, undefined, map.modeFlags) !==
+    undefined;
 
 const plainWriterOf = (map: SegmentMap): typeof writeQuery => {
   if (map.ambiguousQuotePastOverlaps !== -1) return writeQueryPastOverlaps;
