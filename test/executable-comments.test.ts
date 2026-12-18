@@ -2437,6 +2437,26 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
       name: 'whose second nested comment opens at a /*/ that no */ follows',
       sql: 'SELECT 0 /*!50700 /*M! , ? */* /*/',
     },
+    {
+      name: 'that opens right after a multiplication',
+      sql: 'SELECT 2 */*!50700 /*M! , ? */* 3 */ 4',
+    },
+    {
+      name: 'to 99999 that opens right after a multiplication',
+      sql: 'SELECT 2 */*!99999 /*M! , ? */* 3 */ 4',
+    },
+    {
+      name: 'that opens right after a multiplication, past another such comment',
+      sql: 'SELECT 2 */*!99999 /*M! , ? */* 3 */ , 4 */*!50700 /*M! , ? */* 5 */',
+    },
+    {
+      name: 'that opens right after *, past a */* that ends an executable comment',
+      sql: 'SELECT 0 /*! 1 */* /* c */ */*!50700 /*M! + ? */* 3 */ 4',
+    },
+    {
+      name: 'that opens right after a multiplication, past a quote after a backslash',
+      sql: "SELECT 'a\\'' , 2 */*!99999 /*M! , ? */* 3 */ 4",
+    },
   ];
   const rejected = [
     {
@@ -2466,6 +2486,12 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
     {
       name: 'a MariaDB comment, which MariaDB runs',
       sql: 'SELECT 0 /*M!50700 /*M! , ? */* */',
+      position: 26,
+      opener: 19,
+    },
+    {
+      name: 'a /*!99997 comment that opens right after a multiplication, which a MariaDB with Galera runs',
+      sql: 'SELECT 2 */*!99997 /*M! , ? */* 3 */ 4',
       position: 26,
       opener: 19,
     },
@@ -2501,7 +2527,23 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
       position: 32,
       opener: 25,
     },
+    {
+      name: 'the */ of a /*! comment that every MariaDB skips, right before *!50700',
+      sql: 'SELECT 0 /*!99999 1 */*!50700 /*M! , ? */* 2',
+      position: 37,
+      opener: 30,
+    },
+    {
+      name: 'the */ of an executable comment that MariaDB runs, right before *!50700, past a /*! comment that every MariaDB skips and that opens right after a multiplication',
+      sql: 'SELECT 2 */*!99999 /*M! , ? */* 3 */ , /*!50000 4 */*!50700 /*M! , ? */* 5',
+      position: 67,
+      opener: 60,
+    },
   ];
+  const pastQuoteAfterBackslash =
+    "SELECT 0 /*!99999 2 */*2 , 'x\\'' /*/*/*!99999 /*M! , ? */*3 , '*/' AS c";
+  const pastQuoteAfterTwoBackslashes =
+    "SELECT 'a\\\\' , 2 */*!99999 /*M! , ? */* 3 */ 4";
 
   for (const { name, sql } of accepted)
     it(`should leave a value over for a placeholder inside a comment in a /*! comment ${name}`, () => {
@@ -2561,6 +2603,50 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
         placeholderInPlainMariaDbCommentAt(position, opener)
       );
     });
+
+  it('should reject a value left under noBackslashEscapes for a placeholder inside a comment in a /*! comment that opens right after * past a quote after a backslash, where a server in the default mode ends a comment at that */', () => {
+    assert.throws(
+      () =>
+        format(pastQuoteAfterBackslash, ['x'], { sqlMode: noBackslashEscapes }),
+      placeholderInPlainMariaDbCommentAt(53, 46)
+    );
+  });
+
+  it('should convert in toPositional under noBackslashEscapes no placeholder inside a comment in a /*! comment that opens right after a multiplication, before a quote after a backslash', () => {
+    const sql = "SELECT 2 */*!99999 /*M! , ? */* 3 */ 4 , 'a\\''";
+    const actual = toPositional(sql, [7], { sqlMode: noBackslashEscapes });
+
+    assert.deepStrictEqual(actual, { sql, values: [] });
+  });
+
+  it('should leave a value over under noBackslashEscapes for a placeholder inside a comment in a /*! comment that opens right after a multiplication, past a quote after an even number of backslashes, which both modes read alike', () => {
+    const actual = format(pastQuoteAfterTwoBackslashes, ['x'], {
+      sqlMode: noBackslashEscapes,
+    });
+
+    assert.strictEqual(actual, pastQuoteAfterTwoBackslashes);
+  });
+
+  it('should convert in toPositional under noBackslashEscapes no placeholder inside a comment in a /*! comment that opens right after a multiplication, past a quote after an even number of backslashes, which both modes read alike', () => {
+    const actual = toPositional(pastQuoteAfterTwoBackslashes, [7], {
+      sqlMode: noBackslashEscapes,
+    });
+
+    assert.deepStrictEqual(actual, {
+      sql: pastQuoteAfterTwoBackslashes,
+      values: [],
+    });
+  });
+
+  it('should reject in toPositional under noBackslashEscapes a placeholder inside a comment in a /*! comment that opens right after * past a quote after a backslash, where a server in the default mode ends a comment at that */', () => {
+    assert.throws(
+      () =>
+        toPositional(pastQuoteAfterBackslash, [7], {
+          sqlMode: noBackslashEscapes,
+        }),
+      placeholderInPlainMariaDbCommentAt(53, 46)
+    );
+  });
 });
 
 describe('MariaDB executable comments: a comment that */* ends inside an optimizer hint is the plain comment that every server reads', () => {
@@ -2572,6 +2658,10 @@ describe('MariaDB executable comments: a comment that */* ends inside an optimiz
     {
       name: 'before a second */*',
       sql: 'SELECT 1 /*+ a /*M! , ? */* 2 /*!80000 , 3 */* 4',
+    },
+    {
+      name: 'that opens right after a multiplication',
+      sql: 'SELECT 2 */*+ /*M! , ? */* 3',
     },
   ];
 

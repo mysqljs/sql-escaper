@@ -5,11 +5,9 @@ import {
   createAmbiguousQuoteChecks,
   findNextNamedOrPositional,
   readNameEnd,
+  rejectPlaceholderPastDollarSign,
 } from '../placeholders/named.js';
-import {
-  findNextSwallowed,
-  findSwallowedPlaceholder,
-} from '../placeholders/swallowed.js';
+import { findSwallowedPlaceholder } from '../placeholders/swallowed.js';
 import {
   charCode,
   MAY_OPEN_TEXT_OR_COMMENT,
@@ -29,6 +27,7 @@ import {
   holdsContextDelimiter,
 } from '../scanning/dollar-tags.js';
 import {
+  dollarSignsScanned,
   rejectAmbiguousQuote,
   skipSqlContext,
 } from '../scanning/sql-context.js';
@@ -157,7 +156,7 @@ const rejectPlaceholderPastAmbiguousQuotes = (
   return rejectExposedPlaceholder(sql, scanFlags, firstOpener, start);
 };
 
-/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, the blanking of overlapping slashes that both use, the tests for a placeholder that a server reads past the asterisk right after an overlapping slash, the check under `noBackslashEscapes` for a quote after an odd number of backslashes past those slashes, which format, a plan, and toPositional run last, and the search for a placeholder in a `/*M!` comment that MySQL reads as a plain comment and MariaDB runs. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
+/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, its last checks for a placeholder past a `$` from which servers read the rest of the query differently, the blanking of overlapping slashes that both use, the tests for a placeholder that a server reads past the asterisk right after an overlapping slash, the check under `noBackslashEscapes` for a quote after an odd number of backslashes past those slashes, which format, a plan, and toPositional run last, and the search for a placeholder in a `/*M!` comment that MySQL reads as a plain comment and MariaDB runs. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
 export const commentReading = {
   // What may open a string, an identifier, dollar-quoted text, or a comment, or end a comment: walking the characters by hand instead cost toPositional 5.5% more CPU instructions on Node for a query with an optimizer hint and an executable comment
   contextOrCommentEnd: /['"`#$]|--|\/\*|\*\//g,
@@ -274,7 +273,7 @@ export const commentReading = {
       )
     ),
 
-  holdsQuoteAfterOddBackslashes: (sql: string): boolean => {
+  indexOfQuoteAfterOddBackslashes: (sql: string): number => {
     let runStart = sql.indexOf('\\');
 
     while (runStart !== -1) {
@@ -288,12 +287,12 @@ export const commentReading = {
         ((runEnd - runStart) & 1) === 1 &&
         (code === charCode.singleQuote || code === charCode.doubleQuote)
       )
-        return true;
+        return runEnd;
 
       runStart = sql.indexOf('\\', runEnd + 1);
     }
 
-    return false;
+    return -1;
   },
 
   // Under noBackslashEscapes, the first quote after an odd number of backslashes that a server which ends a comment at a */* or /*/ reads as SQL, when a placeholder follows it in either mode, or -1. Under positionalReading, a placeholder includes a name
@@ -336,7 +335,13 @@ export const commentReading = {
     }
 
     if (stop === -1 || sql.charCodeAt(~stop) === charCode.dollar) return -1;
-    if (findSwallowedPlaceholder(maskedInMode, searchStart, inModeFlags) !== -1)
+    if (
+      commentReading.findSwallowedPastQuote(
+        maskedInMode,
+        searchStart,
+        inModeFlags
+      ) !== -1
+    )
       return ~stop;
 
     const withBackslashEscapes = readingFlags & ~sqlModeFlag.noBackslashEscapes;
@@ -346,17 +351,52 @@ export const commentReading = {
       firstOpener,
       blanksAsterisks
     );
-    const placeholderWithBackslashEscapes = findSwallowedPlaceholder(
-      maskedWithBackslashEscapes,
-      searchStart,
-      withBackslashEscapes
-    );
+    const placeholderWithBackslashEscapes =
+      commentReading.findSwallowedPastQuote(
+        maskedWithBackslashEscapes,
+        searchStart,
+        withBackslashEscapes
+      );
 
     return placeholderWithBackslashEscapes === -1 ? -1 : ~stop;
   },
 
+  // Searches past an ambiguous quote, under positionalReading as toPositional searches a masked query
+  findSwallowedPastQuote: (
+    maskedSql: string,
+    start: number,
+    modeFlags: number
+  ): number =>
+    (modeFlags & scanFlag.positionalReading) === 0
+      ? findSwallowedPlaceholder(maskedSql, start, modeFlags)
+      : commentReading.findNextSwallowedBeforeStop(maskedSql, start, modeFlags),
+
+  // The next placeholder of toPositional's search of a masked query, or -1, as at a $ from which servers read the rest of the query differently, a stop that it counts and past which, under rejectPastDollarStop, it rejects any placeholder. Apart from findNextSwallowed: one search for both made findSwallowedPlaceholder too large for V8 to inline into format's check of a value left over past a /*/*, which cost format 0.5% more CPU instructions per process on Node
+  findNextSwallowedBeforeStop: (
+    maskedSql: string,
+    start: number,
+    modeFlags: number
+  ): number => {
+    const position = findNextNamedOrPositional(
+      maskedSql,
+      start,
+      modeFlags | scanFlag.reportAmbiguousQuote
+    );
+
+    if (position >= -1) return position;
+    if (maskedSql.charCodeAt(~position) === charCode.dollar) {
+      if ((modeFlags & scanFlag.rejectPastDollarStop) !== 0)
+        rejectPlaceholderPastDollarSign(maskedSql, modeFlags, ~position);
+
+      dollarSignsScanned.swallowedStops =
+        (dollarSignsScanned.swallowedStops + 1) | 0;
+    }
+
+    return -1;
+  },
+
   rejectAmbiguousQuotePastOverlaps: (sql: string, modeFlags: number): void => {
-    if (!commentReading.holdsQuoteAfterOddBackslashes(sql)) return;
+    if (commentReading.indexOfQuoteAfterOddBackslashes(sql) === -1) return;
 
     const quote = commentReading.findAmbiguousQuotePastOverlaps(sql, modeFlags);
 
@@ -426,13 +466,14 @@ export const commentReading = {
       rejectCommentConflict(sql, commentConflict.overlappingStart, slash);
   },
 
-  // A server that ends a comment at a */* or /*/ may read the query past it differently than toPositional
+  // A server that ends a comment at a */* or /*/ may read the query past it differently than toPositional. Returns whether a search stopped at a $ from which servers read the rest of the query differently
   rejectPastOverlaps: (
     commentReader: CommentReader | undefined,
     sql: string,
     searchStopped: boolean,
     modeFlags: number
-  ): void => {
+  ): boolean => {
+    const swallowedStopsBefore = dollarSignsScanned.swallowedStops;
     const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
     const noBackslashEscapes =
       (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0;
@@ -450,6 +491,43 @@ export const commentReading = {
     }
     if (searchStopped && noBackslashEscapes)
       commentReading.rejectEscapedReadPastSlashStar(sql, inModeFlags);
+
+    return dollarSignsScanned.swallowedStops !== swallowedStopsBefore;
+  },
+
+  // Last of toPositional's checks, once a search of its masked query stopped at a $ from which servers read the rest of the query differently: the searches past the overlaps, read again to reject a placeholder past such a $, then a placeholder in a /*M! comment that no scan may have reached
+  rejectPastSwallowedStops: (
+    commentReader: CommentReader | undefined,
+    sql: string,
+    searchStopped: boolean,
+    modeFlags: number
+  ): void => {
+    commentReading.rejectPastOverlaps(
+      commentReader,
+      sql,
+      searchStopped,
+      modeFlags | scanFlag.rejectPastDollarStop
+    );
+    commentReading.rejectPlaceholderInPlainMariaDbComment(
+      sql,
+      commentReader === undefined
+        ? sql
+        : commentReading.blankOverlappingSlashes(commentReader),
+      modeFlags | scanFlag.positionalReading
+    );
+  },
+
+  // Last of toPositional's checks under noBackslashEscapes, once its search stopped at a $ from which servers read the rest of the query differently: a placeholder past that $ as a server in the default mode reads it
+  rejectPastDollarStopInDefaultMode: (checks: AmbiguousQuoteChecks): void => {
+    if (
+      checks.dollarStop !== -1 &&
+      (checks.modeFlags & sqlModeFlag.noBackslashEscapes) !== 0
+    )
+      rejectPlaceholderPastDollarSign(
+        checks.sql,
+        checks.modeFlags & ~sqlModeFlag.noBackslashEscapes,
+        checks.dollarStop
+      );
   },
 
   // Under noBackslashEscapes, a server that reads backslash escapes may reach a comment past a quote that ends no string in the declared mode
@@ -476,10 +554,14 @@ export const commentReading = {
     after: number,
     modeFlags: number
   ): number => {
-    let position = findNextSwallowed(maskedSql, 0, modeFlags);
+    let position = commentReading.findNextSwallowedBeforeStop(
+      maskedSql,
+      0,
+      modeFlags
+    );
 
     while (position !== -1 && position <= after)
-      position = findNextSwallowed(
+      position = commentReading.findNextSwallowedBeforeStop(
         maskedSql,
         commentReading.placeholderEnd(maskedSql, position),
         modeFlags
@@ -778,6 +860,14 @@ export const commentReading = {
     return placeholder === -1 ? -1 : bodyStart + placeholder;
   },
 
+  createMariaDbReader: (sql: string, scanFlags: number): CommentReader =>
+    createCommentReader(
+      sql,
+      commentReading.mariaDbReadingFlags(scanFlags) |
+        scanFlag.reportAmbiguousQuote,
+      indexOfExecutableCommentOpener(sql, 0)
+    ),
+
   // The MariaDB readings that end a comment at the overlapping slash, as they read past it: at a */* every reading inside a comment, and at a /*/ only one inside a comment that does not nest
   mariaDbStatesPast: (
     sql: string,
@@ -785,12 +875,7 @@ export const commentReading = {
     scanFlags: number
   ): number => {
     const opensComment = sql.charCodeAt(slash - 1) !== charCode.asterisk;
-    const reader = createCommentReader(
-      sql,
-      commentReading.mariaDbReadingFlags(scanFlags) |
-        scanFlag.reportAmbiguousQuote,
-      indexOfExecutableCommentOpener(sql, 0)
-    );
+    const reader = commentReading.createMariaDbReader(sql, scanFlags);
 
     advanceReader(reader, opensComment ? slash : slash - 1, false);
 
@@ -827,6 +912,8 @@ export const commentReading = {
     const length = sql.length;
     const readingFlags = commentReading.mariaDbReadingFlags(scanFlags);
     let skippedByMariaDbUntil = 0;
+    let commentEndReader: CommentReader | undefined;
+    let ambiguousQuote = NOT_SEARCHED;
 
     for (let position = 0; position < length; position++) {
       const code = reading.charCodeAt(position);
@@ -836,12 +923,34 @@ export const commentReading = {
       const contextEnd = skipSqlContext(reading, position, readingFlags);
 
       if (contextEnd === -1) {
-        if (code === charCode.slash && position >= skippedByMariaDbUntil)
-          skippedByMariaDbUntil = commentReading.endSkippedByMariaDb(
+        if (code !== charCode.slash || position < skippedByMariaDbUntil)
+          continue;
+
+        // Right after a *, a / opens nothing where it ends a comment that a server runs or skips, or an optimizer hint: MY_LEX_END_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2552-L2566, and consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870
+        if (reading.charCodeAt(position - 1) === charCode.asterisk) {
+          // Under noBackslashEscapes, a server in the default mode may read a string or a comment over that * past a quote after an odd number of backslashes
+          if (ambiguousQuote === NOT_SEARCHED)
+            ambiguousQuote =
+              (scanFlags & sqlModeFlag.noBackslashEscapes) === 0
+                ? -1
+                : commentReading.indexOfQuoteAfterOddBackslashes(reading);
+          if (ambiguousQuote !== -1 && ambiguousQuote < position) continue;
+
+          commentEndReader ??= commentReading.createMariaDbReader(
             sql,
-            reading,
-            position
+            scanFlags
           );
+
+          advanceReader(commentEndReader, position - 1, false);
+
+          if (!isOutsideEveryComment(commentEndReader)) continue;
+        }
+
+        skippedByMariaDbUntil = commentReading.endSkippedByMariaDb(
+          sql,
+          reading,
+          position
+        );
 
         continue;
       }
@@ -905,18 +1014,14 @@ export const commentReading = {
   },
 
   /**
-   * Where the comment at `opener` ends, when every MariaDB skips it, or `opener` itself. MariaDB 10.0.7 and later skip a `/*!` comment whose version, the five digits after `!` or six when a sixth digit follows them, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A `/` opens no comment when no `*` follows it, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2412-L2417, and right after a `*` it may end a comment that MariaDB runs instead: MY_LEX_END_LONG_COMMENT, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2552-L2566. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. A skipped comment ends at its first `*\/` outside the comments nested one level in it, with no quotes or line comments: consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870. Every server ends an optimizer hint at its first `*\/`, quotes included, and runs no comment inside it: MySQL's hint scanner, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex_hints.cc#L95-L101, or a plain comment where no hint may stand, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1999-L2011, and MariaDB's consume_comment(0), as a plain comment up to 11.8, 11.8.10 https://github.com/MariaDB/server/blob/mariadb-11.8.10/sql/sql_lex.cc#L2506-L2513, and as HINT_COMMENT from 12.0, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2511-L2529. `reading` holds the opener as the scan reads it.
+   * Where the comment at `opener` ends, when every MariaDB skips it, or `opener` itself. MariaDB 10.0.7 and later skip a `/*!` comment whose version, the five digits after `!` or six when a sixth digit follows them, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A `/` opens no comment when no `*` follows it, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2412-L2417. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. A skipped comment ends at its first `*\/` outside the comments nested one level in it, with no quotes or line comments: consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870. Every server ends an optimizer hint at its first `*\/`, quotes included, and runs no comment inside it: MySQL's hint scanner, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex_hints.cc#L95-L101, or a plain comment where no hint may stand, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1999-L2011, and MariaDB's consume_comment(0), as a plain comment up to 11.8, 11.8.10 https://github.com/MariaDB/server/blob/mariadb-11.8.10/sql/sql_lex.cc#L2506-L2513, and as HINT_COMMENT from 12.0, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2511-L2529. `reading` holds the opener as the scan reads it.
    */
   endSkippedByMariaDb: (
     sql: string,
     reading: string,
     opener: number
   ): number => {
-    if (
-      reading.charCodeAt(opener + 1) !== charCode.asterisk ||
-      reading.charCodeAt(opener - 1) === charCode.asterisk
-    )
-      return opener;
+    if (reading.charCodeAt(opener + 1) !== charCode.asterisk) return opener;
 
     const marker = reading.charCodeAt(opener + 2);
 

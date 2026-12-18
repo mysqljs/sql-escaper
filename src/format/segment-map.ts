@@ -192,7 +192,7 @@ export const readQuery = (sql: string, modeFlags: number): SegmentMap => {
       ambiguousQuote !== -1 ||
       firstExecutableCommentOpener === -1 ||
       (modeFlags & sqlModeFlag.noBackslashEscapes) === 0 ||
-      !commentReading.holdsQuoteAfterOddBackslashes(sql)
+      commentReading.indexOfQuoteAfterOddBackslashes(sql) === -1
         ? -1
         : commentReading.findAmbiguousQuotePastOverlaps(sql, modeFlags),
     firstValueAtDollarQuotedText: readsDollarQuotedText
