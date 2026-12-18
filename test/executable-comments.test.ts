@@ -1649,11 +1649,6 @@ describe('Executable comments: toPositional rejects the placeholders that server
       expected: { sql: 'SELECT 1 /*! $$ */ , :a', values: [] },
     },
     {
-      name: 'no name in dollar-quoted text past the /*/ that ends a MariaDB comment for MySQL, where format reads a comment and writes no value',
-      sql: 'SELECT /*M! $a$ /*/ */* */* :a',
-      expected: { sql: 'SELECT /*M! $a$ /*/ */* */* :a', values: [] },
-    },
-    {
       name: 'a name right before the /*/ that ends a MariaDB comment for MySQL, which format reads there too',
       sql: 'SELECT /*M! :b/*/* 0',
       expected: { sql: 'SELECT /*M! ?/*/* 0', values: [2] },

@@ -1,6 +1,7 @@
 import type { EscapeOptions, SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { toPositional } from '../src/index.ts';
+import { dollarQuotedCommentDelimiterAt } from './__utils__/dollarQuotedCommentDelimiterAt.ts';
 import { format } from './__utils__/format.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
 import { overlappingCommentStartAt } from './__utils__/overlappingCommentStartAt.ts';
@@ -597,6 +598,54 @@ describe('Dollar-quoted text: toPositional rejects a placeholder after text or a
       const actual = toPositional(sql, values);
 
       assert.deepStrictEqual(actual, expected);
+    });
+});
+
+describe('Dollar-quoted text: toPositional rejects a placeholder that a server reads after a */* or /*/ in text inside a comment it skips', () => {
+  const rejected: {
+    name: string;
+    sql: string;
+    values: SqlValue[] | Record<string, SqlValue>;
+    position: number;
+  }[] = [
+    {
+      name: 'a question mark after the /*/ that ends an optimizer hint inside the text',
+      sql: 'SELECT 1 /*+ ? $$ /*/ + ?',
+      values: [10, 20],
+      position: 19,
+    },
+    {
+      name: 'a question mark after the /*/ of a /*/* that ends an optimizer hint inside the text',
+      sql: 'SELECT 1 /*+ ? $$ /*/* + ?',
+      values: [10, 20],
+      position: 19,
+    },
+    {
+      name: 'a question mark after the */* that ends a versioned comment that every server skips inside the text',
+      sql: 'SELECT 1 /*!99999 ? $$ */* 2 + ?',
+      values: [10, 20],
+      position: 23,
+    },
+    {
+      name: 'a name after the /*/ that ends an optimizer hint inside the text',
+      sql: 'SELECT 1 /*+ :a $$ /*/ + :b',
+      values: { a: 10, b: 20 },
+      position: 20,
+    },
+    {
+      name: 'a name after the */* that ends the /*M! comment that MySQL reads as plain, past the /*/ inside the text',
+      sql: 'SELECT /*M! $a$ /*/ */* */* :a',
+      values: { a: 1 },
+      position: 17,
+    },
+  ];
+
+  for (const { name, sql, values, position } of rejected)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values),
+        dollarQuotedCommentDelimiterAt('*/', position)
+      );
     });
 });
 

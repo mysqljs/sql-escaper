@@ -582,7 +582,7 @@ export const commentReading = {
     return position;
   },
 
-  // Last of toPositional's checks: a placeholder that a reading which passed a hidden */ reads past a later */* or /*/
+  // Last of toPositional's checks: a placeholder that a reading which passed a hidden */ reads past a later */* or /*/, or past a */ in dollar-quoted text that format does not fill
   rejectExposedPlaceholdersLast: (reader: CommentReader, end: number): void => {
     if (reader.conflictPosition !== -1)
       rejectExposedPlaceholder(
@@ -688,8 +688,12 @@ export const commentReading = {
       const exposed = reader.exposedPlaceholder;
       const readByServers = serverReading.placeholderOf(reader);
 
+      // toPositional's last check keeps every placeholder that format's reading past the */ reads, filled or not
       if (
         exposed !== -1 &&
+        (reader.modeFlags &
+          (scanFlag.positionalReading | scanFlag.rejectReadByServers)) !==
+          (scanFlag.positionalReading | scanFlag.rejectReadByServers) &&
         !commentReading.fillsInText(reader, dollar, exposed)
       )
         reader.exposedPlaceholder = -1;
