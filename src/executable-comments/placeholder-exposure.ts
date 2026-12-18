@@ -156,7 +156,7 @@ const rejectPlaceholderPastAmbiguousQuotes = (
   return rejectExposedPlaceholder(sql, scanFlags, firstOpener, start);
 };
 
-/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, the blanking of overlapping slashes that both use, the tests for a placeholder that a server reads past the asterisk right after an overlapping slash, the check under `noBackslashEscapes` for a quote after an odd number of backslashes past those slashes, which format, a plan, and toPositional run last, and the search for a placeholder in a `/*M!` comment that MySQL reads as a plain comment and MariaDB runs. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
+/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, its last checks for a placeholder past a `$` from which servers read the rest of the query differently, the blanking of overlapping slashes that both use, the tests for a placeholder that a server reads past the asterisk right after an overlapping slash, the check under `noBackslashEscapes` for a quote after an odd number of backslashes past those slashes, which format, a plan, and toPositional run last, and the search for a placeholder in a `/*M!` comment that MySQL reads as a plain comment and MariaDB runs. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
 export const commentReading = {
   // What may open a string, an identifier, dollar-quoted text, or a comment, or end a comment: walking the characters by hand instead cost toPositional 5.5% more CPU instructions on Node for a query with an optimizer hint and an executable comment
   contextOrCommentEnd: /['"`#$]|--|\/\*|\*\//g,
@@ -371,7 +371,7 @@ export const commentReading = {
       ? findSwallowedPlaceholder(maskedSql, start, modeFlags)
       : commentReading.findNextSwallowedBeforeStop(maskedSql, start, modeFlags),
 
-  // The next placeholder of toPositional's search of a masked query, or -1 at a $ from which servers read the rest of the query differently, a stop it counts, or under rejectPastDollarStop checks for a placeholder past it
+  // The next placeholder of toPositional's search of a masked query, or -1, as at a $ from which servers read the rest of the query differently, a stop that it counts and past which, under rejectPastDollarStop, it rejects any placeholder. Apart from findNextSwallowed: one search for both made findSwallowedPlaceholder too large for V8 to inline into format's check of a value left over past a /*/*, which cost format 0.5% more CPU instructions per process on Node
   findNextSwallowedBeforeStop: (
     maskedSql: string,
     start: number,
