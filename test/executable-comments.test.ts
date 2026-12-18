@@ -1861,6 +1861,52 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
   });
 });
 
+describe('Executable comments: under noBackslashEscapes, toPositional rejects a placeholder that a server in the default mode reads past a hidden */', () => {
+  const options = { sqlMode: noBackslashEscapes };
+  const rejected: {
+    name: string;
+    sql: string;
+    values?: SqlValue[] | Record<string, SqlValue>;
+    error: { name: string; message: string };
+  }[] = [
+    {
+      name: 'a question mark past a quote after three backslashes, which that server reads as escaped',
+      sql: 'SELECT 0 , ? /*! /*!50700 , ? "*/" " */ , \'x\\\\\\\'\' , ?',
+      values: ['a', 'b', 'c'],
+      error: hiddenCommentDelimiterAt('*/', 31),
+    },
+    {
+      name: 'a name past a quote after a backslash',
+      sql: 'SELECT 0 , :a /*! /*!50700 , :b "*/" " */ , \'x\\\'\' , :c',
+      values: { a: 1, b: 2, c: 3 },
+      error: hiddenCommentDelimiterAt('*/', 33),
+    },
+    {
+      name: 'the only question mark, even without values',
+      sql: 'SELECT 0 /*! /*!50700 "*/" " */ , \'x\\\'\' , ?',
+      error: hiddenCommentDelimiterAt('*/', 23),
+    },
+    {
+      name: 'a question mark past a /*/* in a versioned comment that MariaDB skips, which format reads in a double-quoted string',
+      sql: "SELECT 0/*!50700 , ? , $a$ ` $a$  1 /*/* 2, \"! $a$ */\" /*M!!100100   */ */ , CONCAT('*\\\\\\'' , ?)",
+      values: ['a', 'b'],
+      error: hiddenCommentDelimiterAt('/*', 36),
+    },
+  ];
+
+  for (const { name, sql, values, error } of rejected)
+    it(`should reject ${name}`, () => {
+      assert.throws(() => toPositional(sql, values, options), error);
+    });
+
+  it('should convert the placeholders before the hidden */ when that server reads none past it', () => {
+    const sql = 'SELECT 0 , ? /*! /*!50700 , ? "*/" " */ , \'x\\\'\' , 1';
+    const actual = toPositional(sql, ['a', 'b'], options);
+
+    assert.deepStrictEqual(actual, { sql, values: ['a', 'b'] });
+  });
+});
+
 describe('Executable comments: toPositional writes no value, so it rejects no value', () => {
   it('should keep the values of placeholders inside an optimizer hint and an executable comment', () => {
     const actual = toPositional(
