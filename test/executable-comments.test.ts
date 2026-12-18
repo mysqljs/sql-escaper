@@ -2542,6 +2542,8 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
   ];
   const pastQuoteAfterBackslash =
     "SELECT 0 /*!99999 2 */*2 , 'x\\'' /*/*/*!99999 /*M! , ? */*3 , '*/' AS c";
+  const pastQuoteAfterTwoBackslashes =
+    "SELECT 'a\\\\' , 2 */*!99999 /*M! , ? */* 3 */ 4";
 
   for (const { name, sql } of accepted)
     it(`should leave a value over for a placeholder inside a comment in a /*! comment ${name}`, () => {
@@ -2615,6 +2617,25 @@ describe('MariaDB executable comments: a comment that */* ends inside a /*! comm
     const actual = toPositional(sql, [7], { sqlMode: noBackslashEscapes });
 
     assert.deepStrictEqual(actual, { sql, values: [] });
+  });
+
+  it('should leave a value over under noBackslashEscapes for a placeholder inside a comment in a /*! comment that opens right after a multiplication, past a quote after an even number of backslashes, which both modes read alike', () => {
+    const actual = format(pastQuoteAfterTwoBackslashes, ['x'], {
+      sqlMode: noBackslashEscapes,
+    });
+
+    assert.strictEqual(actual, pastQuoteAfterTwoBackslashes);
+  });
+
+  it('should convert in toPositional under noBackslashEscapes no placeholder inside a comment in a /*! comment that opens right after a multiplication, past a quote after an even number of backslashes, which both modes read alike', () => {
+    const actual = toPositional(pastQuoteAfterTwoBackslashes, [7], {
+      sqlMode: noBackslashEscapes,
+    });
+
+    assert.deepStrictEqual(actual, {
+      sql: pastQuoteAfterTwoBackslashes,
+      values: [],
+    });
   });
 
   it('should reject in toPositional under noBackslashEscapes a placeholder inside a comment in a /*! comment that opens right after * past a quote after a backslash, where a server in the default mode ends a comment at that */', () => {
