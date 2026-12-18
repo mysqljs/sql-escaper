@@ -359,6 +359,7 @@ export type AmbiguousQuoteChecks = {
   readonly readWithCommentsAsSql: Uint8Array;
   readonly readWithBackslashEscapes: Uint8Array;
   readonly readMaskedWithBackslashEscapes: Uint8Array;
+  readWithPlainMariaDbComments: Uint8Array | undefined;
   /** The first `$` at which the search stopped, from which servers read the rest of the query differently, or -1. */
   dollarStop: number;
 };

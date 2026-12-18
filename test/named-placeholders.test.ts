@@ -453,6 +453,16 @@ describe('Named placeholders: a quote that the two modes read differently', () =
       sql: "SELECT 'C:\\' /*M! :id 'D:\\' */* x",
       position: 11,
     },
+    {
+      name: 'a placeholder past a MariaDB comment that holds a second such string and ends right before *, where every server ends it',
+      sql: "SELECT 'C:\\' /*M! 'D:\\' */* 2, :id",
+      position: 11,
+    },
+    {
+      name: 'a question mark past a versioned MariaDB comment that holds a second such string and ends right before *',
+      sql: 'SELECT 0 , """\\" /*M!100100 , \'\' , \'\\\' */* 2 , ?',
+      position: 15,
+    },
   ];
   const keptAsWritten = [
     {
