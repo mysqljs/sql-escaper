@@ -1907,6 +1907,74 @@ describe('Executable comments: under noBackslashEscapes, toPositional rejects a 
   });
 });
 
+describe('Executable comments: past a hidden */, the readings toPositional adds last keep every error that came first', () => {
+  const kept: {
+    name: string;
+    call: () => unknown;
+    error: { name: string; message: string };
+  }[] = [
+    {
+      name: 'a /*/ that a server ends a MariaDB comment at, before a placeholder past a later */* in toPositional',
+      call: () =>
+        toPositional(
+          "SELECT0 /*M! , ?? /*/*/ 2 , $$  , ? , '$a$ ! ,''' */ */ /* \" a */ $ , ?",
+          [1, 2, 3]
+        ),
+      error: overlappingCommentStartAt(18),
+    },
+    {
+      name: 'a placeholder in a MariaDB comment that MySQL reads as plain, for a value left over past a later */*',
+      call: () =>
+        format(
+          "SELECT 0 /* */ */#$$ ? \"\n /*M!!100100 #-- x /*/*\n /*M! , ?*/*/* , ?  -- */\n */ , '! #'",
+          [1, 2, 3]
+        ),
+      error: placeholderInPlainMariaDbCommentAt(57, 50),
+    },
+    {
+      name: 'a placeholder in a MariaDB comment that MySQL reads as plain, before dollar-quoted text that a */* ends a reversed comment in',
+      call: () =>
+        toPositional(
+          'SELECT /*+ BKA(t) */ 1 /*!!100000 2 /*M! , ? */* $$  */*/ 2 + ?',
+          [1, 2]
+        ),
+      error: placeholderInPlainMariaDbCommentAt(43, 36),
+    },
+    {
+      name: 'a quote after a backslash under noBackslashEscapes, past a hidden */ that a server in the default mode reads past',
+      call: () =>
+        toPositional(
+          "SELECT ? AS x , 0 /*M!!100100 /*/* `? */` 1 */ , 'a\\'b' , ?",
+          [1, 2],
+          { sqlMode: noBackslashEscapes }
+        ),
+      error: ambiguousQuoteAt(52),
+    },
+    {
+      name: 'a quote after a backslash under noBackslashEscapes, for a value left over past a hidden */',
+      call: () =>
+        format(
+          "SELECT ? AS x , 0 /*M!!100100 /*/* `? */` 1 */ , 'a\\'b' , ?",
+          [1, 2, 3],
+          { sqlMode: noBackslashEscapes }
+        ),
+      error: ambiguousQuoteAt(52),
+    },
+  ];
+
+  for (const { name, call, error } of kept)
+    it(`should reject first ${name}`, () => {
+      assert.throws(call, error);
+    });
+
+  it('should convert the placeholder before a hint whose dollar-quoted text holds a name, when every server reads a comment after its */*', () => {
+    const sql = "SELECT ? /*+ 'x' $a$ :c */*/* + ?";
+    const actual = toPositional(sql, ['a']);
+
+    assert.deepStrictEqual(actual, { sql, values: ['a'] });
+  });
+});
+
 describe('Executable comments: toPositional writes no value, so it rejects no value', () => {
   it('should keep the values of placeholders inside an optimizer hint and an executable comment', () => {
     const actual = toPositional(
