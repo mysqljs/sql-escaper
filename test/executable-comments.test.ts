@@ -1176,6 +1176,69 @@ describe('Executable comments: past a hidden */, a placeholder counts where each
     });
 });
 
+describe('Executable comments: past a hidden */, toPositional rejects a placeholder that a server reads after a later */*', () => {
+  const rejected: {
+    name: string;
+    sql: string;
+    values: SqlValue[] | Record<string, SqlValue>;
+    sqlMode?: SqlMode;
+    position: number;
+  }[] = [
+    {
+      name: 'after an optimizer hint that a string ends, inside a versioned comment that every server skips',
+      sql: "SELECT ? , 0 /*!99999 ? /*+ '*/' */* 2 , ?",
+      values: ['a', 'b', 'c'],
+      position: 29,
+    },
+    {
+      name: 'when no placeholder comes before the comment',
+      sql: "SELECT 0 /*!99999 /*+ '*/' */* 2 , ?",
+      values: ['a'],
+      position: 23,
+    },
+    {
+      name: 'after an optimizer hint that a quoted name ends',
+      sql: 'SELECT ? , 0 /*!99999 ? /*+ `*/` */* 2 , ?',
+      values: ['a', 'b', 'c'],
+      position: 29,
+    },
+    {
+      name: 'inside a versioned comment that only MariaDB skips',
+      sql: "SELECT ? , 0 /*!50700 ? /*+ '*/' */* 2 , ?",
+      values: ['a', 'b', 'c'],
+      position: 29,
+    },
+    {
+      name: 'under noBackslashEscapes',
+      sql: "SELECT ? , 0 /*!99999 ? /*+ '*/' */* 2 , ?",
+      values: ['a', 'b', 'c'],
+      sqlMode: noBackslashEscapes,
+      position: 29,
+    },
+    {
+      name: 'given as a name',
+      sql: "SELECT :a , 0 /*!99999 :b /*+ '*/' */* 2 , :c",
+      values: { a: 1, b: 2, c: 3 },
+      position: 31,
+    },
+  ];
+
+  for (const { name, sql, values, sqlMode, position } of rejected)
+    it(`should reject a placeholder ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values, { sqlMode }),
+        hiddenCommentDelimiterAt('*/', position)
+      );
+    });
+
+  it('should convert the placeholders before the */* when none follows it', () => {
+    const sql = "SELECT ? , 0 /*!99999 ? /*+ '*/' */* 2";
+    const actual = toPositional(sql, [1, 2]);
+
+    assert.deepStrictEqual(actual, { sql, values: [1, 2] });
+  });
+});
+
 describe('Executable comments: past a hidden */, the servers read quotes, line comments, and parameters as they do', () => {
   const rejected = [
     {

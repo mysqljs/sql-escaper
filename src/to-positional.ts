@@ -130,6 +130,9 @@ export const toPositional = (
     if (ambiguousQuoteChecks !== undefined)
       commentReading.rejectPastDollarStopInDefaultMode(ambiguousQuoteChecks);
 
+    if (commentReader !== undefined)
+      commentReading.rejectExposedPlaceholdersLast(commentReader, 0);
+
     return { sql, values: [] };
   }
 
@@ -251,6 +254,9 @@ export const toPositional = (
     );
   if (ambiguousQuoteChecks !== undefined)
     commentReading.rejectPastDollarStopInDefaultMode(ambiguousQuoteChecks);
+
+  if (commentReader !== undefined)
+    commentReading.rejectExposedPlaceholdersLast(commentReader, chunkStart);
 
   const length = sql.length;
 

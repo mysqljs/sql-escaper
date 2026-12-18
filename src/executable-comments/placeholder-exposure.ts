@@ -94,7 +94,7 @@ export const rejectSwallowedPlaceholder = (
   if (position !== -1) locateInComments(commentReader, position);
 };
 
-/** Rejects a placeholder that format reads in a string, identifier, or line comment, or under positionalReading in dollar-quoted text, but that a server reads as SQL after it skipped a comment up to a `*\/` hidden there. Returns whether only the servers' own reading of the comments past that `*\/` reads one, which format and plans reject after their other checks, and toPositional, or a call with `rejectReadByServers`, at once. */
+/** Rejects a placeholder that format reads in a string, identifier, or line comment, or under positionalReading in dollar-quoted text, but that a server reads as SQL after it skipped a comment up to a `*\/` hidden there. Returns whether only the servers' own reading of the comments past that `*\/` reads one, which format and plans reject after their other checks, and toPositional, or a call with `rejectReadByServers`, at once. toPositional's last check, under both flags, also rejects one that a reading which passed that `*\/` reads past a later `*\/*` or `/*\/`. */
 const rejectExposedPlaceholder = (
   sql: string,
   modeFlags: number,
@@ -129,7 +129,19 @@ const rejectExposedPlaceholder = (
 
   if (reader.exposedPlaceholder !== -1)
     rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
-  if (readByServers === -1) return false;
+  if (
+    readByServers === -1 &&
+    ((modeFlags &
+      (scanFlag.positionalReading | scanFlag.rejectReadByServers)) !==
+      (scanFlag.positionalReading | scanFlag.rejectReadByServers) ||
+      reader.overlappingSlashes.length === 0 ||
+      commentReading.findSwallowedPastQuote(
+        commentReading.blankOverlappingSlashes(reader),
+        start,
+        reader.modeFlags | scanFlag.skipDollarQuotedText
+      ) === -1)
+  )
+    return false;
   if (
     (modeFlags &
       (scanFlag.positionalReading | scanFlag.rejectReadByServers)) !==
@@ -568,6 +580,17 @@ export const commentReading = {
       );
 
     return position;
+  },
+
+  // Last of toPositional's checks: a placeholder that a reading which passed a hidden */ reads past a later */* or /*/
+  rejectExposedPlaceholdersLast: (reader: CommentReader, end: number): void => {
+    if (reader.conflictPosition !== -1)
+      rejectExposedPlaceholder(
+        reader.sql,
+        reader.modeFlags | scanFlag.rejectReadByServers,
+        indexOfExecutableCommentOpener(reader.sql, 0),
+        end
+      );
   },
 
   // Reads the whole query as toPositional does, unless every server ends each comment at its first */ and reads on as SQL
