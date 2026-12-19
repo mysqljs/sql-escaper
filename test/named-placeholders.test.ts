@@ -522,6 +522,19 @@ describe('Named placeholders: a quote that the two modes read differently', () =
     });
   });
 
+  it('should convert the placeholders around a reversed MariaDB comment that holds the string and ends right before *, which the servers that read the reversed marker skip up to that end', () => {
+    const actual = toPositional(
+      "SELECT :id /*M!!100100 'C:\\' */* 2, :name",
+      values,
+      { sqlMode: noBackslashEscapes }
+    );
+
+    assert.deepStrictEqual(actual, {
+      sql: "SELECT ? /*M!!100100 'C:\\' */* 2, ?",
+      values: [7, 'Ana'],
+    });
+  });
+
   it('should reject a name in a MariaDB comment that holds the string and ends right before *, since MariaDB may run the comment', () => {
     assert.throws(
       () =>

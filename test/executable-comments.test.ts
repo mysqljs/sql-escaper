@@ -2020,6 +2020,10 @@ describe('Executable comments: under noBackslashEscapes, toPositional rejects a 
       name: 'a */ that only that server reads in a string',
       sql: "SELECT ? , 0 /*! /*!50700 ? '\\'*/' ' /*!99999 */ */ , \"a\\\"\" , 1",
     },
+    {
+      name: 'a */ in a line comment, past which a question mark stands only in a MariaDB comment that MySQL reads as plain,',
+      sql: 'SELECT ? , ? AS a /*M! -- */ /*M! ? */ /*\n , 2 AS c */ , 1 AS b',
+    },
   ];
 
   for (const { name, sql, values, error } of rejected)
