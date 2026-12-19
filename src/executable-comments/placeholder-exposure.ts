@@ -3,6 +3,7 @@ import { ambiguousSql } from '../errors.js';
 import { scanFlag, sqlModeFlag } from '../mode-flags.js';
 import {
   createAmbiguousQuoteChecks,
+  findNextConvertiblePastAmbiguousQuotes,
   findNextNamedOrPositional,
   readNameEnd,
   rejectPlaceholderPastDollarSign,
@@ -10,14 +11,14 @@ import {
 import { findSwallowedPlaceholder } from '../placeholders/swallowed.js';
 import {
   charCode,
+  isAsciiLetter,
+  isDigit,
   MAY_OPEN_TEXT_OR_COMMENT,
-  skipDigits,
 } from '../scanning/characters.js';
 import {
   hasExecutableCommentMarker,
   indexOfExecutableCommentOpener,
   indexOfHiddenCommentDelimiter,
-  isVersion,
   opensExecutableComment,
 } from '../scanning/comment-syntax.js';
 import {
@@ -168,9 +169,9 @@ const rejectPlaceholderPastAmbiguousQuotes = (
   return rejectExposedPlaceholder(sql, scanFlags, firstOpener, start);
 };
 
-/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, its last checks for a placeholder past a `$` from which servers read the rest of the query differently, the blanking of overlapping slashes that both use, the tests for a placeholder that a server reads past the asterisk right after an overlapping slash, the check under `noBackslashEscapes` for a quote after an odd number of backslashes past those slashes, which format, a plan, and toPositional run last, and the search for a placeholder in a `/*M!` comment that MySQL reads as a plain comment and MariaDB runs. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
+/** What toPositional reads of the executable comments and optimizer hints beyond format's reading, its last checks for a placeholder past a `$` from which servers read the rest of the query differently, the blanking of overlapping slashes that both use, the tests for a placeholder that a server reads past the asterisk right after an overlapping slash, the check under `noBackslashEscapes` for a quote after an odd number of backslashes past those slashes, which format, a plan, and toPositional run last, the search for a placeholder in a `/*M!` comment that MySQL reads as a plain comment and MariaDB runs, and toPositional's check of a placeholder that a server skips where a `?` it leaves as written may take its value. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
 export const commentReading = {
-  // What may open a string, an identifier, dollar-quoted text, or a comment, or end a comment: walking the characters by hand instead cost toPositional 5.5% more CPU instructions on Node for a query with an optimizer hint and an executable comment
+  // What may open a string, an identifier, dollar-quoted text, or a comment, or end a comment: walking the characters by hand instead cost toPositional 5.5% more CPU instructions on Node for a query with an optimizer hint and an executable comment. mayReadDifferently leaves it past the end of the last comment when it returns false
   contextOrCommentEnd: /['"`#$]|--|\/\*|\*\//g,
 
   // Every server ends each executable comment and optimizer hint where format does and reads on as SQL when the only comments that open in it are plain ones in a /*! comment, no string, identifier, line comment, or dollar-quoted text in it holds a */ or a /*, and no * follows its */
@@ -1084,7 +1085,7 @@ export const commentReading = {
   },
 
   /**
-   * Where the comment at `opener` ends, when every MariaDB skips it, or `opener` itself. MariaDB 10.0.7 and later skip a `/*!` comment whose version, the five digits after `!` or six when a sixth digit follows them, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A `/` opens no comment when no `*` follows it, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2412-L2417. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. A skipped comment ends at its first `*\/` outside the comments nested one level in it, with no quotes or line comments: consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870. Every server ends an optimizer hint at its first `*\/`, quotes included, and runs no comment inside it: MySQL's hint scanner, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex_hints.cc#L95-L101, or a plain comment where no hint may stand, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1999-L2011, and MariaDB's consume_comment(0), as a plain comment up to 11.8, 11.8.10 https://github.com/MariaDB/server/blob/mariadb-11.8.10/sql/sql_lex.cc#L2506-L2513, and as HINT_COMMENT from 12.0, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2511-L2529. `reading` holds the opener as the scan reads it.
+   * Where the comment at `opener` ends, when every MariaDB skips it, as `serverReading.skipsEveryMariaDb` tells, or `opener` itself. A `/` opens no comment when no `*` follows it, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2412-L2417. A skipped comment ends at its first `*\/` outside the comments nested one level in it, with no quotes or line comments: consume_comment, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870. Every server ends an optimizer hint at its first `*\/`, quotes included, and runs no comment inside it: MySQL's hint scanner, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex_hints.cc#L95-L101, or a plain comment where no hint may stand, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1999-L2011, and MariaDB's consume_comment(0), as a plain comment up to 11.8, 11.8.10 https://github.com/MariaDB/server/blob/mariadb-11.8.10/sql/sql_lex.cc#L2506-L2513, and as HINT_COMMENT from 12.0, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2511-L2529. `reading` holds the opener as the scan reads it.
    */
   endSkippedByMariaDb: (
     sql: string,
@@ -1100,24 +1101,14 @@ export const commentReading = {
 
       return end === -1 ? sql.length : end + 2;
     }
-    if (marker !== charCode.exclamation) return opener;
-
-    const versionStart = opener + 3;
-    const versionEnd = Math.min(
-      skipDigits(sql, versionStart),
-      versionStart + 6
-    );
-    let version = 0;
-
-    if (!isVersion(versionStart, versionEnd)) return opener;
-
-    for (let position = versionStart; position < versionEnd; position++)
-      version = version * 10 + sql.charCodeAt(position) - charCode.zero;
-
-    if (version < 50700 || version > 99999 || version === 99997) return opener;
+    if (
+      marker !== charCode.exclamation ||
+      !serverReading.skipsEveryMariaDb(sql, opener)
+    )
+      return opener;
 
     const length = sql.length;
-    let position = versionStart;
+    let position = opener + 3;
 
     while (position < length) {
       const end = sql.indexOf('*/', position);
@@ -1167,5 +1158,172 @@ export const commentReading = {
         `argument sql has a placeholder at position ${placeholder} inside the /*M! comment at position ${opener}, which MySQL reads as a plain comment, since it ends right before *, but a current or later MariaDB version runs: move the placeholder out of the comment`
       )
     );
+  },
+
+  // Whether a ?, or a : before a name, stands between the first /* and the last */: a server that skips a placeholder inside a comment that never ends rejects the query
+  mayHoldCommentPlaceholder: (sql: string): boolean => {
+    const start = sql.indexOf('/*');
+    const end = sql.lastIndexOf('*/');
+
+    if (start === -1 || end <= start) return false;
+
+    const questionMark = sql.indexOf('?', start + 2);
+
+    if (questionMark !== -1 && questionMark < end) return true;
+
+    for (
+      let colon = sql.indexOf(':', start + 2);
+      colon !== -1 && colon < end;
+      colon = sql.indexOf(':', colon + 1)
+    ) {
+      const nextCode = sql.charCodeAt(colon + 1);
+
+      if (isDigit(nextCode) || isAsciiLetter(nextCode)) return true;
+    }
+
+    return false;
+  },
+
+  // Whether more ? stand in the query than toPositional converted
+  leavesQuestionMark: (sql: string, questionMarks: number): boolean => {
+    let count = 0;
+
+    for (
+      let position = sql.indexOf('?');
+      position !== -1;
+      position = sql.indexOf('?', position + 1)
+    )
+      if (++count > questionMarks) return true;
+
+    return false;
+  },
+
+  // The positions of the placeholders toPositional converted, in the order of the query, as its searches of the query and of the masked query find them
+  convertedPlaceholders: (
+    sql: string,
+    maskedSql: string,
+    modeFlags: number
+  ): number[] => {
+    const inModeFlags = modeFlags | scanFlag.readAmbiguousQuoteInMode;
+    const found: number[] = [];
+    let checks: AmbiguousQuoteChecks | undefined;
+    let searchStart = 0;
+    let position = findNextNamedOrPositional(sql, 0, modeFlags);
+
+    while (position !== -1) {
+      if (position < -1) {
+        checks ??= commentReading.createQuoteChecks(sql, modeFlags);
+        position = findNextConvertiblePastAmbiguousQuotes(
+          checks,
+          searchStart,
+          position
+        );
+
+        continue;
+      }
+
+      found.push(position);
+      searchStart = commentReading.placeholderEnd(sql, position);
+      position = findNextNamedOrPositional(sql, searchStart, modeFlags);
+    }
+
+    if (maskedSql === sql) return found;
+
+    for (
+      let swallowed = findNextNamedOrPositional(maskedSql, 0, inModeFlags);
+      swallowed >= 0;
+      swallowed = findNextNamedOrPositional(
+        maskedSql,
+        commentReading.placeholderEnd(maskedSql, swallowed),
+        inModeFlags
+      )
+    )
+      if (!found.includes(swallowed)) found.push(swallowed);
+
+    return found.sort((left, right) => left - right);
+  },
+
+  /** Throws where a server family may read as many parameters in `converted`, the query toPositional returns for `sql`, as it gives values, in other places: some reading of the family skips a placeholder toPositional converted, and some reading reads a ? it left as written. Under noBackslashEscapes, a server in the default mode reads a quote after an odd number of backslashes otherwise. `maskedSql` is undefined when every server ends each comment where toPositional does, so that only dollar-quoted text, or that quote, may let a server read a ? it left as written. */
+  rejectUnmatchedConversion: (
+    sql: string,
+    maskedSql: string | undefined,
+    converted: string,
+    modeFlags: number
+  ): void => {
+    if (
+      (maskedSql === undefined &&
+        !sql.includes('$') &&
+        ((modeFlags & sqlModeFlag.noBackslashEscapes) === 0 ||
+          commentReading.indexOfQuoteAfterOddBackslashes(sql) === -1)) ||
+      !commentReading.mayHoldCommentPlaceholder(sql)
+    )
+      return;
+
+    const length = converted.length;
+    const marks = new Uint8Array(length);
+    const sourceOf = new Int32Array(length);
+    let written = 0;
+    let chunkStart = 0;
+
+    for (const position of commentReading.convertedPlaceholders(
+      sql,
+      maskedSql ?? sql,
+      modeFlags
+    )) {
+      const copyEnd =
+        position > chunkStart && sql.charCodeAt(position - 1) === charCode.colon
+          ? position - 1
+          : position;
+
+      for (let index = chunkStart; index < copyEnd; index++)
+        sourceOf[written++] = index;
+
+      for (let index = copyEnd; index <= position; index++) {
+        marks[written] = 1;
+        sourceOf[written++] = position;
+      }
+
+      chunkStart = commentReading.placeholderEnd(sql, position);
+    }
+
+    for (let index = chunkStart; written < length; index++)
+      sourceOf[written++] = index;
+
+    serverReading.mark(converted, modeFlags, marks);
+
+    if (
+      (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0 &&
+      commentReading.indexOfQuoteAfterOddBackslashes(converted) !== -1
+    )
+      serverReading.mark(
+        converted,
+        modeFlags & ~sqlModeFlag.noBackslashEscapes,
+        marks
+      );
+
+    for (const readMark of [2, 8]) {
+      let skippedPlaceholder = -1;
+      let leftQuestionMark = -1;
+
+      for (let index = 0; index < length; index++) {
+        const mark = marks[index]!;
+
+        if ((mark & 1) === 0) {
+          if (leftQuestionMark === -1 && (mark & readMark) !== 0)
+            leftQuestionMark = index;
+        } else if (
+          skippedPlaceholder === -1 &&
+          (mark & (readMark | (readMark << 1))) !== readMark
+        )
+          skippedPlaceholder = index;
+      }
+
+      if (skippedPlaceholder !== -1 && leftQuestionMark !== -1)
+        throw ambiguousSql(
+          new TypeError(
+            `argument sql has a placeholder at position ${sourceOf[skippedPlaceholder]} inside an executable comment or optimizer hint that ${readMark === 2 ? 'MySQL' : 'MariaDB'} may skip, and a ? at position ${sourceOf[leftQuestionMark]} that toPositional leaves as written and that server may read as a parameter in its place: move the placeholder out of the comment, or the ? out of the query`
+          )
+        );
+    }
   },
 };

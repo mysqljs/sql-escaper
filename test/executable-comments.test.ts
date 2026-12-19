@@ -8,12 +8,14 @@ import { divergentCommentEndAt } from './__utils__/divergentCommentEndAt.ts';
 import { dollarQuotedCommentDelimiterAt } from './__utils__/dollarQuotedCommentDelimiterAt.ts';
 import { format } from './__utils__/format.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
+import { missingValuesAt } from './__utils__/missingValuesAt.ts';
 import { overlappingCommentEndAt } from './__utils__/overlappingCommentEndAt.ts';
 import { overlappingCommentStartAt } from './__utils__/overlappingCommentStartAt.ts';
 import { placeholderAfterDollarQuotedTextAt } from './__utils__/placeholderAfterDollarQuotedTextAt.ts';
 import { placeholderInDollarQuotedTextAt } from './__utils__/placeholderInDollarQuotedTextAt.ts';
 import { placeholderInPlainMariaDbCommentAt } from './__utils__/placeholderInPlainMariaDbCommentAt.ts';
 import { placeholderInVersionAt } from './__utils__/placeholderInVersionAt.ts';
+import { skippedPlaceholderAt } from './__utils__/skippedPlaceholderAt.ts';
 
 const breakout = '*/, 2 AS injected /*';
 const noBackslashEscapes: SqlMode = { noBackslashEscapes: true };
@@ -3319,4 +3321,173 @@ describe('MariaDB executable comments: toPositional converts the placeholders in
 
       assert.deepStrictEqual(actual, expected);
     });
+});
+
+describe('Executable comments: toPositional rejects a placeholder that a server skips where a ? it leaves as written may take its value', () => {
+  const named = { 0: 'C', a: 'A', b: 'B' };
+  const rejected: {
+    name: string;
+    sql: string;
+    values: object;
+    sqlMode?: SqlMode;
+    error: ReturnType<typeof skippedPlaceholderAt>;
+  }[] = [
+    {
+      name: 'a placeholder inside an optimizer hint, before a ? in dollar-quoted text that MySQL 8.0 and MariaDB read as SQL',
+      sql: 'SELECT 1 /*+ , ? */ $a$ , ? , 2 $a$',
+      values: ['A'],
+      error: skippedPlaceholderAt(15, 26, 'MySQL'),
+    },
+    {
+      name: 'a name inside a /*!99999 comment, before a ? past dollar-quoted text that never closes',
+      sql: 'SELECT :a AS a /*!99999 , :b AS b */ , 1 $t$ , ? AS c',
+      values: named,
+      error: skippedPlaceholderAt(26, 47, 'MySQL'),
+    },
+    {
+      name: 'a name inside a /*M! comment, which MySQL skips',
+      sql: 'SELECT :a AS a /*M! , :b AS b */ , 1 $t$ , ? AS c',
+      values: named,
+      error: skippedPlaceholderAt(22, 43, 'MySQL'),
+    },
+    {
+      name: 'a name inside a /*!50700 comment, which every MariaDB skips',
+      sql: 'SELECT :a AS a /*!50700 , :b AS b */ , 1 $t$ , ? AS c',
+      values: named,
+      error: skippedPlaceholderAt(26, 47, 'MySQL'),
+    },
+    {
+      name: 'a name inside a /*!!50000 comment, which MariaDB 13.0 and later skip',
+      sql: 'SELECT :a AS a /*!!50000 , :b AS b */ , 1 $t$ , ? AS c',
+      values: named,
+      error: skippedPlaceholderAt(27, 48, 'MariaDB'),
+    },
+    {
+      name: 'an identifier name inside an optimizer hint',
+      sql: 'SELECT 1 /*+ , ::a */ $a$ , ? , 2 $a$',
+      values: { a: 'A' },
+      error: skippedPlaceholderAt(16, 28, 'MySQL'),
+    },
+    {
+      name: 'a placeholder inside an optimizer hint that /*/ ends, before a ? in dollar-quoted text',
+      sql: 'SELECT 1 /*+ , ? $a$ $a$/*/ $a$ , ?',
+      values: ['A'],
+      error: skippedPlaceholderAt(15, 34, 'MySQL'),
+    },
+    {
+      name: 'a name inside an optimizer hint that */* ends, with a name past it that toPositional converts as servers read it',
+      sql: 'SELECT 1 /*+ , :a */* 2 , :b , $a$ , ? $a$',
+      values: { a: 'A', b: 'B' },
+      error: skippedPlaceholderAt(15, 37, 'MySQL'),
+    },
+    {
+      name: 'a name inside an optimizer hint under noBackslashEscapes, before dollar-quoted text that holds a quote after a backslash',
+      sql: "SELECT 1 /*+ , :a */ $a$ , ? , 'x\\' $a$",
+      values: { a: 'A' },
+      sqlMode: noBackslashEscapes,
+      error: skippedPlaceholderAt(15, 27, 'MySQL'),
+    },
+  ];
+  const converted: {
+    name: string;
+    sql: string;
+    values: object;
+    expected: PositionalQuery;
+  }[] = [
+    {
+      name: 'a name inside an optimizer hint when no ? is left as written',
+      sql: 'SELECT /*+ MAX_EXECUTION_TIME(:ms) */ :id AS id',
+      values: { ms: 1000, id: 42 },
+      expected: {
+        sql: 'SELECT /*+ MAX_EXECUTION_TIME(?) */ ? AS id',
+        values: [1000, 42],
+      },
+    },
+    {
+      name: 'a placeholder inside an optimizer hint when the ? left as written is in a string',
+      sql: "SELECT /*+ MAX_EXECUTION_TIME(?) */ a FROM t WHERE id = ? AND b = 'x?'",
+      values: [1000, 1],
+      expected: {
+        sql: "SELECT /*+ MAX_EXECUTION_TIME(?) */ a FROM t WHERE id = ? AND b = 'x?'",
+        values: [1000, 1],
+      },
+    },
+    {
+      name: 'a name inside an optimizer hint that never ends, which every server rejects',
+      sql: 'SELECT 1 /*+ , :a $a$ , ? , 2 $a$',
+      values: { a: 'A' },
+      expected: { sql: 'SELECT 1 /*+ , ? $a$ , ? , 2 $a$', values: ['A'] },
+    },
+    {
+      name: 'a name before an optimizer hint, with a ? in a string after it',
+      sql: "SELECT :a /*+ x */ '?'",
+      values: { a: 1 },
+      expected: { sql: "SELECT ? /*+ x */ '?'", values: [1] },
+    },
+    {
+      name: 'a name before an optimizer hint that holds a colon before no name',
+      sql: "SELECT :a , 1 /*+ x : y */ , '?'",
+      values: { a: 1 },
+      expected: { sql: "SELECT ? , 1 /*+ x : y */ , '?'", values: [1] },
+    },
+    {
+      name: 'the placeholders around a /*!99999 comment, since only a MariaDB that runs it, which none does, would read the ? in its /*M! comment',
+      sql: "SELECT /*!50000 DISTINCT */ 0 , ? , '' /*!99999 , 1 AS `x` , ? /*M!999999 , ? */*/",
+      values: [1, 2, 3],
+      expected: {
+        sql: "SELECT /*!50000 DISTINCT */ 0 , ? , '' /*!99999 , 1 AS `x` , ? /*M!999999 , ? */*/",
+        values: [1, 2],
+      },
+    },
+    {
+      name: 'the placeholder inside a /*!50700 comment, since only a MariaDB that runs it, which none does, would read the ? in its /*M! comment',
+      sql: 'SELECT /*! DISTINCT */ 0 -- \n /*!50700 , ? /*M!100100 , ? */*/',
+      values: [1, 2],
+      expected: {
+        sql: 'SELECT /*! DISTINCT */ 0 -- \n /*!50700 , ? /*M!100100 , ? */*/',
+        values: [1],
+      },
+    },
+  ];
+
+  for (const { name, sql, values, sqlMode, error } of rejected)
+    it(`should reject ${name}`, () => {
+      assert.throws(() => toPositional(sql, values, { sqlMode }), error);
+    });
+
+  for (const { name, sql, values, expected } of converted)
+    it(`should convert ${name}`, () => {
+      const actual = toPositional(sql, values);
+
+      assert.deepStrictEqual(actual, expected);
+    });
+
+  it('should keep the error of a placeholder inside a /*M! comment that */* ends inside a /*!99997 comment, which a MariaDB with Galera runs', () => {
+    assert.throws(
+      () =>
+        toPositional(
+          "SELECT /*!50000 DISTINCT */ 0 , ? , '' /*!99997 , 1 AS `x` , ? /*M!999999 , ? */*/",
+          [1, 2, 3]
+        ),
+      placeholderInPlainMariaDbCommentAt(76, 63)
+    );
+  });
+
+  it('should keep the error of a */ in a string inside an executable comment after the placeholder that a server skips', () => {
+    assert.throws(
+      () =>
+        toPositional(
+          "SELECT 1 /*+ , :a */ $a$ , ? , 2 $a$ , /*!40101 '*/' */ :id",
+          { a: 'A', id: 1 }
+        ),
+      hiddenCommentDelimiterAt('*/', 49)
+    );
+  });
+
+  it('should keep the error of missing values', () => {
+    assert.throws(
+      () => toPositional('SELECT 1 /*+ , :a */ $a$ , ? , 2 $a$'),
+      missingValuesAt(15, 'undefined')
+    );
+  });
 });

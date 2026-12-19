@@ -10,6 +10,7 @@ import {
   isDigit,
   MAY_OPEN_QUOTE_OR_COMMENT,
   MAY_OPEN_TEXT_OR_COMMENT,
+  skipDigits,
   skipNameCharacters,
 } from '../scanning/characters.js';
 import {
@@ -24,6 +25,7 @@ import {
 import { dollarSign, findOpenedTagEnd } from '../scanning/dollar-tags.js';
 import { skipSqlContext } from '../scanning/sql-context.js';
 import { NOT_SEARCHED } from '../sentinels.js';
+import { createCommentReader } from './reader-state.js';
 import {
   endComments,
   NESTING_STATES,
@@ -36,7 +38,7 @@ import {
   TOKENIZING_STATES,
 } from './reading-states.js';
 
-/** How format and each server family read the query past the end of a comment that a string, an identifier, or a line comment hides from format. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
+/** How format and each server family read the query past the end of a comment that a string, an identifier, or a line comment hides from format, and how each family reads the query that toPositional returns. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
 export const serverReading = {
   // Whether the characters between the $ at `runStart` and the next $ at `runEnd` match the start of the tag that follows `opener`, which no run longer than the tag does, since the tag ends at a $
   holdsTagStart: (
@@ -184,6 +186,7 @@ export const serverReading = {
       tagsReadFrom: 0,
       plainMariaDbReading: undefined,
       formatFound: [],
+      marks: undefined,
     };
 
     serverReading.reader = reader;
@@ -261,7 +264,7 @@ export const serverReading = {
   },
 
   /**
-   * Looks for the first placeholder at or after `start` that MySQL, or MariaDB when `readsMariaDbMarker`, reads as SQL in any reading its versions may make, once the comment it reads as `skippingState` ended right before `start`, unless one was found for `reader` already. Each position holds the set of readings that reach it, and a family follows only the readings that it did not reach from an earlier end: none of those reached a placeholder.
+   * Looks for the first placeholder at or after `start` that MySQL, or MariaDB when `readsMariaDbMarker`, reads as SQL in any reading its versions may make, once the comment it reads as `skippingState` ended right before `start`, unless one was found for `reader` already. Each position holds the set of readings that reach it, and a family follows only the readings that it did not reach from an earlier end: none of those reached a placeholder. With `marks` in the readings of `reader`, it reads on to the end of the query instead, and marks in them each position marked 1 that a reading reads as SQL (2, or 8 for MariaDB) or skips in a comment (4, or 16), and each other `?` that a reading reads as a parameter (2, or 8), where no MariaDB runs a `/*!` comment that every MariaDB skips.
    *
    * A comment that does not run is read byte by byte up to its first `*\/`, with no quotes or line comments, and one that may nest holds one level of comments: consume_comment, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1315-L1351 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1333-L1369, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L1829-L1870 and 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L1824-L1865. A hint is one of them: Hint_scanner::scan ends it at its first `*\/`, MySQL 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex_hints.cc#L95-L101, and MariaDB ends it with consume_comment(0), 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2511-L2529.
    *
@@ -285,7 +288,9 @@ export const serverReading = {
     const length = sql.length;
     const modeFlags = reader.modeFlags;
     const readingsAt = readings.readingsAt;
+    const marks = readings.marks;
     const offset = readsMariaDbMarker ? length + 2 : 0;
+    const readMark = readsMariaDbMarker ? 8 : 2;
     const readsNames = (modeFlags & scanFlag.positionalReading) !== 0;
     const contextFlags =
       (modeFlags & ~scanFlag.skipDollarQuotedText) |
@@ -294,6 +299,7 @@ export const serverReading = {
     let commentEnd = NOT_SEARCHED;
     let nestedOpener = NOT_SEARCHED;
     let lineEnd = NOT_SEARCHED;
+    let coveredTo = 0;
     let resumed = skippingState;
     const reach = (position: number, reached: number): void => {
       const current = readingsAt[offset + position]!;
@@ -327,6 +333,8 @@ export const serverReading = {
       const skipping = pending & SKIPPING_STATES;
 
       if (skipping !== 0) {
+        let skippedTo = length;
+
         if (commentEnd !== -1 && commentEnd < position)
           commentEnd = sql.indexOf('*/', position);
 
@@ -337,14 +345,29 @@ export const serverReading = {
             nestedOpener = sql.indexOf('/*', position);
 
           reach(commentEnd + 2, endComments(skipping & ~NESTING_STATES));
+          skippedTo = commentEnd + 2;
 
-          if (nesting !== 0 && nestedOpener !== -1 && nestedOpener < commentEnd)
+          if (
+            nesting !== 0 &&
+            nestedOpener !== -1 &&
+            nestedOpener < commentEnd
+          ) {
             reach(nestedOpener + 2, nestInSkippedComments(nesting));
-          else reach(commentEnd + 2, endComments(nesting));
+
+            if (nesting === skipping) skippedTo = nestedOpener + 2;
+          } else reach(commentEnd + 2, endComments(nesting));
         }
+
+        if (skippedTo > coveredTo) coveredTo = skippedTo;
       }
 
       const tokenizing = pending & TOKENIZING_STATES;
+
+      if (marks !== undefined && (marks[position]! & 1) === 1)
+        marks[position] =
+          marks[position]! |
+          (tokenizing === 0 ? 0 : readMark) |
+          (coveredTo > position ? readMark << 1 : 0);
 
       if (tokenizing === 0) continue;
 
@@ -354,7 +377,8 @@ export const serverReading = {
       if (code === charCode.questionMark) {
         let runEnd = position + 1;
 
-        while (sql.charCodeAt(runEnd) === charCode.questionMark) runEnd++;
+        if (marks === undefined)
+          while (sql.charCodeAt(runEnd) === charCode.questionMark) runEnd++;
 
         const runLength = runEnd - position;
 
@@ -366,9 +390,13 @@ export const serverReading = {
             : nextCode !== charCode.dollar &&
               skipNameCharacters(sql, runEnd) === runEnd)
         ) {
-          readings.placeholder = position;
+          if (marks === undefined) {
+            readings.placeholder = position;
 
-          return;
+            return;
+          }
+
+          marks[position] = marks[position]! | readMark;
         }
 
         reach(runEnd, tokenizing);
@@ -393,13 +421,18 @@ export const serverReading = {
             versionStart,
             versionEndOf(sql, position, versionStart)
           );
+          const opened = openComments(
+            tokenizing,
+            openingOf(sql, position, isVersioned, readsMariaDbMarker)
+          );
 
           reach(
             position + 2,
-            openComments(
-              tokenizing,
-              openingOf(sql, position, isVersioned, readsMariaDbMarker)
-            )
+            marks !== undefined &&
+              readsMariaDbMarker &&
+              serverReading.skipsEveryMariaDb(sql, position)
+              ? opened & ~TOKENIZING_STATES
+              : opened
           );
         } else {
           // A plain comment outside the others ends at its first */, as a stray comment does
@@ -470,5 +503,36 @@ export const serverReading = {
 
       reach(contextEnd === -1 ? position + 1 : contextEnd, tokenizing);
     }
+  },
+
+  /** Whether every MariaDB skips the comment at `opener`. MariaDB 10.0.7 and later skip a `/*!` comment whose version, the five digits after `!` or six when a sixth digit follows them, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. */
+  skipsEveryMariaDb: (sql: string, opener: number): boolean => {
+    const versionStart = opener + 3;
+    const versionEnd = Math.min(
+      skipDigits(sql, versionStart),
+      versionStart + 6
+    );
+    let version = 0;
+
+    if (
+      sql.charCodeAt(opener + 2) !== charCode.exclamation ||
+      !isVersion(versionStart, versionEnd)
+    )
+      return false;
+
+    for (let position = versionStart; position < versionEnd; position++)
+      version = version * 10 + sql.charCodeAt(position) - charCode.zero;
+
+    return version >= 50700 && version <= 99999 && version !== 99997;
+  },
+
+  /** Reads `sql` from its start as `search` does for both families, with `marks` in place of the first placeholder they read. */
+  mark: (sql: string, modeFlags: number, marks: Uint8Array): void => {
+    const reader = createCommentReader(sql, modeFlags, -1);
+
+    serverReading.readingsOf(reader).marks = marks;
+    serverReading.search(reader, 0, readingState.outside, false);
+    serverReading.search(reader, 0, readingState.outside, true);
+    serverReading.forget(reader);
   },
 };
