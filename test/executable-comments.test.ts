@@ -3354,7 +3354,7 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
       name: 'a name inside a /*!50700 comment, which every MariaDB skips',
       sql: 'SELECT :a AS a /*!50700 , :b AS b */ , 1 $t$ , ? AS c',
       values: named,
-      error: skippedPlaceholderAt(26, 47, 'MySQL'),
+      error: skippedPlaceholderAt(26, 47, 'MariaDB'),
     },
     {
       name: 'a name inside a /*!!50000 comment, which MariaDB 13.0 and later skip',
@@ -3386,6 +3386,30 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
       values: { a: 'A' },
       sqlMode: noBackslashEscapes,
       error: skippedPlaceholderAt(15, 27, 'MySQL'),
+    },
+    {
+      name: 'a name inside an optimizer hint, before dollar-quoted text in a /*!80099 comment that a later MySQL 8.0 may run',
+      sql: 'SELECT /*+ :b */ 1 /*!80099 , $t$ ? $t$ */',
+      values: named,
+      error: skippedPlaceholderAt(11, 34, 'MySQL'),
+    },
+    {
+      name: 'a name inside a /*!100000 comment before a space, which MySQL 8.1 and later read as version 10.0.0 and older versions as 1.0.0',
+      sql: 'SELECT /*!100000 :b */ /*!50700 , $t$ ? $t$ */',
+      values: named,
+      error: skippedPlaceholderAt(17, 38, 'MySQL'),
+    },
+    {
+      name: 'a name inside an optimizer hint, after dollar-quoted text in a /*!100000 comment that MySQL 5.7 and 8.0 run as version 1.0.0',
+      sql: 'SELECT /*!100000 $t$ ? $t$ */ , /*+ :b */ 1',
+      values: named,
+      error: skippedPlaceholderAt(36, 21, 'MySQL'),
+    },
+    {
+      name: 'a name inside a /*!99999 comment, before a $ that MySQL 8.1 and later may read as part of a name after the number before it',
+      sql: 'SELECT /*!99999 :b 1.$a$ $a$/*/ $a$ , ?',
+      values: named,
+      error: skippedPlaceholderAt(16, 38, 'MySQL'),
     },
   ];
   const converted: {
@@ -3446,6 +3470,33 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
       expected: {
         sql: 'SELECT /*! DISTINCT */ 0 -- \n /*!50700 , ? /*M!100100 , ? */*/',
         values: [1],
+      },
+    },
+    {
+      name: 'a name inside a /*!32302 comment, which every MySQL runs, before dollar-quoted text in a /*!80100 comment, which only MySQL 8.1 and later run',
+      sql: 'SELECT /*!32302 :b */ AS x /*!80100 , $t$ ? $t$ */',
+      values: { b: 'B' },
+      expected: {
+        sql: 'SELECT /*!32302 ? */ AS x /*!80100 , $t$ ? $t$ */',
+        values: ['B'],
+      },
+    },
+    {
+      name: 'a name inside an optimizer hint, before dollar-quoted text in a /*!80100 comment, which only MySQL 8.1 and later run',
+      sql: 'SELECT /*+ :b */ 1 /*!80100 , $t$ ? $t$ */',
+      values: { b: 'B' },
+      expected: {
+        sql: 'SELECT /*+ ? */ 1 /*!80100 , $t$ ? $t$ */',
+        values: ['B'],
+      },
+    },
+    {
+      name: 'a name inside a /*!100000 comment that no whitespace follows, which every MySQL reads as version 1.0.0',
+      sql: 'SELECT /*!100000+:b */ /*!50700 , $t$ ? $t$ */',
+      values: { b: 'B' },
+      expected: {
+        sql: 'SELECT /*!100000+? */ /*!50700 , $t$ ? $t$ */',
+        values: ['B'],
       },
     },
   ];
