@@ -191,7 +191,7 @@ toPositional(
 // => { sql: 'SELECT * FROM posts /*!80000 FORCE INDEX (created) */ WHERE author_id = ? -- 8.0 and later', values: [1] }
 ```
 
-Past a `*/` that a string, identifier, or line comment inside the comment hides from the package, each server reads the rest of the query its own way: it skips a comment that it does not run without reading the quotes in it, ends an optimizer hint at its first `*/`, and on **MySQL** 8.1 and later reads dollar-quoted text. `format` throws for a placeholder that a server reads there when a value is left over, where **1.x** returned the query with that placeholder left in it, and `toPositional` throws for it, past a later `*/*` or `/*/` at which that server ends a comment too, where **1.x** returned values that a server binds to other placeholders:
+Past a `*/` that a string, identifier, or line comment inside the comment hides from the package, each server reads the rest of the query its own way: it skips a comment that it does not run without reading the quotes in it, ends an optimizer hint at its first `*/`, and on **MySQL** 8.1 and later reads dollar-quoted text. `format` throws for a placeholder that a server reads there, even past a later `*/*` or `/*/` at which that server ends a comment too, when a value is left over, where **1.x** returned the query with that placeholder left in it, and `toPositional` throws for it, where **1.x** returned values that a server binds to other placeholders:
 
 ```js
 // 1.x
@@ -203,7 +203,7 @@ toPositional(
 // MySQL skips the /*M! comment and sets c to 'second'
 ```
 
-Under `noBackslashEscapes`, `toPositional` also throws for a placeholder that a server in the default mode, which reads a quote after an odd number of backslashes as escaped, reads past such a `*/`, where **1.x** returned values that this server binds to other placeholders.
+Under `noBackslashEscapes`, `toPositional` also throws for a placeholder that a server in the default mode, which reads a quote after an odd number of backslashes as escaped, reads past a `*/` that a string, identifier, or line comment hides from this server, even where `noBackslashEscapes` reads that `*/` as the end of the comment, where **1.x** returned values that this server binds to other placeholders.
 
 A `/*M! */` that every server ends right before `*` stays the plain comment **MySQL** reads, but a current or later **MariaDB** may run it and read a placeholder inside it, unless the comment sits inside a `/*!NNNNN */` from `50700` to `99999` other than `/*!99997`, which every **MariaDB** since 10.0.7 skips, or inside an optimizer hint, and no comment ends at the `*` right before either. `toPositional` throws a `TypeError` for such a placeholder, and `format` does when a value is left over, where **1.x** converted or filled only the placeholders outside the comment, so **MariaDB** could bind a value to another placeholder. Move the placeholder out of the comment:
 
