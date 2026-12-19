@@ -18,6 +18,8 @@ import { placeholderInVersionAt } from './__utils__/placeholderInVersionAt.ts';
 const breakout = '*/, 2 AS injected /*';
 const noBackslashEscapes: SqlMode = { noBackslashEscapes: true };
 const hintsEndedInStrings = "0 /*!99999 1 /*+ '*/' */* 2 , ".repeat(10_000);
+const reversedCommentsEndedInText =
+  '/*M!!100100 $a$ */ $a$ /*!99999 "\\"*/" /*/ '.repeat(40_000);
 
 describe('Executable comments: a value that would end or nest the comment is rejected', () => {
   const cases: {
@@ -1267,6 +1269,15 @@ describe('Executable comments: past a hidden */, toPositional rejects a placehol
 
       assert.deepStrictEqual(actual, { sql, values: [1, 2] });
     });
+
+  it('should convert the placeholder before thousands of /*/, each after a reversed MariaDB comment whose dollar-quoted text holds */ and a versioned comment whose */ follows a quote after a backslash, under noBackslashEscapes', () => {
+    const sql = `SELECT ? , ${reversedCommentsEndedInText} , ?`;
+    const actual = toPositional(sql, ['a', 'b'], {
+      sqlMode: noBackslashEscapes,
+    });
+
+    assert.deepStrictEqual(actual, { sql, values: ['a'] });
+  });
 });
 
 describe('Executable comments: past a hidden */, format rejects a value left over for a placeholder that a server reads after a later */*', () => {
@@ -2125,6 +2136,17 @@ describe('Executable comments: past a hidden */, the readings toPositional adds 
       error: placeholderInPlainMariaDbCommentAt(52, 47),
     },
     {
+      name: 'a */ that a string hides in a versioned comment, for a placeholder that a server reads past a */ in dollar-quoted text inside a later one, before a placeholder in a MariaDB comment that MySQL reads as plain',
+      call: () =>
+        toPositional("SELECT /*!80000 '*/ #'/*M! ? */*/*!99999 /$$ '*/ ?", []),
+      error: hiddenCommentDelimiterAt('*/', 17),
+    },
+    {
+      name: 'a */ in dollar-quoted text inside a MariaDB comment, past which MySQL reads a placeholder, before a placeholder in an earlier MariaDB comment that MySQL reads as plain',
+      call: () => toPositional("SELECT /*M! ? */* /*M! $$ '*/ ?", []),
+      error: dollarQuotedCommentDelimiterAt('*/', 27),
+    },
+    {
       name: 'a quote after a backslash under noBackslashEscapes, past a hidden */ that a server in the default mode reads past',
       call: () =>
         toPositional(
@@ -2155,18 +2177,30 @@ describe('Executable comments: past a hidden */, the readings toPositional adds 
       error: hiddenCommentDelimiterAt('*/', 37),
     },
   ];
+  const converted: { name: string; sql: string; values: SqlValue[] }[] = [
+    {
+      name: 'the placeholder before a hint whose dollar-quoted text holds a name, when every server reads a comment after its */*',
+      sql: "SELECT ? /*+ 'x' $a$ :c */*/* + ?",
+      values: ['a'],
+    },
+    {
+      name: 'a query whose only question mark each server reads in a string or a hash comment, past the comments that end inside dollar-quoted text with no closing tag',
+      sql: "SELECT /*!99999 $$ /*!10010 */ /*!80000 '*/ */ # ?",
+      values: [],
+    },
+  ];
 
   for (const { name, call, error } of kept)
     it(`should reject first ${name}`, () => {
       assert.throws(call, error);
     });
 
-  it('should convert the placeholder before a hint whose dollar-quoted text holds a name, when every server reads a comment after its */*', () => {
-    const sql = "SELECT ? /*+ 'x' $a$ :c */*/* + ?";
-    const actual = toPositional(sql, ['a']);
+  for (const { name, sql, values } of converted)
+    it(`should convert ${name}`, () => {
+      const actual = toPositional(sql, values);
 
-    assert.deepStrictEqual(actual, { sql, values: ['a'] });
-  });
+      assert.deepStrictEqual(actual, { sql, values });
+    });
 });
 
 describe('Executable comments: toPositional writes no value, so it rejects no value', () => {
