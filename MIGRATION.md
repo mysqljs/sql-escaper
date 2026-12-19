@@ -218,6 +218,19 @@ When the first `*/*` or `/*/` at which a server ends a comment is a `/*/` right 
 
 Under `noBackslashEscapes`, `format` and `toPositional` also throw for a quote after an odd number of backslashes past a `*/*` or `/*/` at which a server ends a comment, when a placeholder follows it in either mode. **1.x** read on without checking that quote, so a server in the other mode could read those placeholders differently. Pass the string that holds the backslash as a value instead.
 
+`toPositional` throws a `TypeError` for a placeholder that it converts inside an optimizer hint, or inside an executable comment that a server skips, where that server may read a `?` that `toPositional` leaves as written, such as one in dollar-quoted text, in its place. **1.x** converted such a query with a value for that `?` too, so the server read fewer parameters than the values. Move the placeholder out of the comment, or the `?` out of the query:
+
+```js
+// 1.x
+toPositional('SELECT :a AS a /*!99999 , :b AS b */ , 1 $t$ , ? AS c', {
+  a: 'A',
+  b: 'B',
+  0: 'C',
+});
+// => { sql: 'SELECT ? AS a /*!99999 , ? AS b */ , 1 $t$ , ? AS c', values: ['A', 'B', 'C'] }
+// MySQL 8.0 and MariaDB skip the /*!99999 comment and read two parameters
+```
+
 ---
 
 ## Values
