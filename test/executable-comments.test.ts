@@ -1138,6 +1138,11 @@ describe('Executable comments: past a hidden */, a placeholder counts where each
       sql: "SELECT 0 /*+ -- */ /*!99999 ' */ , ?",
       sqlMode: noBackslashEscapes,
     },
+    {
+      name: 'after a reversed comment that MySQL runs and MariaDB 13.0 skips, under noBackslashEscapes',
+      sql: "SELECT 0 /*+ -- */ /*!!50000 ' */ , ?",
+      sqlMode: noBackslashEscapes,
+    },
   ];
   const rejectedInToPositional = [
     {
@@ -1236,6 +1241,17 @@ describe('Executable comments: past a hidden */, toPositional rejects a placehol
       position: 29,
     },
   ];
+  const converted: { name: string; sql: string; sqlMode?: SqlMode }[] = [
+    {
+      name: 'when none follows it',
+      sql: "SELECT ? , 0 /*!99999 ? /*+ '*/' */* 2",
+    },
+    {
+      name: 'when only a line comment holds a question mark after it, under noBackslashEscapes',
+      sql: "SELECT ? , 0 /*!99999 ? /*+ '*/' */* 2 -- ?\n",
+      sqlMode: noBackslashEscapes,
+    },
+  ];
 
   for (const { name, sql, values, sqlMode, position } of rejected)
     it(`should reject a placeholder ${name}`, () => {
@@ -1245,12 +1261,12 @@ describe('Executable comments: past a hidden */, toPositional rejects a placehol
       );
     });
 
-  it('should convert the placeholders before the */* when none follows it', () => {
-    const sql = "SELECT ? , 0 /*!99999 ? /*+ '*/' */* 2";
-    const actual = toPositional(sql, [1, 2]);
+  for (const { name, sql, sqlMode } of converted)
+    it(`should convert the placeholders before the */* ${name}`, () => {
+      const actual = toPositional(sql, [1, 2], { sqlMode });
 
-    assert.deepStrictEqual(actual, { sql, values: [1, 2] });
-  });
+      assert.deepStrictEqual(actual, { sql, values: [1, 2] });
+    });
 });
 
 describe('Executable comments: past a hidden */, format rejects a value left over for a placeholder that a server reads after a later */*', () => {
@@ -2098,6 +2114,15 @@ describe('Executable comments: past a hidden */, the readings toPositional adds 
           [1, 2]
         ),
       error: placeholderInPlainMariaDbCommentAt(43, 36),
+    },
+    {
+      name: 'a placeholder in a MariaDB comment that MySQL reads as plain, after dollar-quoted text in an optimizer hint past whose */ no server reads a placeholder',
+      call: () =>
+        toPositional(
+          "SELECT 0 /*+ $$ */* /*+ /*M! '*/' + ? */* 2 */ /*M! ? */*",
+          [1, 2]
+        ),
+      error: placeholderInPlainMariaDbCommentAt(52, 47),
     },
     {
       name: 'a quote after a backslash under noBackslashEscapes, past a hidden */ that a server in the default mode reads past',
