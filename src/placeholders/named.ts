@@ -160,6 +160,20 @@ const rejectPlaceholderAfterAmbiguousQuote = (
       ))
   )
     rejectAmbiguousQuote(quotePosition);
+  if (!sql.includes('/*M!')) return;
+
+  checks.readWithPlainMariaDbComments ??= new Uint8Array(sql.length);
+
+  // Read in the mode, a /*M! comment that holds such a quote ends at its first */ right before *, as every server ends it
+  if (
+    reachesPlaceholder(
+      sql,
+      skipPastAmbiguousQuote(sql, quotePosition),
+      modeFlags | scanFlag.readAmbiguousQuoteInMode,
+      checks.readWithPlainMariaDbComments
+    )
+  )
+    rejectAmbiguousQuote(quotePosition);
 };
 
 // Past a $ from which servers read the rest of the query differently, any placeholder throws as it does in format, whether MySQL 8.1 and later read it after the text or the other servers read it as format does, from the $ on, in the declared mode and, under noBackslashEscapes with rejectPastDollarStop, then as a server in the default mode reads it
@@ -288,6 +302,7 @@ export const createAmbiguousQuoteChecks = (
   readMaskedWithBackslashEscapes: new Uint8Array(
     maskedWithBackslashEscapes === sql ? 0 : sql.length
   ),
+  readWithPlainMariaDbComments: undefined,
   dollarStop: -1,
 });
 

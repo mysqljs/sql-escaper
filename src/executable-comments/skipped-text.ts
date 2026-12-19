@@ -1,5 +1,5 @@
 import type { CommentReader } from '../types.js';
-import { findSwallowedPlaceholder } from '../placeholders/swallowed.js';
+import { scanFlag, sqlModeFlag } from '../mode-flags.js';
 import {
   closesBlockComment,
   indexOfHiddenCommentDelimiter,
@@ -57,11 +57,31 @@ const recordExposedPlaceholder = (
 
   const sql = reader.sql;
 
-  reader.exposedPlaceholder = findSwallowedPlaceholder(
-    readsMariaDbMarker ? sql : sql.split('/*M!').join('/*  '),
+  reader.exposedPlaceholder = serverReading.findFormatPlaceholder(
+    reader,
     sqlStart,
-    reader.modeFlags
+    reader.modeFlags,
+    readsMariaDbMarker
   );
+
+  // Under noBackslashEscapes, toPositional's last check also reads past the end as a server in the default mode, where a quote after an odd number of backslashes ends no string
+  if (
+    reader.exposedPlaceholder === -1 &&
+    (reader.modeFlags &
+      (sqlModeFlag.noBackslashEscapes |
+        scanFlag.positionalReading |
+        scanFlag.rejectReadByServers)) ===
+      (sqlModeFlag.noBackslashEscapes |
+        scanFlag.positionalReading |
+        scanFlag.rejectReadByServers)
+  )
+    reader.exposedPlaceholder = serverReading.findFormatPlaceholder(
+      reader,
+      sqlStart,
+      reader.modeFlags &
+        ~(sqlModeFlag.noBackslashEscapes | scanFlag.readAmbiguousQuoteInMode),
+      readsMariaDbMarker
+    );
 
   // Without a comment, or a $ that MySQL 8.1 and later may read as dollar-quoted text, past the end, the servers read what format reads, past an ambiguous quote too, which format, plans, and toPositional read in the mode under noBackslashEscapes
   if (

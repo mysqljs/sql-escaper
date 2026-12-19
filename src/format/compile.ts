@@ -367,11 +367,17 @@ const rejectHiddenPlaceholdersOnce = (
 
   // As format, after the checks the writer runs once writeQuery returns: with a value left over, the one for dollar-quoted text throws whenever a placeholder sits in such text, and the one for an ambiguous quote past an overlap always throws
   if (
-    commentReading.rejectExposedPlaceholders(
+    (commentReading.rejectExposedPlaceholders(
       commentReader,
       firstOpener,
       start
-    ) &&
+    ) ||
+      commentReading.readsPastLaterOverlap(
+        sql,
+        modeFlags,
+        firstOpener,
+        start
+      )) &&
     map.firstValueAtDollarQuotedText === map.placeholderCount &&
     map.ambiguousQuotePastOverlaps === -1
   )

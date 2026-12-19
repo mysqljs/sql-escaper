@@ -144,18 +144,21 @@ export const leavesPlaceholderPastSlashStar = (
   );
 };
 
-// Throws for a value left over, once format or a plan has checked everything else: the first conflict that format reads among the executable comments, for a placeholder that a server reads past a /*/ right before * or that only the servers' own reading past a hidden */ reads, and otherwise the placeholder inside a /*M! comment that MySQL reads as a plain comment and MariaDB may run
+// Throws for a value left over, once format or a plan has checked everything else: the first conflict that format reads among the executable comments, for a placeholder that a server reads past a /*/ right before * or that only the servers' own reading past a hidden */ reads, and otherwise the placeholder inside a /*M! comment that MySQL reads as a plain comment and MariaDB may run, then one that a reading which passed a hidden */ reads past a later */* or /*/
 export const rejectValueLeftOver = (sql: string, modeFlags: number): never => {
   if (!leavesPlaceholderPastSlashStar(sql, modeFlags)) {
-    commentReading.rejectPlaceholderReadByServers(
-      sql,
-      modeFlags,
-      endOfPlaceholders(sql, modeFlags)
-    );
+    const end = endOfPlaceholders(sql, modeFlags);
+
+    commentReading.rejectPlaceholderReadByServers(sql, modeFlags, end);
     commentReading.rejectPlaceholderInPlainMariaDbComment(
       sql,
       undefined,
       modeFlags
+    );
+    commentReading.rejectPlaceholderReadByServers(
+      sql,
+      modeFlags | scanFlag.rejectPastLaterOverlap,
+      end
     );
   }
 
@@ -170,7 +173,7 @@ export const rejectValueLeftOver = (sql: string, modeFlags: number): never => {
   return rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
 };
 
-// Kept apart from format: the options reader, inlined into this loop, took the inlining budget its callees need. Returns undefined for a value left over for a placeholder that a server reads past a /*/ right before *, that only the servers' own reading past a hidden */ reads, or inside a /*M! comment that MySQL reads as a plain comment and MariaDB may run, which format rejects after its other checks
+// Kept apart from format: the options reader, inlined into this loop, took the inlining budget its callees need. Returns undefined for a value left over for a placeholder that a server reads past a /*/ right before *, that only the servers' own reading past a hidden */ reads, inside a /*M! comment that MySQL reads as a plain comment and MariaDB may run, or that a reading which passed a hidden */ reads past a later */* or /*/, which format rejects after its other checks
 const writeQuery = (
   sql: string,
   valuesArray: SqlValue[],
@@ -490,7 +493,13 @@ const writeQuery = (
           maskedSql,
           chunkIndex,
           modeFlags
-        ))
+        )) ||
+      commentReading.readsPastLaterOverlap(
+        sql,
+        modeFlags,
+        firstExecutableCommentOpener,
+        chunkIndex
+      )
     )
       return undefined;
   }

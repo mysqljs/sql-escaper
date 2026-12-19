@@ -3,6 +3,7 @@ import { assert, describe, it } from 'poku';
 import { toPositional } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { format } from './__utils__/format.ts';
+import { missingValuesAt } from './__utils__/missingValuesAt.ts';
 import { placeholderInPlainMariaDbCommentAt } from './__utils__/placeholderInPlainMariaDbCommentAt.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
 
@@ -201,10 +202,6 @@ describe('Named placeholders: each value is read from the object as given', () =
 });
 
 describe('Named placeholders: without values', () => {
-  const missingValuesAt = (position: number, given: string) => ({
-    name: 'TypeError',
-    message: `argument sql has a placeholder at position ${position}, but argument values is ${given}: pass an object that holds the value of each placeholder`,
-  });
   const withoutPlaceholder = [
     { name: 'a query without a placeholder', sql: 'SELECT 1' },
     {
@@ -453,6 +450,16 @@ describe('Named placeholders: a quote that the two modes read differently', () =
       sql: "SELECT 'C:\\' /*M! :id 'D:\\' */* x",
       position: 11,
     },
+    {
+      name: 'a placeholder past a MariaDB comment that holds a second such string and ends right before *, where every server ends it',
+      sql: "SELECT 'C:\\' /*M! 'D:\\' */* 2, :id",
+      position: 11,
+    },
+    {
+      name: 'a question mark past a versioned MariaDB comment that holds a second such string and ends right before *',
+      sql: 'SELECT 0 , """\\" /*M!100100 , \'\' , \'\\\' */* 2 , ?',
+      position: 15,
+    },
   ];
   const keptAsWritten = [
     {
@@ -509,6 +516,19 @@ describe('Named placeholders: a quote that the two modes read differently', () =
     assert.deepStrictEqual(actual, {
       sql: "SELECT ? /*!40101 'C:\\' */*2",
       values: [7],
+    });
+  });
+
+  it('should convert the placeholders around a reversed MariaDB comment that holds the string and ends right before *, which the servers that read the reversed marker skip up to that end', () => {
+    const actual = toPositional(
+      "SELECT :id /*M!!100100 'C:\\' */* 2, :name",
+      values,
+      { sqlMode: noBackslashEscapes }
+    );
+
+    assert.deepStrictEqual(actual, {
+      sql: "SELECT ? /*M!!100100 'C:\\' */* 2, ?",
+      values: [7, 'Ana'],
     });
   });
 

@@ -94,7 +94,7 @@ export const rejectSwallowedPlaceholder = (
   if (position !== -1) locateInComments(commentReader, position);
 };
 
-/** Rejects a placeholder that format reads in a string, identifier, or line comment, or under positionalReading in dollar-quoted text, but that a server reads as SQL after it skipped a comment up to a `*\/` hidden there. Returns whether only the servers' own reading of the comments past that `*\/` reads one, which format and plans reject after their other checks, and toPositional, or a call with `rejectReadByServers`, at once. */
+/** Rejects a placeholder that format reads in a string, identifier, or line comment, or under positionalReading in dollar-quoted text, but that a server reads as SQL after it skipped a comment up to a `*\/` hidden there. Returns whether only the servers' own reading of the comments past that `*\/` reads one, or under `rejectPastLaterOverlap` a reading which passed it reads one past a later `*\/*` or `/*\/`, which format and plans reject after their other checks, and toPositional, or a call with `rejectReadByServers`, at once. */
 const rejectExposedPlaceholder = (
   sql: string,
   modeFlags: number,
@@ -129,7 +129,19 @@ const rejectExposedPlaceholder = (
 
   if (reader.exposedPlaceholder !== -1)
     rejectCommentConflict(sql, reader.conflict, reader.conflictPosition);
-  if (readByServers === -1) return false;
+  if (
+    readByServers === -1 &&
+    ((modeFlags & scanFlag.rejectPastLaterOverlap) === 0 ||
+      reader.overlappingSlashes.length === 0 ||
+      commentReading.findSwallowedPastQuote(
+        commentReading.blankOverlappingSlashes(reader),
+        start,
+        (modeFlags & scanFlag.positionalReading) === 0
+          ? reader.modeFlags
+          : reader.modeFlags | scanFlag.skipDollarQuotedText
+      ) === -1)
+  )
+    return false;
   if (
     (modeFlags &
       (scanFlag.positionalReading | scanFlag.rejectReadByServers)) !==
@@ -570,6 +582,35 @@ export const commentReading = {
     return position;
   },
 
+  // Last of toPositional's checks: a placeholder that a reading which passed a hidden */ reads past a later */* or /*/, or past a */ in dollar-quoted text that format does not fill, and under noBackslashEscapes one that a server in the default mode reads past a hidden */
+  rejectExposedPlaceholdersLast: (reader: CommentReader, end: number): void => {
+    const sql = reader.sql;
+    const modeFlags =
+      reader.modeFlags |
+      scanFlag.rejectReadByServers |
+      scanFlag.rejectPastLaterOverlap;
+
+    if (reader.conflictPosition !== -1)
+      rejectExposedPlaceholder(
+        sql,
+        modeFlags,
+        indexOfExecutableCommentOpener(sql, 0),
+        end
+      );
+    // Under noBackslashEscapes, a server in the default mode may find a hidden */ that the declared mode reads outside a string
+    if (
+      (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0 &&
+      commentReading.indexOfQuoteAfterOddBackslashes(sql) !== -1
+    )
+      rejectExposedPlaceholder(
+        sql,
+        modeFlags &
+          ~(sqlModeFlag.noBackslashEscapes | scanFlag.readAmbiguousQuoteInMode),
+        indexOfExecutableCommentOpener(sql, 0),
+        end
+      );
+  },
+
   // Reads the whole query as toPositional does, unless every server ends each comment at its first */ and reads on as SQL
   read: (sql: string, modeFlags: number): CommentReader | undefined => {
     const firstOpener = indexOfExecutableCommentOpener(sql, 0);
@@ -665,8 +706,12 @@ export const commentReading = {
       const exposed = reader.exposedPlaceholder;
       const readByServers = serverReading.placeholderOf(reader);
 
+      // toPositional's last check keeps every placeholder that format's reading past the */ reads, filled or not
       if (
         exposed !== -1 &&
+        (reader.modeFlags &
+          (scanFlag.positionalReading | scanFlag.rejectReadByServers)) !==
+          (scanFlag.positionalReading | scanFlag.rejectReadByServers) &&
         !commentReading.fillsInText(reader, dollar, exposed)
       )
         reader.exposedPlaceholder = -1;
@@ -718,6 +763,31 @@ export const commentReading = {
       readByServersOnly
     );
   },
+
+  /** With a value left over, whether a reading which passed a hidden `*\/` reads a placeholder past `start` and a later `*\/*` or `/*\/`, in the declared mode and, under noBackslashEscapes, with the ambiguous quotes read in it, which format and plans reject after their other checks. */
+  readsPastLaterOverlap: (
+    sql: string,
+    modeFlags: number,
+    firstOpener: number,
+    start: number
+  ): boolean =>
+    (sql.indexOf('*/*', firstOpener) !== -1 ||
+      sql.indexOf('/*/', firstOpener) !== -1) &&
+    (rejectExposedPlaceholder(
+      sql,
+      modeFlags | scanFlag.rejectPastLaterOverlap,
+      firstOpener,
+      start
+    ) ||
+      ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0 &&
+        rejectExposedPlaceholder(
+          sql,
+          modeFlags |
+            scanFlag.rejectPastLaterOverlap |
+            scanFlag.readAmbiguousQuoteInMode,
+          firstOpener,
+          start
+        ))),
 
   /** Throws, once format or a plan has checked everything else, for a placeholder past `start` that only the servers' own reading of the comments past a hidden `*\/` reads: in the declared mode, then under noBackslashEscapes with the ambiguous quotes read in it. */
   rejectPlaceholderReadByServers: (

@@ -3,12 +3,13 @@ import type {
   DollarTagOccurrences,
   ServerReadings,
 } from '../types.js';
-import { scanFlag } from '../mode-flags.js';
+import { scanFlag, sqlModeFlag } from '../mode-flags.js';
 import {
   charCode,
   isAsciiLetter,
   isDigit,
   MAY_OPEN_QUOTE_OR_COMMENT,
+  MAY_OPEN_TEXT_OR_COMMENT,
   skipNameCharacters,
 } from '../scanning/characters.js';
 import {
@@ -35,7 +36,7 @@ import {
   TOKENIZING_STATES,
 } from './reading-states.js';
 
-/** How each server family reads the query past the end of a comment that a string, an identifier, or a line comment hides from format. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
+/** How format and each server family read the query past the end of a comment that a string, an identifier, or a line comment hides from format. One object, since each module-level binding declared before the identifier escaper moves its context slots. */
 export const serverReading = {
   // Whether the characters between the $ at `runStart` and the next $ at `runEnd` match the start of the tag that follows `opener`, which no run longer than the tag does, since the tag ends at a $
   holdsTagStart: (
@@ -171,6 +172,94 @@ export const serverReading = {
     serverReading.readings = undefined;
   },
 
+  /** What the searches past the hidden ends of `reader` found and read, made at its first end. */
+  readingsOf: (reader: CommentReader): ServerReadings => {
+    if (serverReading.reader === reader) return serverReading.readings!;
+
+    const length = reader.sql.length;
+    const readings: ServerReadings = {
+      placeholder: -1,
+      readingsAt: new Uint32Array(6 * length + 4),
+      occurrencesByTag: undefined,
+      tagsReadFrom: 0,
+      plainMariaDbReading: undefined,
+      formatFound: [],
+    };
+
+    serverReading.reader = reader;
+    serverReading.readings = readings;
+
+    return readings;
+  },
+
+  /** The first placeholder at or after `start`, past a hidden end of `reader`, that format reads in `modeFlags` as `findSwallowedPlaceholder` finds it, or -1, with each `/*M!` read as the plain comment that MySQL reads unless `readsMariaDbMarker`. A search that reaches a position that an earlier search of the same reading read finds what that one found: searching again from each end cost a query of 2,000 versioned comments whose optimizer hint a string ends 1.3 seconds through `format` on Node. */
+  findFormatPlaceholder: (
+    reader: CommentReader,
+    start: number,
+    modeFlags: number,
+    readsMariaDbMarker: boolean
+  ): number => {
+    const readings = serverReading.readingsOf(reader);
+    const sql = reader.sql;
+    const length = sql.length;
+
+    if (!readsMariaDbMarker)
+      readings.plainMariaDbReading ??= sql.split('/*M!').join('/*  ');
+
+    const text = readsMariaDbMarker ? sql : readings.plainMariaDbReading!;
+    const readingsAt = readings.readingsAt;
+    const found = readings.formatFound;
+    const offset =
+      2 * (length + 2) +
+      (readsMariaDbMarker ? 0 : length) +
+      ((modeFlags & sqlModeFlag.noBackslashEscapes) === 0 ? 2 * length : 0);
+    const readsNames = (modeFlags & scanFlag.positionalReading) !== 0;
+    const contextFlags = modeFlags | scanFlag.reportAmbiguousQuote;
+    let placeholder = -1;
+
+    for (let position = start; position < length; position++) {
+      const readBy = readingsAt[offset + position]!;
+
+      if (readBy !== 0) {
+        placeholder = found[readBy - 1]!;
+        break;
+      }
+
+      readingsAt[offset + position] = found.length + 1;
+
+      const code = text.charCodeAt(position);
+
+      if (code === charCode.questionMark) {
+        let runEnd = position + 1;
+
+        while (text.charCodeAt(runEnd) === charCode.questionMark) runEnd++;
+
+        if (readsNames || runEnd - position <= 2) {
+          placeholder = position;
+          break;
+        }
+
+        position = runEnd - 1;
+      } else if (code === charCode.colon) {
+        const nextCode = text.charCodeAt(position + 1);
+
+        if (readsNames && (isDigit(nextCode) || isAsciiLetter(nextCode))) {
+          placeholder = position;
+          break;
+        }
+      } else if (code < 128 && MAY_OPEN_TEXT_OR_COMMENT[code] === 1) {
+        const contextEnd = skipSqlContext(text, position, contextFlags);
+
+        if (contextEnd < -1) break;
+        if (contextEnd !== -1) position = contextEnd - 1;
+      }
+    }
+
+    found.push(placeholder);
+
+    return placeholder;
+  },
+
   /**
    * Looks for the first placeholder at or after `start` that MySQL, or MariaDB when `readsMariaDbMarker`, reads as SQL in any reading its versions may make, once the comment it reads as `skippingState` ended right before `start`, unless one was found for `reader` already. Each position holds the set of readings that reach it, and a family follows only the readings that it did not reach from an earlier end: none of those reached a placeholder.
    *
@@ -188,22 +277,12 @@ export const serverReading = {
     skippingState: number,
     readsMariaDbMarker: boolean
   ): void => {
+    const readings = serverReading.readingsOf(reader);
+
+    if (readings.placeholder !== -1) return;
+
     const sql = reader.sql;
     const length = sql.length;
-    let readings =
-      serverReading.reader === reader ? serverReading.readings : undefined;
-
-    if (readings === undefined) {
-      readings = {
-        placeholder: -1,
-        readingsAt: new Uint32Array(2 * (length + 2)),
-        occurrencesByTag: undefined,
-        tagsReadFrom: 0,
-      };
-      serverReading.reader = reader;
-      serverReading.readings = readings;
-    } else if (readings.placeholder !== -1) return;
-
     const modeFlags = reader.modeFlags;
     const readingsAt = readings.readingsAt;
     const offset = readsMariaDbMarker ? length + 2 : 0;

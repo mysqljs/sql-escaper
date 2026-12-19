@@ -1,8 +1,10 @@
 import type { EscapeOptions, SqlValue } from '../src/index.ts';
 import { assert, describe, it } from 'poku';
 import { toPositional } from '../src/index.ts';
+import { dollarQuotedCommentDelimiterAt } from './__utils__/dollarQuotedCommentDelimiterAt.ts';
 import { format } from './__utils__/format.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
+import { missingValuesAt } from './__utils__/missingValuesAt.ts';
 import { overlappingCommentStartAt } from './__utils__/overlappingCommentStartAt.ts';
 import { placeholderAfterDollarQuotedTextAt } from './__utils__/placeholderAfterDollarQuotedTextAt.ts';
 import { placeholderAfterDollarSignAt } from './__utils__/placeholderAfterDollarSignAt.ts';
@@ -19,12 +21,11 @@ type Rejection = {
   start: number;
 };
 
-const routineBody =
-  'CREATE FUNCTION area(side INT) RETURNS INT DETERMINISTIC LANGUAGE JAVASCRIPT AS $$ return side * ? $$';
-const answerBody =
-  'CREATE FUNCTION answer() RETURNS INT DETERMINISTIC LANGUAGE JAVASCRIPT AS $$ return ? $$';
-
 describe('Dollar-quoted text: a placeholder inside it takes no value', () => {
+  const routineBody =
+    'CREATE FUNCTION area(side INT) RETURNS INT DETERMINISTIC LANGUAGE JAVASCRIPT AS $$ return side * ? $$';
+  const answerBody =
+    'CREATE FUNCTION answer() RETURNS INT DETERMINISTIC LANGUAGE JAVASCRIPT AS $$ return ? $$';
   const cases: Rejection[] = [
     {
       name: 'a routine body',
@@ -574,11 +575,10 @@ describe('Dollar-quoted text: toPositional rejects a placeholder after text or a
   });
 
   it('should reject a missing values argument first, as for any other query with a placeholder', () => {
-    assert.throws(() => toPositional('SELECT 1 /*+ :a t.$a$ /*/ + :b'), {
-      name: 'TypeError',
-      message:
-        'argument sql has a placeholder at position 13, but argument values is undefined: pass an object that holds the value of each placeholder',
-    });
+    assert.throws(
+      () => toPositional('SELECT 1 /*+ :a t.$a$ /*/ + :b'),
+      missingValuesAt(13, 'undefined')
+    );
   });
 
   for (const { name, sql, expected } of [
@@ -597,6 +597,54 @@ describe('Dollar-quoted text: toPositional rejects a placeholder after text or a
       const actual = toPositional(sql, values);
 
       assert.deepStrictEqual(actual, expected);
+    });
+});
+
+describe('Dollar-quoted text: toPositional rejects a placeholder that a server reads after a */* or /*/ in text inside a comment it skips', () => {
+  const rejected: {
+    name: string;
+    sql: string;
+    values: SqlValue[] | Record<string, SqlValue>;
+    position: number;
+  }[] = [
+    {
+      name: 'a question mark after the /*/ that ends an optimizer hint inside the text',
+      sql: 'SELECT 1 /*+ ? $$ /*/ + ?',
+      values: [10, 20],
+      position: 19,
+    },
+    {
+      name: 'a question mark after the /*/ of a /*/* that ends an optimizer hint inside the text',
+      sql: 'SELECT 1 /*+ ? $$ /*/* + ?',
+      values: [10, 20],
+      position: 19,
+    },
+    {
+      name: 'a question mark after the */* that ends a versioned comment that every server skips inside the text',
+      sql: 'SELECT 1 /*!99999 ? $$ */* 2 + ?',
+      values: [10, 20],
+      position: 23,
+    },
+    {
+      name: 'a name after the /*/ that ends an optimizer hint inside the text',
+      sql: 'SELECT 1 /*+ :a $$ /*/ + :b',
+      values: { a: 10, b: 20 },
+      position: 20,
+    },
+    {
+      name: 'a name after the */* that ends the /*M! comment that MySQL reads as plain, past the /*/ inside the text',
+      sql: 'SELECT /*M! $a$ /*/ */* */* :a',
+      values: { a: 1 },
+      position: 17,
+    },
+  ];
+
+  for (const { name, sql, values, position } of rejected)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values),
+        dollarQuotedCommentDelimiterAt('*/', position)
+      );
     });
 });
 
