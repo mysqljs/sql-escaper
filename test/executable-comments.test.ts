@@ -1239,6 +1239,101 @@ describe('Executable comments: past a hidden */, toPositional rejects a placehol
   });
 });
 
+describe('Executable comments: past a hidden */, format rejects a value left over for a placeholder that a server reads after a later */*', () => {
+  const rejected: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    sqlMode?: SqlMode;
+    position: number;
+  }[] = [
+    {
+      name: 'after an optimizer hint that a string ends, inside a versioned comment that every server skips',
+      sql: "SELECT ? , 0 /*!99999 ? /*+ '*/' */* 2 , ?",
+      values: ['a', 'b', 'c'],
+      position: 29,
+    },
+    {
+      name: 'when no placeholder comes before the comment',
+      sql: "SELECT 0 /*!99999 /*+ '*/' */* 2 , ?",
+      values: ['a'],
+      position: 23,
+    },
+    {
+      name: 'after an optimizer hint that a quoted name ends',
+      sql: 'SELECT ? , 0 /*!99999 ? /*+ `*/` */* 2 , ?',
+      values: ['a', 'b', 'c'],
+      position: 29,
+    },
+    {
+      name: 'inside a versioned comment that only MariaDB skips',
+      sql: "SELECT ? , 0 /*!50700 ? /*+ '*/' */* 2 , ?",
+      values: ['a', 'b', 'c'],
+      position: 29,
+    },
+    {
+      name: 'inside a versioned comment that only a MariaDB node in a Galera cluster runs, after a string that holds an escaped quote',
+      sql: "SELECT ? , 0 /*!99997 ? /*+ '\\'*/' */* 2 , ?",
+      values: ['a', 'b', 'c'],
+      position: 31,
+    },
+    {
+      name: 'inside dollar-quoted text, which MySQL before 8.1 and MariaDB read as SQL',
+      sql: "SELECT ? , 0 /*!99999 ? /*+ '*/' */* 2 , $$ ? $$",
+      values: ['a', 'b', 'c'],
+      position: 29,
+    },
+    {
+      name: 'under noBackslashEscapes',
+      sql: "SELECT ? , 0 /*!99999 ? /*+ '*/' */* 2 , ?",
+      values: ['a', 'b', 'c'],
+      sqlMode: noBackslashEscapes,
+      position: 29,
+    },
+    {
+      name: 'that a server under noBackslashEscapes reads after a quote that follows three backslashes',
+      sql: "SELECT ? , 0 /*!40000 /*+ , ? , `? */` */* 2 , 'x\\\\\\'' , ? , '?'",
+      values: ['a', 'b', 'c'],
+      sqlMode: noBackslashEscapes,
+      position: 35,
+    },
+  ];
+  const written: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    expected: string;
+  }[] = [
+    {
+      name: 'with a value left over when no placeholder follows the */*',
+      sql: "SELECT ? , 0 /*!99999 ? /*+ '*/' */* 2",
+      values: ['a', 'b', 'c'],
+      expected: "SELECT 'a' , 0 /*!99999 'b' /*+ '*/' */* 2",
+    },
+    {
+      name: 'without a value left over, leaving the placeholder past the */* as written',
+      sql: "SELECT ? , 0 /*!99999 ? /*+ '*/' */* 2 , ?",
+      values: ['a', 'b'],
+      expected: "SELECT 'a' , 0 /*!99999 'b' /*+ '*/' */* 2 , ?",
+    },
+  ];
+
+  for (const { name, sql, values, sqlMode, position } of rejected)
+    it(`should reject a placeholder ${name}`, () => {
+      assert.throws(
+        () => format(sql, values, { sqlMode }),
+        hiddenCommentDelimiterAt('*/', position)
+      );
+    });
+
+  for (const { name, sql, values, expected } of written)
+    it(`should write the values ${name}`, () => {
+      const actual = format(sql, values);
+
+      assert.strictEqual(actual, expected);
+    });
+});
+
 describe('Executable comments: past a hidden */, the servers read quotes, line comments, and parameters as they do', () => {
   const rejected = [
     {
