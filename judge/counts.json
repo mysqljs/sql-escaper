@@ -3,16 +3,16 @@
     "texts": 60000,
     "format": {
       "refused": {
-        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 21936,
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 21938,
         "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
         "ERR_SQL_ESCAPER_INVALID_VALUE": 0
       },
-      "unchanged": 18638,
+      "unchanged": 18636,
       "written": 79426
     },
     "plans": {
-      "checked": 455571,
-      "reused": 335571,
+      "checked": 455600,
+      "reused": 335600,
       "disagreed": 0
     },
     "MySQL 5.7": {

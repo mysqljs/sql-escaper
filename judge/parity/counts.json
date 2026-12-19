@@ -1,10 +1,10 @@
 {
   "calls": {
     "format": {
-      "same": 1821183,
+      "same": 1821177,
       "both refuse, 2.x with a code": 206520,
       "both refuse, 2.x without a code": 4326,
-      "refused as the guide explains": 399525,
+      "refused as the guide explains": 399531,
       "documented output change": 5688
     },
     "escape": {
@@ -83,7 +83,7 @@
       "documented output change": 10374
     },
     "Executable comments": {
-      "refused as the guide explains": 1014
+      "refused as the guide explains": 1020
     },
     "NaN and Infinity": {
       "refused as the guide explains": 47976
@@ -117,9 +117,9 @@
   },
   "digests": {
     "format on the judge's generated queries, seed 11": {
-      "UTC": "83330f894895731222d95c8b70cf88b5685346dc6132d1f015289cdf001ea857",
-      "Asia/Kolkata": "83330f894895731222d95c8b70cf88b5685346dc6132d1f015289cdf001ea857",
-      "America/St_Johns": "83330f894895731222d95c8b70cf88b5685346dc6132d1f015289cdf001ea857"
+      "UTC": "1d0b2623cab55637dddda0f337b15a9e9a3d73971ad7e9f1d58fd619bb7e87b0",
+      "Asia/Kolkata": "1d0b2623cab55637dddda0f337b15a9e9a3d73971ad7e9f1d58fd619bb7e87b0",
+      "America/St_Johns": "1d0b2623cab55637dddda0f337b15a9e9a3d73971ad7e9f1d58fd619bb7e87b0"
     },
     "format on the judge's generated queries, seed 13 written for noBackslashEscapes": {
       "UTC": "79d7e81be11b1c9a181f1c40113a5691ca6bc8913f9185eb6e8cf37be7b22bbf",
