@@ -582,13 +582,28 @@ export const commentReading = {
     return position;
   },
 
-  // Last of toPositional's checks: a placeholder that a reading which passed a hidden */ reads past a later */* or /*/, or past a */ in dollar-quoted text that format does not fill
+  // Last of toPositional's checks: a placeholder that a reading which passed a hidden */ reads past a later */* or /*/, or past a */ in dollar-quoted text that format does not fill, and under noBackslashEscapes one that a server in the default mode reads past a hidden */
   rejectExposedPlaceholdersLast: (reader: CommentReader, end: number): void => {
+    const sql = reader.sql;
+    const modeFlags = reader.modeFlags | scanFlag.rejectReadByServers;
+
     if (reader.conflictPosition !== -1)
       rejectExposedPlaceholder(
-        reader.sql,
-        reader.modeFlags | scanFlag.rejectReadByServers,
-        indexOfExecutableCommentOpener(reader.sql, 0),
+        sql,
+        modeFlags,
+        indexOfExecutableCommentOpener(sql, 0),
+        end
+      );
+    // Under noBackslashEscapes, a server in the default mode may find a hidden */ that the declared mode reads outside a string
+    if (
+      (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0 &&
+      commentReading.indexOfQuoteAfterOddBackslashes(sql) !== -1
+    )
+      rejectExposedPlaceholder(
+        sql,
+        modeFlags &
+          ~(sqlModeFlag.noBackslashEscapes | scanFlag.readAmbiguousQuoteInMode),
+        indexOfExecutableCommentOpener(sql, 0),
         end
       );
   },

@@ -1892,6 +1892,39 @@ describe('Executable comments: under noBackslashEscapes, toPositional rejects a 
       values: ['a', 'b'],
       error: hiddenCommentDelimiterAt('/*', 36),
     },
+    {
+      name: 'a question mark past a */ that only that server reads in a string, which opens at a quote after a backslash',
+      sql: "SELECT ? , 0 /*! /*!50700 ? '\\'*/' ' /*!99999 */ */ , \"a\\\"\" , ?",
+      values: ['a', 'b'],
+      error: hiddenCommentDelimiterAt('*/', 31),
+    },
+    {
+      name: 'a name past a */ that only that server reads in a string',
+      sql: "SELECT :a , 0 /*! /*!50700 :b '\\'*/' ' /*!99999 */ */ , \"a\\\"\" , :c",
+      values: { a: 1, b: 2, c: 3 },
+      error: hiddenCommentDelimiterAt('*/', 33),
+    },
+    {
+      name: 'the only question mark past a */ that only that server reads in a string, even without values',
+      sql: "SELECT 0 /*! /*!50700 '\\'*/' ' /*!99999 */ */ , \"a\\\"\" , ?",
+      error: hiddenCommentDelimiterAt('*/', 25),
+    },
+    {
+      name: 'a question mark that this server reads past a */*, after a */ that only it reads in a string',
+      sql: "SELECT ? , 'a\\'' , 0 /*!99997 /*+ '*/' ''*/* 2 , ?",
+      values: ['a', 'b'],
+      error: hiddenCommentDelimiterAt('*/', 35),
+    },
+  ];
+  const converted: { name: string; sql: string }[] = [
+    {
+      name: 'the hidden */',
+      sql: 'SELECT 0 , ? /*! /*!50700 , ? "*/" " */ , \'x\\\'\' , 1',
+    },
+    {
+      name: 'a */ that only that server reads in a string',
+      sql: "SELECT ? , 0 /*! /*!50700 ? '\\'*/' ' /*!99999 */ */ , \"a\\\"\" , 1",
+    },
   ];
 
   for (const { name, sql, values, error } of rejected)
@@ -1899,12 +1932,12 @@ describe('Executable comments: under noBackslashEscapes, toPositional rejects a 
       assert.throws(() => toPositional(sql, values, options), error);
     });
 
-  it('should convert the placeholders before the hidden */ when that server reads none past it', () => {
-    const sql = 'SELECT 0 , ? /*! /*!50700 , ? "*/" " */ , \'x\\\'\' , 1';
-    const actual = toPositional(sql, ['a', 'b'], options);
+  for (const { name, sql } of converted)
+    it(`should convert the placeholders before ${name} when that server reads none past it`, () => {
+      const actual = toPositional(sql, ['a', 'b'], options);
 
-    assert.deepStrictEqual(actual, { sql, values: ['a', 'b'] });
-  });
+      assert.deepStrictEqual(actual, { sql, values: ['a', 'b'] });
+    });
 });
 
 describe('Executable comments: past a hidden */, the readings toPositional adds last keep every error that came first', () => {
@@ -1959,6 +1992,16 @@ describe('Executable comments: past a hidden */, the readings toPositional adds 
           { sqlMode: noBackslashEscapes }
         ),
       error: ambiguousQuoteAt(52),
+    },
+    {
+      name: 'a */ that noBackslashEscapes reads in a string, past an earlier one that only a server in the default mode reads in a string',
+      call: () =>
+        toPositional(
+          'SELECT 0 , ? /*!90000 /*+ 1 "\\"*/" 1 */* , \'x\\\\\\\'\' , ?',
+          [1, 2],
+          { sqlMode: noBackslashEscapes }
+        ),
+      error: hiddenCommentDelimiterAt('*/', 37),
     },
   ];
 
