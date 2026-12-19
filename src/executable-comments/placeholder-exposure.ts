@@ -1198,7 +1198,7 @@ export const commentReading = {
     return false;
   },
 
-  // The positions of the placeholders toPositional converted, in the order of the query, as its searches of the query and of the masked query find them
+  // The positions of the placeholders toPositional converted, merged in the order of the query from its searches of the query and of the masked query
   convertedPlaceholders: (
     sql: string,
     maskedSql: string,
@@ -1229,18 +1229,31 @@ export const commentReading = {
 
     if (maskedSql === sql) return found;
 
-    for (
-      let swallowed = findNextNamedOrPositional(maskedSql, 0, inModeFlags);
-      swallowed >= 0;
+    const merged: number[] = [];
+    let index = 0;
+    let swallowed = findNextNamedOrPositional(maskedSql, 0, inModeFlags);
+
+    while (index < found.length || swallowed >= 0) {
+      if (
+        swallowed < 0 ||
+        (index < found.length && found[index]! < swallowed)
+      ) {
+        merged.push(found[index++]!);
+
+        continue;
+      }
+
+      if (found[index] === swallowed) index++;
+
+      merged.push(swallowed);
       swallowed = findNextNamedOrPositional(
         maskedSql,
         commentReading.placeholderEnd(maskedSql, swallowed),
         inModeFlags
-      )
-    )
-      if (!found.includes(swallowed)) found.push(swallowed);
+      );
+    }
 
-    return found.sort((left, right) => left - right);
+    return merged;
   },
 
   /** Throws where a server family may read as many parameters in `converted`, the query toPositional returns for `sql`, as it gives values, in other places: some reading of the family skips a placeholder toPositional converted, and some reading reads a ? it left as written. Under noBackslashEscapes, a server in the default mode reads a quote after an odd number of backslashes otherwise. `maskedSql` is undefined when every server ends each comment where toPositional does, so that only dollar-quoted text, or that quote, may let a server read a ? it left as written. */
