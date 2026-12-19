@@ -4,6 +4,7 @@ import { toPositional } from '../src/index.ts';
 import { dollarQuotedCommentDelimiterAt } from './__utils__/dollarQuotedCommentDelimiterAt.ts';
 import { format } from './__utils__/format.ts';
 import { hiddenCommentDelimiterAt } from './__utils__/hiddenCommentDelimiterAt.ts';
+import { missingValuesAt } from './__utils__/missingValuesAt.ts';
 import { overlappingCommentStartAt } from './__utils__/overlappingCommentStartAt.ts';
 import { placeholderAfterDollarQuotedTextAt } from './__utils__/placeholderAfterDollarQuotedTextAt.ts';
 import { placeholderAfterDollarSignAt } from './__utils__/placeholderAfterDollarSignAt.ts';
@@ -20,12 +21,11 @@ type Rejection = {
   start: number;
 };
 
-const routineBody =
-  'CREATE FUNCTION area(side INT) RETURNS INT DETERMINISTIC LANGUAGE JAVASCRIPT AS $$ return side * ? $$';
-const answerBody =
-  'CREATE FUNCTION answer() RETURNS INT DETERMINISTIC LANGUAGE JAVASCRIPT AS $$ return ? $$';
-
 describe('Dollar-quoted text: a placeholder inside it takes no value', () => {
+  const routineBody =
+    'CREATE FUNCTION area(side INT) RETURNS INT DETERMINISTIC LANGUAGE JAVASCRIPT AS $$ return side * ? $$';
+  const answerBody =
+    'CREATE FUNCTION answer() RETURNS INT DETERMINISTIC LANGUAGE JAVASCRIPT AS $$ return ? $$';
   const cases: Rejection[] = [
     {
       name: 'a routine body',
@@ -575,11 +575,10 @@ describe('Dollar-quoted text: toPositional rejects a placeholder after text or a
   });
 
   it('should reject a missing values argument first, as for any other query with a placeholder', () => {
-    assert.throws(() => toPositional('SELECT 1 /*+ :a t.$a$ /*/ + :b'), {
-      name: 'TypeError',
-      message:
-        'argument sql has a placeholder at position 13, but argument values is undefined: pass an object that holds the value of each placeholder',
-    });
+    assert.throws(
+      () => toPositional('SELECT 1 /*+ :a t.$a$ /*/ + :b'),
+      missingValuesAt(13, 'undefined')
+    );
   });
 
   for (const { name, sql, expected } of [

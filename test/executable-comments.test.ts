@@ -18,8 +18,6 @@ import { placeholderInVersionAt } from './__utils__/placeholderInVersionAt.ts';
 const breakout = '*/, 2 AS injected /*';
 const noBackslashEscapes: SqlMode = { noBackslashEscapes: true };
 const hintsEndedInStrings = "0 /*!99999 1 /*+ '*/' */* 2 , ".repeat(10_000);
-const reversedCommentsEndedInText =
-  '/*M!!100100 $a$ */ $a$ /*!99999 "\\"*/" /*/ '.repeat(40_000);
 
 describe('Executable comments: a value that would end or nest the comment is rejected', () => {
   const cases: {
@@ -1271,6 +1269,8 @@ describe('Executable comments: past a hidden */, toPositional rejects a placehol
     });
 
   it('should convert the placeholder before thousands of /*/, each after a reversed MariaDB comment whose dollar-quoted text holds */ and a versioned comment whose */ follows a quote after a backslash, under noBackslashEscapes', () => {
+    const reversedCommentsEndedInText =
+      '/*M!!100100 $a$ */ $a$ /*!99999 "\\"*/" /*/ '.repeat(40_000);
     const sql = `SELECT ? , ${reversedCommentsEndedInText} , ?`;
     const actual = toPositional(sql, ['a', 'b'], {
       sqlMode: noBackslashEscapes,
@@ -3110,6 +3110,13 @@ describe('MariaDB executable comments: past a */* or /*/ at which MariaDB ends a
       position: 52,
       opener: 38,
     },
+    {
+      name: 'past a */*, given as a name',
+      sql: 'SELECT 1 /*!80000 , 2 */* 3 /*M! + :a */* 4',
+      values: { a: 1 },
+      position: 35,
+      opener: 28,
+    },
   ];
   const rejected = [
     {
@@ -3173,14 +3180,6 @@ describe('MariaDB executable comments: past a */* or /*/ at which MariaDB ends a
         placeholderInPlainMariaDbCommentAt(position, opener)
       );
     });
-
-  it('should reject in toPositional a name inside a comment past a */*', () => {
-    assert.throws(
-      () =>
-        toPositional('SELECT 1 /*!80000 , 2 */* 3 /*M! + :a */* 4', { a: 1 }),
-      placeholderInPlainMariaDbCommentAt(35, 28)
-    );
-  });
 });
 
 describe('MariaDB executable comments: past a */* or /*/ at which MariaDB ends a comment, a comment that */* ends where no MariaDB runs it is the plain comment that every server reads', () => {

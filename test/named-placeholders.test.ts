@@ -3,6 +3,7 @@ import { assert, describe, it } from 'poku';
 import { toPositional } from '../src/index.ts';
 import { ambiguousQuoteAt } from './__utils__/ambiguousQuoteAt.ts';
 import { format } from './__utils__/format.ts';
+import { missingValuesAt } from './__utils__/missingValuesAt.ts';
 import { placeholderInPlainMariaDbCommentAt } from './__utils__/placeholderInPlainMariaDbCommentAt.ts';
 import { sqlNotString } from './__utils__/sqlNotString.ts';
 
@@ -201,10 +202,6 @@ describe('Named placeholders: each value is read from the object as given', () =
 });
 
 describe('Named placeholders: without values', () => {
-  const missingValuesAt = (position: number, given: string) => ({
-    name: 'TypeError',
-    message: `argument sql has a placeholder at position ${position}, but argument values is ${given}: pass an object that holds the value of each placeholder`,
-  });
   const withoutPlaceholder = [
     { name: 'a query without a placeholder', sql: 'SELECT 1' },
     {
