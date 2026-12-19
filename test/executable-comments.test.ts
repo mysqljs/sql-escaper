@@ -17,6 +17,7 @@ import { placeholderInVersionAt } from './__utils__/placeholderInVersionAt.ts';
 
 const breakout = '*/, 2 AS injected /*';
 const noBackslashEscapes: SqlMode = { noBackslashEscapes: true };
+const hintsEndedInStrings = "0 /*!99999 1 /*+ '*/' */* 2 , ".repeat(10_000);
 
 describe('Executable comments: a value that would end or nest the comment is rejected', () => {
   const cases: {
@@ -1221,6 +1222,19 @@ describe('Executable comments: past a hidden */, toPositional rejects a placehol
       values: { a: 1, b: 2, c: 3 },
       position: 31,
     },
+    {
+      name: 'after thousands of optimizer hints that a string ends, each inside a versioned comment that every server skips',
+      sql: `SELECT ? , ${hintsEndedInStrings}?`,
+      values: ['a', 'b'],
+      position: 29,
+    },
+    {
+      name: 'after thousands of optimizer hints that a string ends, under noBackslashEscapes',
+      sql: `SELECT ? , ${hintsEndedInStrings}?`,
+      values: ['a', 'b'],
+      sqlMode: noBackslashEscapes,
+      position: 29,
+    },
   ];
 
   for (const { name, sql, values, sqlMode, position } of rejected)
@@ -1296,6 +1310,19 @@ describe('Executable comments: past a hidden */, format rejects a value left ove
       values: ['a', 'b', 'c'],
       sqlMode: noBackslashEscapes,
       position: 35,
+    },
+    {
+      name: 'after thousands of optimizer hints that a string ends, each inside a versioned comment that every server skips',
+      sql: `SELECT ? , ${hintsEndedInStrings}?`,
+      values: ['a', 'b'],
+      position: 29,
+    },
+    {
+      name: 'after thousands of optimizer hints that a string ends, under noBackslashEscapes',
+      sql: `SELECT ? , ${hintsEndedInStrings}?`,
+      values: ['a', 'b'],
+      sqlMode: noBackslashEscapes,
+      position: 29,
     },
   ];
   const written: {
