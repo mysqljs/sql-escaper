@@ -536,7 +536,7 @@ export const serverReading = {
     return version;
   },
 
-  /** The readings of the comment at `opener` that the versions of the family that count make, as a mask of reading states. The oldest current series, MySQL 5.7 and MariaDB 10.6, and every later version count. MariaDB 10.6 and later run a `/*!` comment versioned below 50700 or from 100000 to 100600, and a `/*M!` comment versioned up to 100600, and none runs a `/*!` comment that every MariaDB skips: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2453-L2468. Every MySQL runs a comment versioned 50700 or lower, and MySQL 8.1.0 and later one versioned 80100 or lower. MySQL 8.1.0 and later read a sixth digit followed by whitespace in the character set of the connection, 8.1.0 https://github.com/mysql/mysql-server/blob/mysql-8.1.0/sql/sql_lex.cc#L1431 and https://github.com/mysql/mysql-server/blob/mysql-8.1.0/sql/sql_lex.cc#L1917-L1919, which a character outside ASCII may be, so such a character counts as whitespace: the higher version that the six digits give makes every reading that the first five make. They also read dollar-quoted text, 8.1.0 https://github.com/mysql/mysql-server/blob/mysql-8.1.0/sql/sql_lex.cc#L2111, while older versions read five digits and no such text, 8.0.45 https://github.com/mysql/mysql-server/blob/mysql-8.0.45/sql/sql_lex.cc#L1865, and skip a comment versioned 80100 or later. A `search` of marks reads MySQL 8.1 and later under `skipDollarQuotedText`, and older versions without it. */
+  /** The readings of the comment at `opener` that the versions of the family that count make, as a mask of reading states. The oldest current series, MySQL 5.7 and MariaDB 10.6, and every later version count. MariaDB 10.6 and later run a `/*!` comment versioned below 50700 or from 100000 to 100600, and a `/*M!` comment versioned up to 100600, and none runs a `/*!` comment that every MariaDB skips: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2453-L2468. Every MySQL runs a comment versioned 50701 or lower, since the first MySQL 5.7 is 5.7.1, https://github.com/mysql/mysql-server/blob/mysql-5.7.1/VERSION#L1-L3, and MySQL 8.1.0 and later one versioned 80100 or lower. MySQL 8.1.0 and later read a sixth digit followed by whitespace in the character set of the connection, 8.1.0 https://github.com/mysql/mysql-server/blob/mysql-8.1.0/sql/sql_lex.cc#L1431 and https://github.com/mysql/mysql-server/blob/mysql-8.1.0/sql/sql_lex.cc#L1917-L1919, which a character outside ASCII may be, so such a character counts as whitespace: the higher version that the six digits give makes every reading that the first five make. They also read dollar-quoted text, 8.1.0 https://github.com/mysql/mysql-server/blob/mysql-8.1.0/sql/sql_lex.cc#L2111, while older versions read five digits and no such text, 8.0.45 https://github.com/mysql/mysql-server/blob/mysql-8.0.45/sql/sql_lex.cc#L1865, and skip a comment versioned 80100 or later. A `search` of marks reads MySQL 8.1 and later under `skipDollarQuotedText`, and older versions without it. */
   versionReadings: (
     sql: string,
     opener: number,
@@ -575,12 +575,12 @@ export const serverReading = {
     );
 
     if (version === -1) return -1;
-    if (version <= (readsDollarText ? 80100 : 50700)) return TOKENIZING_STATES;
+    if (version <= (readsDollarText ? 80100 : 50701)) return TOKENIZING_STATES;
 
     return readsDollarText || version < 80100 ? -1 : ~TOKENIZING_STATES;
   },
 
-  // Whether a /*! comment holds five version digits from 50701 to 80100, which MySQL 8.1 and later run and older versions may skip
+  // Whether a /*! comment holds five version digits from 50702 to 80100, which MySQL 8.1 and later run and older versions may skip
   mayBeSkippedOnlyBeforeMySql81: (sql: string): boolean => {
     for (
       let opener = sql.indexOf('/*!');
@@ -589,7 +589,7 @@ export const serverReading = {
     ) {
       const version = serverReading.versionOf(sql, opener + 3, 5);
 
-      if (version > 50700 && version <= 80100) return true;
+      if (version > 50701 && version <= 80100) return true;
     }
 
     return false;

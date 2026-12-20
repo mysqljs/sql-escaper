@@ -3443,8 +3443,8 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
       error: skippedPlaceholderAt(17, 26, 'MariaDB'),
     },
     {
-      name: 'a name inside a /*!50701 comment, which MySQL 5.7 may skip, before dollar-quoted text in a /*!50700 comment, which every MySQL runs',
-      sql: 'SELECT /*!50701 :b */ 1 /*!50700 , $t$ ? $t$ */',
+      name: 'a name inside a /*!50702 comment, which MySQL 5.7 may skip, before dollar-quoted text in a /*!50700 comment, which every MySQL runs',
+      sql: 'SELECT /*!50702 :b */ 1 /*!50700 , $t$ ? $t$ */',
       values: named,
       error: skippedPlaceholderAt(16, 39, 'MySQL'),
     },
@@ -3482,8 +3482,8 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
     ...(
       [
         [
-          '/*!50701 , ',
-          '/*!50701',
+          '/*!50702 , ',
+          '/*!50702',
           'MySQL 5.7 may skip and MySQL 8.1 and later run',
           33,
           50,
@@ -3496,9 +3496,9 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
           50,
         ],
         [
-          '/*!507011+',
-          '/*!507011',
-          'every MySQL reads as version 5.7.1, which MySQL 5.7 may skip and MySQL 8.1 and later run',
+          '/*!507021+',
+          '/*!507021',
+          'every MySQL reads as version 5.7.2, which MySQL 5.7 may skip and MySQL 8.1 and later run',
           32,
           49,
         ],
@@ -3685,7 +3685,7 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
     })),
     ...(
       [
-        ['/*!50700 ', 'every MySQL runs'],
+        ['/*!50701 ', 'every MySQL runs, since the first MySQL 5.7 is 5.7.1'],
         [
           '/*!080100 ',
           'MySQL 8.1 and later run and older versions read as version 0.80.10',
