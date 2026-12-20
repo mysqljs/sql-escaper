@@ -218,7 +218,7 @@ When the first `*/*` or `/*/` at which a server ends a comment is a `/*/` right 
 
 Under `noBackslashEscapes`, `format` and `toPositional` also throw for a quote after an odd number of backslashes past a `*/*` or `/*/` at which a server ends a comment, when a placeholder follows it in either mode. **1.x** read on without checking that quote, so a server in the other mode could read those placeholders differently. Pass the string that holds the backslash as a value instead.
 
-`toPositional` throws a `TypeError` for a placeholder that it converts inside an optimizer hint, or inside an executable comment that some version of **MySQL** or **MariaDB** may skip, when some version of the same server may read a `?` that `toPositional` leaves as written, such as one in dollar-quoted text, in its place. **1.x** converted such a query with a value for that `?` too, so a version that skips the placeholder read fewer parameters than the values, or, where it also read that `?`, gave a value to another parameter. Move the placeholder out of the comment, or the `?` out of the query:
+`toPositional` throws a `TypeError` for a placeholder that it converts inside an optimizer hint, or inside an executable comment that some version of **MySQL** or **MariaDB** may skip, when some version of the same server may read a `?` that `toPositional` leaves as written, such as one in dollar-quoted text, in its place. **1.x** converted such a query with a value for that `?` too, so a version that skips the placeholder read fewer parameters than the values, and the statement failed there. Move the placeholder out of the comment, or the `?` out of the query:
 
 ```js
 // 1.x
