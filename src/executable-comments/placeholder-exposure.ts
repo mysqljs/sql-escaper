@@ -423,7 +423,7 @@ export const commentReading = {
     return true;
   },
 
-  // Last of format's checks when no value is left over: past each */* or /*/, then past a later one at which a server that passed a */ hidden in a string, identifier, or line comment ends a comment
+  // Last of format's checks when it rejects no value left over: past each */* or /*/, then past a later one at which a server that passed a */ hidden in a string, identifier, or line comment ends a comment
   rejectAmbiguousQuotePastHiddenEnds: (
     sql: string,
     modeFlags: number
