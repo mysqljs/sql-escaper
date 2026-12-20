@@ -13,6 +13,7 @@ import {
 } from './counts.js';
 import {
   createAnsiQuotesTextGenerator,
+  createDollarTextGenerator,
   createTextGenerator,
 } from './generator.js';
 import { nameBatch } from './names.js';
@@ -163,6 +164,22 @@ const batches = [
     serverModes: ['ANSI_QUOTES', 'NO_BACKSLASH_ESCAPES'],
     canaryKinds: ['doubleQuote', 'backslash'],
     createTexts: (batchSeed) => createAnsiQuotesTextGenerator(batchSeed, true),
+  },
+  {
+    ...valueBatch,
+    title: 'dollar signs among comments in the default mode',
+    seed: 25,
+    total: 20_000,
+    floors: {
+      answered: 0.022,
+      intact: 0.018,
+      prepared: 0.054,
+      compared: { format: 0.027, toPositional: 0.032 },
+    },
+    sqlMode: undefined,
+    serverModes: [],
+    canaryKinds: ['quote', 'comment'],
+    createTexts: (batchSeed) => createDollarTextGenerator(batchSeed),
   },
   {
     ...nameBatch,

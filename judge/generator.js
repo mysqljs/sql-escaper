@@ -202,6 +202,79 @@ const ansiQuotesSegments =
     };
   };
 
+// Comments, hints, and overlaps around dollar signs that start text, a name, or neither: tags that hold placeholders, quotes, and comment markers, and a `$` after a name, a separator `.`, a decimal point, and a number
+const dollarHeads = [
+  'SELECT 1 ',
+  'SELECT 0 ',
+  'SELECT ?, 1 ',
+  'SELECT 1 AS a ',
+  'SELECT /*+ BKA(t) */ 1 ',
+];
+const dollarOpeners = [
+  '/*+ ',
+  '/*M! ',
+  '/*M!100100 ',
+  '/*!!100000 ',
+  '/*!100000 ',
+  '/*!50000 ',
+  '/*!80000 ',
+  '/*!99997 ',
+  '/*!99999 ',
+  '/*!50700 ',
+  '/* ',
+];
+const dollarWords = [
+  '?',
+  ', ?',
+  '2',
+  "'s'",
+  "'\\''",
+  '$$',
+  'a$b',
+  't.$a$',
+  '`t`.$a$',
+  '1.$a$',
+  '1.5$a$',
+  '.5$a$',
+  '1e5$a$',
+  '1$a$',
+  '$a$ x $a$',
+  '$a$ ? $a$',
+  '$$ # $$',
+  '$$ /* $$',
+  '$$ */ $$',
+  '/*M! , ? */*',
+];
+const dollarClosers = [' /*/ ', ' */* ', ' */ * ', ' */ ', '/*/*', ' */*/ '];
+const dollarTails = [
+  '+ ?',
+  ', ?',
+  '2 + ?',
+  ', ? , ?',
+  '',
+  '+ ? -- ?',
+  ', ? /* ? */',
+  ', 1 AS $$ # $$\n, ?',
+  ', 1.5$a$ , ?',
+  ', 1 AS a$b , ?',
+];
+
+/** Creates a generator of `SELECT` texts with one or two comments or hints that hold dollar signs and placeholders, each closed by a `*\/`, a `*\/*`, or a `/*\/`, and placeholders after them. */
+export const createDollarTextGenerator = (seed) => {
+  const { pick, chance } = createRandom(seed);
+  const comment = () => {
+    let text = pick(dollarOpeners);
+    const count = 1 + (chance(60) ? 1 : 0) + (chance(40) ? 1 : 0);
+
+    for (let index = 0; index < count; index++) text += `${pick(dollarWords)} `;
+
+    return text + pick(dollarClosers) + pick(dollarTails);
+  };
+
+  return () =>
+    pick(dollarHeads) + comment() + (chance(25) ? ` ${comment()}` : '');
+};
+
 /** Creates a generator of `SELECT` texts for servers with ANSI_QUOTES, with double-quoted names that hold quotes, backslashes, placeholders, and comment markers. */
 export const createAnsiQuotesTextGenerator = (seed, noBackslashEscapes) =>
   createSelectGenerator(
