@@ -3534,6 +3534,12 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
       error: skippedPlaceholderAt(16, 44, 'MariaDB'),
     },
     {
+      name: 'a placeholder past a /*!80000 comment that a nested comment keeps open where MySQL skips it, after a ? in dollar-quoted text that a MySQL running it reads',
+      sql: 'SELECT ? /*!80000 $$ ? $$ /* */* + ?',
+      values: ['A', 'B'],
+      error: skippedPlaceholderAt(35, 21, 'MySQL'),
+    },
+    {
       name: 'a name inside an optimizer hint, before dollar-quoted text in a /*!80099 comment that a later MySQL 8.0 may run',
       sql: 'SELECT /*+ :b */ 1 /*!80099 , $t$ ? $t$ */',
       values: named,
@@ -3710,6 +3716,30 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
       expected: {
         sql: "SELECT ? , /*!80000 '?' */? , $t$ ? $t$",
         values: ['A', 'B'],
+      },
+    },
+    {
+      name: 'a placeholder inside a /*!99999 comment before dollar-quoted text that never closes, which MySQL 8.1 and later reject',
+      sql: 'SELECT 1 /*!99999 ? $$ /* */ ? + ?',
+      values: ['A', 'B'],
+      expected: { sql: 'SELECT 1 /*!99999 ? $$ /* */ ? + ?', values: ['A'] },
+    },
+    {
+      name: 'a placeholder inside a /*!80000 comment before a $ that MySQL before 8.1 reads as part of a name',
+      sql: 'SELECT /*!80000 ? $a$ $a$ */ $a$*/* ? $$',
+      values: ['A'],
+      expected: {
+        sql: 'SELECT /*!80000 ? $a$ $a$ */ $a$*/* ? $$',
+        values: ['A'],
+      },
+    },
+    {
+      name: 'a name inside a /*!50000 comment that */* ends, before a $ that MySQL 8.1 and later read as part of a name after a number',
+      sql: "SELECT /*!50000 :a */* 2 , 1.$t$ x $t$ , '?'",
+      values: { a: 1 },
+      expected: {
+        sql: "SELECT /*!50000 ? */* 2 , 1.$t$ x $t$ , '?'",
+        values: [1],
       },
     },
   ];
