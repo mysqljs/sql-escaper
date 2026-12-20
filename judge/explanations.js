@@ -1,9 +1,12 @@
 import {
   commentEndAt,
+  firstQuoteAfterOddBackslashes,
   isInside,
+  isParameterAt,
   overlapLimit,
   readAcrossOverlaps,
   readAsPackage,
+  readAsPackageFrom,
   readAsServer,
   readAsToPositional,
   readPastOverlap,
@@ -22,7 +25,7 @@ export const explanations = [
   },
   {
     kind: 'past a delimiter in dollar-quoted text',
-    rule: 'Dollar-quoted text: inside an optimizer hint, or an executable comment that a server may skip, a `*/` in such text ends the comment for a server that does not read the text, and a `/*` nests one in a versioned comment that it skips, so toPositional throws for a placeholder past it that both that server and format read',
+    rule: 'Dollar-quoted text: inside an optimizer hint, or an executable comment that a server may skip, a `*/` in such text ends the comment for a server that does not read the text, and a `/*` nests one in a versioned comment that it skips, so toPositional throws for a placeholder past it that format reads when it reads on from there as SQL, as that server does',
   },
   {
     kind: 'in dollar-quoted text',
@@ -41,6 +44,19 @@ const everyVersion = [
   serverReading('MariaDB', 0),
   serverReading('MariaDB', 999_999, { skipsMySqlOnlyVersions: false }),
 ];
+
+// README, Executable comments: the versions that count where toPositional refuses a placeholder that a server skips are MySQL 5.7, MariaDB 10.6, and every later version. Besides the servers of the batch, the judge reads as the first 5.7, 5.7.1, https://github.com/mysql/mysql-server/blob/mysql-5.7.1/VERSION#L1-L3, as 8.1.0, the first that reads a sixth version digit and dollar-quoted text, cited on serverReading, as 10.6.0, as 13.0.0, the first that reads reversed comments, and as the latest of each family, MariaDB also with Galera
+const countedVersions = [
+  serverReading('MySQL', 50_701),
+  serverReading('MySQL', 80_100),
+  serverReading('MySQL', 999_999),
+  serverReading('MariaDB', 100_600),
+  serverReading('MariaDB', 100_600, { runsGaleraCheck: true }),
+  serverReading('MariaDB', 130_000),
+  serverReading('MariaDB', 999_999),
+  serverReading('MariaDB', 999_999, { runsGaleraCheck: true }),
+];
+const families = ['MySQL', 'MariaDB'];
 
 // Every quote that an odd number of backslashes precedes comes right after a backslash
 const backslashQuote = /\\['"]/;
@@ -73,7 +89,7 @@ const firstPlaceholderOf = (
 const refusalOf = (
   template,
   sqlMode,
-  { format, toPositional, overlappingSlashes, mariaDbReads },
+  { format, toPositional, overlappingSlashes, mariaDbReads, exemptsAt },
   reader
 ) => {
   const readsDollarQuotedText = reader === 'toPositional';
@@ -99,12 +115,13 @@ const refusalOf = (
     return Number.POSITIVE_INFINITY;
 
   return firstPlaceholderOf(
-    readPastOverlap(template, sqlMode, slash),
+    readPastOverlap(template, sqlMode, slash, { exemptsAt }),
     readsDollarQuotedText
       ? [
           ...leftAsWritten,
           ...readPastOverlap(template, sqlMode, slash, {
             readsDollarQuotedText,
+            exemptsAt,
           }).dollarQuotedTexts,
         ]
       : leftAsWritten
@@ -121,10 +138,8 @@ const firstPlaceholderPastQuote = (template, packageMode, servers, options) => {
     readAcrossOverlaps(
       template,
       sqlMode,
-      readAsPackage(template, sqlMode, {
-        overlaps: servers,
-        followsEveryReading: true,
-      }).overlappingSlashes,
+      readAsPackage(template, sqlMode, { overlaps: servers })
+        .overlappingSlashes,
       options
     );
   const inPackageMode = readInMode(packageMode);
@@ -141,7 +156,113 @@ const firstPlaceholderPastQuote = (template, packageMode, servers, options) => {
 };
 
 /**
- * Reads the template as every server and as the package do, once for every server and both readers. Returns each server's reading, the README's readings of format and toPositional, the first `?` for which the README says each reader refuses the template, where the README stops vouching that the package reads as servers do past an overlap, the spans of the hints and executable comments that a server of some version skips, the `?` that format reads, also as a server that reads SQL past each overlap does, and whether the package reads backslash escapes otherwise than the servers.
+ * The first `?` that toPositional reads past a `$` at which it stops reading, or Infinity: as format reads from the end of the text that starts there, or from the position after a `$` at which servers may disagree on whether text starts, and as format reads from the `$` on, past that end. README, Dollar-quoted text: toPositional throws the same TypeError as format for a placeholder after text or a `$` that servers read differently, in the query and past the `*\/*` and `/*\/` at which a server ends a comment, and toPositional: with noBackslashEscapes, in either mode.
+ */
+const firstPlaceholderPastStop = ({ stops }, packageMode) => {
+  let first = Number.POSITIVE_INFINITY;
+
+  for (const { sql, stop, stopEnd } of stops) {
+    if (stop === Number.POSITIVE_INFINITY) continue;
+
+    const pastText = readAsPackageFrom(sql, packageMode, stop).find(
+      (position) => position >= stopEnd
+    );
+
+    first = Math.min(
+      first,
+      readAsPackageFrom(sql, packageMode, stopEnd)[0] ??
+        Number.POSITIVE_INFINITY,
+      pastText ?? Number.POSITIVE_INFINITY
+    );
+
+    if (packageMode.noBackslashEscapes)
+      first = Math.min(
+        first,
+        readAsPackageFrom(
+          sql,
+          { ...packageMode, noBackslashEscapes: false },
+          stopEnd
+        )[0] ?? Number.POSITIVE_INFINITY
+      );
+  }
+
+  return first;
+};
+
+/** The `?` that toPositional leaves as written inside its dollar-quoted text and that a server would read as a parameter where it reads SQL. */
+const leftInDollarQuotedText = (template, { positions, dollarQuotedTexts }) => {
+  const left = [];
+
+  for (const { start, end } of dollarQuotedTexts)
+    for (
+      let position = template.indexOf('?', start);
+      position !== -1 && position < end;
+      position = template.indexOf('?', position + 1)
+    )
+      if (!positions.includes(position) && isParameterAt(template, position))
+        left.push(position);
+
+  return left;
+};
+
+/**
+ * The later of the first placeholder that toPositional converts where a version of a server family skips it and the first `?` that toPositional leaves as written inside its dollar-quoted text where a version of the same family reads it, or Infinity. README, Executable comments: no server reads a parameter inside an optimizer hint, or an executable comment that it skips, so toPositional throws for such a placeholder when some version of a server may skip it and some version of the same server may read a `?` that toPositional leaves as written, as inside dollar-quoted text. Each version reads in the package's mode, and skips a placeholder only in a hint or comment that it ends, since a server rejects one that does not, cited on readAsServer.
+ */
+const firstSkippedPlaceholder = (
+  template,
+  packageMode,
+  readings,
+  toPositional
+) => {
+  const left = leftInDollarQuotedText(template, toPositional);
+
+  if (left.length === 0 || toPositional.positions.length === 0)
+    return Number.POSITIVE_INFINITY;
+
+  let first = Number.POSITIVE_INFINITY;
+
+  for (const family of families) {
+    const reads = [...readings, ...countedVersions]
+      .filter((reading) => reading.family === family)
+      .map((reading) => readAsServer(template, packageMode, reading));
+    const read = left.find((position) =>
+      reads.some(({ positions }) => positions.includes(position))
+    );
+
+    if (read === undefined) continue;
+
+    const skipped = toPositional.positions.find((position) =>
+      reads.some(({ skipped: comments }) =>
+        comments.some(
+          (comment) => comment.isClosed && isInside(position, comment)
+        )
+      )
+    );
+
+    if (skipped !== undefined) first = Math.min(first, Math.max(read, skipped));
+  }
+
+  return first;
+};
+
+/**
+ * Whether a hint or a `/*!` comment that every MariaDB skips, opening at the position, holds no refusal of a `/*M!` comment. README, Executable comments: no server runs such a `/*M!`, unless a comment ends at the `*` right before that hint or comment, and with noBackslashEscapes one that opens right after `*` past a quote after an odd number of backslashes does not count either.
+ */
+const exemptionOf = (template, packageMode, servers) => {
+  const endingStars = new Set(
+    servers.flatMap(({ commentEnds }) => commentEnds)
+  );
+  const quote = packageMode.noBackslashEscapes
+    ? firstQuoteAfterOddBackslashes(template)
+    : Number.POSITIVE_INFINITY;
+
+  return (position) =>
+    template[position - 1] !== '*' ||
+    (!endingStars.has(position - 1) && position < quote);
+};
+
+/**
+ * Reads the template as every server and as the package do, once for every server and both readers. Returns each server's reading, the README's readings of format and toPositional, the first `?` for which the README says each reader refuses the template, where the README stops vouching that the package reads as servers do past an overlap, the `?` that format reads from a position on, and whether the package reads backslash escapes otherwise than the servers.
  */
 export const readTemplate = (
   template,
@@ -153,16 +274,12 @@ export const readTemplate = (
   const versions = everyVersion.map((reading) =>
     readAsServer(template, serverMode, reading)
   );
-  const format = readAsPackage(template, packageMode);
+  const exemptsAt = exemptionOf(template, packageMode, servers);
+  const format = readAsPackage(template, packageMode, { exemptsAt });
   const { overlappingSlashes } = readAsPackage(template, packageMode, {
     overlaps: [...servers, ...versions],
   });
   const toPositional = readAsToPositional(
-    template,
-    packageMode,
-    overlappingSlashes
-  );
-  const formatAcrossOverlaps = readAcrossOverlaps(
     template,
     packageMode,
     overlappingSlashes
@@ -181,7 +298,9 @@ export const readTemplate = (
         (_, version) => everyVersion[version].family === 'MariaDB'
       ),
     ],
+    exemptsAt,
   };
+  const readFrom = new Map();
 
   return {
     servers,
@@ -194,15 +313,46 @@ export const readTemplate = (
       ),
       toPositional: Math.min(
         refusalOf(template, packageMode, refusalContext, 'toPositional'),
-        refusalPastQuote({ readsDollarQuotedText: true })
+        refusalPastQuote({ readsDollarQuotedText: true }),
+        firstPlaceholderPastStop(toPositional, packageMode),
+        firstSkippedPlaceholder(template, packageMode, readings, toPositional)
       ),
     },
     limit: overlapLimit(template, servers, [format, toPositional]),
-    skippable: [...servers, ...versions].flatMap(({ skipped }) => skipped),
-    readByFormatAcrossOverlaps: new Set(formatAcrossOverlaps.positions),
+    readByFormatFrom: (start) => {
+      if (!readFrom.has(start))
+        readFrom.set(
+          start,
+          new Set(readAsPackageFrom(template, packageMode, start))
+        );
+
+      return readFrom.get(start);
+    },
     readsBackslashesOtherwise:
       packageMode.noBackslashEscapes && !serverMode.noBackslashEscapes,
   };
+};
+
+/** Where the server ends a hint or an executable comment that it skips, or nests a comment in it, inside dollar-quoted text of the reader that opens in it, each with where the server reads SQL again past that comment. */
+const delimitersOf = (serverRead, { dollarQuotedTexts }) => {
+  const comments = serverRead.skipped.filter(({ isClosed }) => isClosed);
+  const delimiters = [];
+
+  for (const text of dollarQuotedTexts)
+    for (const comment of comments) {
+      if (!isInside(text.start, comment)) continue;
+
+      for (const delimiter of [
+        comment.end - 2,
+        ...serverRead.nestedOpeners.filter((opener) =>
+          isInside(opener, comment)
+        ),
+      ])
+        if (isInside(delimiter, text))
+          delimiters.push({ delimiter, resume: comment.end });
+    }
+
+  return delimiters;
 };
 
 /**
@@ -229,19 +379,7 @@ export const explain = (read, { reader, server }, observed, serverCount) => {
   const readByServer = new Set(serverRead.positions);
   const isInText = (position) =>
     packageRead.dollarQuotedTexts.some((span) => isInside(position, span));
-  const delimitersInText = [
-    ...serverRead.commentEnds,
-    ...serverRead.nestedOpeners,
-  ].filter((delimiter) =>
-    packageRead.dollarQuotedTexts.some(
-      (text) =>
-        isInside(delimiter, text) &&
-        read.skippable.some(
-          (comment) =>
-            isInside(text.start, comment) && isInside(delimiter, comment)
-        )
-    )
-  );
+  const delimitersInText = delimitersOf(serverRead, packageRead);
   const packageQuote = read.readsBackslashesOtherwise
     ? Math.min(packageRead.ambiguousQuote, packageRead.mariaDbAmbiguousQuote)
     : Number.POSITIVE_INFINITY;
@@ -264,8 +402,14 @@ export const explain = (read, { reader, server }, observed, serverCount) => {
       ? 'in skipped comments'
       : limitFor(position);
   const ruleForServerOnly = (position) => {
-    if (delimitersInText.some((delimiter) => delimiter < position))
-      return read.readByFormatAcrossOverlaps.has(position)
+    const past = delimitersInText.filter(
+      ({ delimiter }) => delimiter < position
+    );
+
+    if (past.length > 0)
+      return past.some(({ resume }) =>
+        read.readByFormatFrom(resume).has(position)
+      )
         ? limitFor(position)
         : 'past a delimiter in dollar-quoted text';
     if (isInText(position)) return 'in dollar-quoted text';
