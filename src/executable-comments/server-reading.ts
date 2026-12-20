@@ -350,14 +350,22 @@ export const serverReading = {
           else reach(commentEnd + 2, endComments(nesting));
         }
 
-        skippedTo = commentEnd === -1 ? length : commentEnd + 2;
+        const skippedEnd = commentEnd === -1 ? length : commentEnd + 2;
+
+        if (marks !== undefined)
+          for (
+            let index = Math.max(position, skippedTo);
+            index < skippedEnd;
+            index++
+          )
+            if ((marks[index]! & 1) === 1)
+              marks[index] = marks[index]! | (readMark << 1);
+
+        skippedTo = skippedEnd;
       }
 
       if (marks !== undefined && (marks[position]! & 1) === 1)
-        marks[position] =
-          marks[position]! |
-          readMark |
-          (skippedTo > position ? readMark << 1 : 0);
+        marks[position] = marks[position]! | readMark;
 
       const tokenizing = pending & TOKENIZING_STATES;
 
@@ -505,27 +513,22 @@ export const serverReading = {
     }
   },
 
-  /** Whether every MariaDB skips the comment at `opener`. MariaDB 10.0.7 and later skip a `/*!` comment whose version, the five digits after `!` or six when a sixth digit follows them, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. */
+  /** Whether every MariaDB skips the `/*!` comment at `opener`. MariaDB 10.0.7 and later skip a `/*!` comment whose version, the five digits after `!` or six when a sixth digit follows them, runs from 50700 to 99999: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2461-L2468, since MDEV-5009, https://github.com/MariaDB/server/commit/fa7faa2955cf6d6c0af294c3ad6714e206ee2889 and https://github.com/MariaDB/server/commit/e1b2de5f0b55badf3fe6d45db1d9306a4a33cf18. A build with Galera runs `/*!99997` as a consistency check, 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2479-L2489. */
   skipsEveryMariaDb: (sql: string, opener: number): boolean => {
-    const version = serverReading.versionOf(sql, opener, 6);
+    const version = serverReading.versionOf(sql, opener + 3, 6);
 
     return version >= 50700 && version <= 99999 && version !== 99997;
   },
 
-  // The version of the /*! comment at `opener` as a server that reads at most `digits` of its digits reads it, or -1 when it holds none
-  versionOf: (sql: string, opener: number, digits: number): number => {
-    const versionStart = opener + 3;
+  // The version at `versionStart` as a server that reads at most `digits` of its digits reads it, or -1 when it holds fewer than five
+  versionOf: (sql: string, versionStart: number, digits: number): number => {
     const versionEnd = Math.min(
       skipDigits(sql, versionStart),
       versionStart + digits
     );
     let version = 0;
 
-    if (
-      sql.charCodeAt(opener + 2) !== charCode.exclamation ||
-      !isVersion(versionStart, versionEnd)
-    )
-      return -1;
+    if (!isVersion(versionStart, versionEnd)) return -1;
 
     for (let position = versionStart; position < versionEnd; position++)
       version = version * 10 + sql.charCodeAt(position) - charCode.zero;
@@ -533,34 +536,65 @@ export const serverReading = {
     return version;
   },
 
-  /** The readings of the comment at `opener` that a version of the family makes, as a mask of reading states: no MariaDB runs a `/*!` comment that every MariaDB skips, and every MySQL runs one versioned 50700 or lower, since its oldest current series is 5.7. MySQL 8.1.0 and later read a sixth digit followed by whitespace and dollar-quoted text, 8.1.0 https://github.com/mysql/mysql-server/blob/mysql-8.1.0/sql/sql_lex.cc#L1917-L1919 and https://github.com/mysql/mysql-server/blob/mysql-8.1.0/sql/sql_lex.cc#L2111, while older versions read five digits and no such text, 8.0.45 https://github.com/mysql/mysql-server/blob/mysql-8.0.45/sql/sql_lex.cc#L1865, so they skip a comment versioned 80100 or later. A `search` of marks reads MySQL 8.1 and later under `skipDollarQuotedText`, and older versions without it. */
+  /** The readings of the comment at `opener` that the versions of the family that count make, as a mask of reading states. The oldest current series, MySQL 5.7 and MariaDB 10.6, and every later version count. MariaDB 10.6 and later run a `/*!` comment versioned below 50700 or from 100000 to 100600, and a `/*M!` comment versioned up to 100600, and none runs a `/*!` comment that every MariaDB skips: MY_LEX_LONG_COMMENT, MariaDB 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2453-L2468. Every MySQL runs a comment versioned 50700 or lower, and MySQL 8.1.0 and later one versioned 80100 or lower. MySQL 8.1.0 and later read a sixth digit followed by whitespace, 8.1.0 https://github.com/mysql/mysql-server/blob/mysql-8.1.0/sql/sql_lex.cc#L1917-L1919. They also read dollar-quoted text, 8.1.0 https://github.com/mysql/mysql-server/blob/mysql-8.1.0/sql/sql_lex.cc#L2111, while older versions read five digits and no such text, 8.0.45 https://github.com/mysql/mysql-server/blob/mysql-8.0.45/sql/sql_lex.cc#L1865, and skip a comment versioned 80100 or later. A `search` of marks reads MySQL 8.1 and later under `skipDollarQuotedText`, and older versions without it. */
   versionReadings: (
     sql: string,
     opener: number,
     modeFlags: number,
     readsMariaDbMarker: boolean
   ): number => {
-    if (readsMariaDbMarker)
-      return serverReading.skipsEveryMariaDb(sql, opener)
-        ? ~TOKENIZING_STATES
-        : -1;
+    const marker = sql.charCodeAt(opener + 2);
+
+    if (readsMariaDbMarker) {
+      const version =
+        marker === charCode.plus
+          ? -1
+          : serverReading.versionOf(
+              sql,
+              marker === charCode.uppercaseM ? opener + 4 : opener + 3,
+              6
+            );
+
+      if (version === -1 || version > 100600) return -1;
+      if (marker === charCode.uppercaseM || version < 50700 || version > 99999)
+        return TOKENIZING_STATES;
+
+      return version === 99997 ? -1 : ~TOKENIZING_STATES;
+    }
+    if (marker !== charCode.exclamation) return -1;
 
     const readsDollarText = (modeFlags & scanFlag.skipDollarQuotedText) !== 0;
+    const afterSixthDigit = sql.charCodeAt(opener + 9);
     const version = serverReading.versionOf(
       sql,
-      opener,
-      readsDollarText && isWhitespace(sql.charCodeAt(opener + 9)) ? 6 : 5
+      opener + 3,
+      readsDollarText && isWhitespace(afterSixthDigit) ? 6 : 5
     );
 
     if (version === -1) return -1;
-    if (version <= 50700) return TOKENIZING_STATES;
+    if (version <= (readsDollarText ? 80100 : 50700)) return TOKENIZING_STATES;
 
     return readsDollarText || version < 80100 ? -1 : ~TOKENIZING_STATES;
   },
 
-  /** Reads `sql` from its start as `search` does for each family, with `marks` in place of the first placeholder they read: MySQL before 8.1, only when `sql` holds a `$`, since without one 8.1 and later make each of its readings, then MySQL 8.1 and later, and MariaDB. */
+  // Whether a /*! comment holds five version digits from 50701 to 80100, which MySQL 8.1 and later run and older versions may skip
+  mayBeSkippedOnlyBeforeMySql81: (sql: string): boolean => {
+    for (
+      let opener = sql.indexOf('/*!');
+      opener !== -1;
+      opener = sql.indexOf('/*!', opener + 3)
+    ) {
+      const version = serverReading.versionOf(sql, opener + 3, 5);
+
+      if (version > 50700 && version <= 80100) return true;
+    }
+
+    return false;
+  },
+
+  /** Reads `sql` from its start as `search` does for each family, with `marks` in place of the first placeholder they read: MySQL before 8.1, only when `sql` holds a `$` or a comment that it may skip where 8.1 and later run it, since otherwise 8.1 and later make each of its readings, then MySQL 8.1 and later, and MariaDB. */
   mark: (sql: string, modeFlags: number, marks: Uint8Array): void => {
-    if (sql.includes('$')) {
+    if (sql.includes('$') || serverReading.mayBeSkippedOnlyBeforeMySql81(sql)) {
       const olderReader = createCommentReader(
         sql,
         modeFlags & ~scanFlag.skipDollarQuotedText,
