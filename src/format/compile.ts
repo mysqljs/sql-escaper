@@ -34,7 +34,7 @@ import {
   rejectSwallowedPlaceholder,
 } from '../executable-comments/placeholder-exposure.js';
 import { executableCommentLocation } from '../executable-comments/reader.js';
-import { optionFlag } from '../mode-flags.js';
+import { optionFlag, scanFlag, sqlModeFlag } from '../mode-flags.js';
 import {
   escapeOptions,
   readOptions,
@@ -471,12 +471,40 @@ const plainWriterOf = (map: SegmentMap): typeof writeQuery => {
     : writeQueryAroundDollarQuotedText;
 };
 
-const writerOf = (map: SegmentMap): typeof writeQuery =>
-  (map.commentReader !== undefined &&
-    leavesPlaceholderPastSlashStar(map.sql, map.modeFlags)) ||
-  holdsPlaceholderInPlainMariaDbComment(map)
-    ? withValueLeftOverRejected(plainWriterOf(map))
-    : plainWriterOf(map);
+// Throws once the writer it wraps has checked everything else, as format does for a quote after an odd number of backslashes past a */* or /*/ that follows a hidden */
+const withQuotePastHiddenEndsRejected =
+  (write: typeof writeQuery, quote: number): typeof writeQuery =>
+  (map, valuesArray) => {
+    write(map, valuesArray);
+
+    return rejectAmbiguousQuote(quote);
+  };
+
+const findAmbiguousQuotePastHiddenEnds = (map: SegmentMap): number =>
+  map.ambiguousQuote !== -1 ||
+  map.ambiguousQuotePastOverlaps !== -1 ||
+  map.firstExecutableCommentOpener === -1 ||
+  (map.modeFlags & sqlModeFlag.noBackslashEscapes) === 0 ||
+  commentReading.indexOfQuoteAfterOddBackslashes(map.sql) === -1
+    ? -1
+    : commentReading.findAmbiguousQuotePastOverlaps(
+        map.sql,
+        map.modeFlags | scanFlag.rejectPastLaterOverlap
+      );
+
+const writerOf = (map: SegmentMap): typeof writeQuery => {
+  const write =
+    (map.commentReader !== undefined &&
+      leavesPlaceholderPastSlashStar(map.sql, map.modeFlags)) ||
+    holdsPlaceholderInPlainMariaDbComment(map)
+      ? withValueLeftOverRejected(plainWriterOf(map))
+      : plainWriterOf(map);
+  const quotePastHiddenEnds = findAmbiguousQuotePastHiddenEnds(map);
+
+  return quotePastHiddenEnds === -1
+    ? write
+    : withQuotePastHiddenEndsRejected(write, quotePastHiddenEnds);
+};
 
 // Returned unnamed: a transpiler that keeps function names would name each plan's function through a descriptor that a get or a set on Object.prototype breaks
 const createPlanFormat =

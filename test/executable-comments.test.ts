@@ -1390,6 +1390,63 @@ describe('Executable comments: past a hidden */, format rejects a value left ove
     });
 });
 
+describe('Executable comments: under noBackslashEscapes, past a hidden */, format rejects a quote after an odd number of backslashes past a later */* when a placeholder follows it in either mode', () => {
+  const rejected: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    position: number;
+  }[] = [
+    {
+      name: 'after an optimizer hint that a string ends, inside a versioned comment that every server skips',
+      sql: "SELECT 0 , ? /*!99999 /*+ ? \"! */\" */* 2 , 'a\\'' , ? -- ' '",
+      values: ['a', 'b'],
+      position: 46,
+    },
+    {
+      name: 'after an optimizer hint that a quoted name ends, with a value left over',
+      sql: "SELECT 0 /*!80000 /*+ `? */` 1 */* 2 , 'a\\'' , ? -- '",
+      values: ['a'],
+      position: 42,
+    },
+  ];
+
+  for (const { name, sql, values, position } of rejected)
+    it(`should reject the quote ${name}`, () => {
+      assert.throws(
+        () => format(sql, values, { sqlMode: noBackslashEscapes }),
+        ambiguousQuoteAt(position)
+      );
+    });
+
+  it('should keep rejecting first a value left over for a placeholder that a server reads past the hidden */', () => {
+    assert.throws(
+      () =>
+        format(
+          'SELECT 0 , /*!50000 /*+ ? "? */" */* , \'\\\' , ?',
+          ['a', 'b', 'c'],
+          {
+            sqlMode: noBackslashEscapes,
+          }
+        ),
+      hiddenCommentDelimiterAt('*/', 29)
+    );
+  });
+
+  it('should write the values when no placeholder follows the quote in either mode', () => {
+    const actual = format(
+      "SELECT 0 , ? /*!99999 /*+ ? \"! */\" */* 2 , 'a\\'' , 1 -- ' '",
+      ['a', 'b'],
+      { sqlMode: noBackslashEscapes }
+    );
+
+    assert.strictEqual(
+      actual,
+      "SELECT 0 , 'a' /*!99999 /*+ 'b' \"! */\" */* 2 , 'a\\'' , 1 -- ' '"
+    );
+  });
+});
+
 describe('Executable comments: past a hidden */, the servers read quotes, line comments, and parameters as they do', () => {
   const rejected = [
     {
