@@ -3710,6 +3710,15 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
       },
     },
     {
+      name: 'a placeholder that a $ follows, after a ? in dollar-quoted text, since every server that reads that placeholder rejects the query instead of skipping it',
+      sql: 'SELECT /*!40101 ? */ , $t$ ? $t$ , ?$t$',
+      values: ['A', 'B'],
+      expected: {
+        sql: 'SELECT /*!40101 ? */ , $t$ ? $t$ , ?$t$',
+        values: ['A', 'B'],
+      },
+    },
+    {
       name: 'a placeholder right after the end of a /*!80000 comment that holds a ? in a string, before a ? in dollar-quoted text',
       sql: "SELECT ? , /*!80000 '?' */? , $t$ ? $t$",
       values: ['A', 'B'],
