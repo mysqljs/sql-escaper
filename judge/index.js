@@ -53,7 +53,7 @@ const texts = readOverride('JUDGE_TEXTS', 1, Number.MAX_SAFE_INTEGER);
 const isOverridden = seed !== null || texts !== null;
 // Under this many texts, chance alone can take a server under its floor, or leave a batch nothing to check
 const minimumTexts = 1000;
-// Each floor is set about three quarters of a share reached with the default seed and texts: for answered and intact, the lowest share a server reaches of every query the batch formats, one for each text and kind of canary, for prepared, the share of texts every server prepares, and for compared, for format and for toPositional, the lowest share of texts a server prepares and that reader does not refuse
+// Each floor is set about three quarters of a share reached with the default seed and texts, and for the batch of dollar signs, whose shares are small enough that 1,000 texts of another seed reach half of them, of the lowest share that 1,000 texts reached over 13 seeds for answered and intact and 34 seeds for the others: for answered and intact, the lowest share a server reaches of every query the batch formats, one for each text and kind of canary, for prepared, the share of texts every server prepares, and for compared, for format and for toPositional, the lowest share of texts a server prepares and that reader does not refuse
 const batches = [
   {
     ...valueBatch,
@@ -171,10 +171,10 @@ const batches = [
     seed: 25,
     total: 20_000,
     floors: {
-      answered: 0.022,
-      intact: 0.018,
-      prepared: 0.054,
-      compared: { format: 0.027, toPositional: 0.032 },
+      answered: 0.016,
+      intact: 0.01,
+      prepared: 0.04,
+      compared: { format: 0.019, toPositional: 0.025 },
     },
     sqlMode: undefined,
     serverModes: [],
