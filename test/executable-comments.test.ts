@@ -3324,13 +3324,13 @@ describe('MariaDB executable comments: toPositional converts the placeholders in
 });
 
 describe('Executable comments: toPositional rejects a placeholder that a server skips where a ? it leaves as written may take its value', () => {
-  const named = { 0: 'C', a: 'A', b: 'B' };
+  const namedValues = { 0: 'C', a: 'A', b: 'B' };
   const rejected: {
     name: string;
     sql: string;
     values: object;
     sqlMode?: SqlMode;
-    error: ReturnType<typeof skippedPlaceholderAt>;
+    error: { name: string; message: string };
   }[] = [
     {
       name: 'a placeholder inside an optimizer hint, before a ? in dollar-quoted text that MySQL 8.0 and MariaDB read as SQL',
@@ -3341,25 +3341,25 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
     {
       name: 'a name inside a /*!99999 comment, before a ? past dollar-quoted text that never closes',
       sql: 'SELECT :a AS a /*!99999 , :b AS b */ , 1 $t$ , ? AS c',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(26, 47, 'MySQL'),
     },
     {
       name: 'a name inside a /*M! comment, which MySQL skips',
       sql: 'SELECT :a AS a /*M! , :b AS b */ , 1 $t$ , ? AS c',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(22, 43, 'MySQL'),
     },
     {
       name: 'a name inside a /*!50700 comment, which every MariaDB skips',
       sql: 'SELECT :a AS a /*!50700 , :b AS b */ , 1 $t$ , ? AS c',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(26, 47, 'MariaDB'),
     },
     {
       name: 'a name inside a /*!!50000 comment, which MariaDB 13.0 and later skip',
       sql: 'SELECT :a AS a /*!!50000 , :b AS b */ , 1 $t$ , ? AS c',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(27, 48, 'MariaDB'),
     },
     {
@@ -3390,32 +3390,32 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
     {
       name: 'a placeholder inside a /*M! comment under noBackslashEscapes, before a ? that a server in the default mode reads past a quote after a backslash',
       sql: 'SELECT 0 /*M! , ? , \'\\\' */ */ , "a\\"" , ?',
-      values: named,
+      values: namedValues,
       sqlMode: noBackslashEscapes,
       error: skippedPlaceholderAt(16, 40, 'MySQL'),
     },
     {
       name: 'a name inside an optimizer hint after an identifier name, at its position in the query as written',
       sql: 'SELECT ::a , /*+ :b */ $a$ , ? $a$',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(17, 29, 'MySQL'),
     },
     {
       name: 'a name inside an optimizer hint after a long select list that holds another name',
       sql: `SELECT ${'1 , '.repeat(100)}:a , /*+ :b */ $a$ , ? $a$`,
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(416, 428, 'MySQL'),
     },
     {
       name: 'a name inside the second of two optimizer hints',
       sql: 'SELECT /*+ x */ 1 /*+ , :a */ $a$ , ? , 2 $a$',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(24, 36, 'MySQL'),
     },
     {
       name: 'a name inside an optimizer hint that */* ends, before a ? that MariaDB reads in a /*M! comment that holds a /*/, with no dollar-quoted text',
       sql: 'SELECT 1 /*+ :a */* 2 , ? /*M! , ? /*/* */',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(13, 33, 'MariaDB'),
     },
     {
@@ -3427,13 +3427,13 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
     {
       name: 'a name inside a /*!99999 comment that a /*/ in it may end, after a ? in dollar-quoted text',
       sql: 'SELECT $a$ ? $a$ , /*!99999 :b /*/ */',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(28, 11, 'MySQL'),
     },
     {
       name: 'a name inside a /*!99999 comment, before a $ that MySQL 8.1 and later may read as part of a name after the number before it',
       sql: 'SELECT /*!99999 :b 1.$a$ $a$/*/ $a$ , ?',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(16, 38, 'MySQL'),
     },
     {
@@ -3445,29 +3445,30 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
     {
       name: 'a name inside a /*!50702 comment, which MySQL 5.7 may skip, before dollar-quoted text in a /*!50700 comment, which every MySQL runs',
       sql: 'SELECT /*!50702 :b */ 1 /*!50700 , $t$ ? $t$ */',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(16, 39, 'MySQL'),
     },
     {
       name: 'a name inside a /*!080101 comment before a space, which MySQL 8.1.0 skips, before dollar-quoted text that older versions read as SQL',
       sql: 'SELECT /*!080101 :b */ 1 /*!50700 , $t$ ? $t$ */',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(17, 40, 'MySQL'),
     },
     {
       name: 'a name inside a /*!100601 comment, which MariaDB 10.6.0 skips, before dollar-quoted text in a /*M! comment',
       sql: 'SELECT /*!100601+:b */ /*M! , $t$ ? $t$ */',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(17, 34, 'MariaDB'),
     },
     {
       name: 'a name inside a /*M!100601 comment, which MariaDB 10.6.0 skips, before dollar-quoted text in a /*M! comment',
       sql: 'SELECT /*M!100601 :b */ /*M! , $t$ ? $t$ */',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(18, 35, 'MariaDB'),
     },
     ...(
       [
+        ['a space', ' '],
         ['a tab', '\t'],
         ['the first character outside ASCII', '\u0080'],
         ['a no-break space, which latin1 reads as whitespace', '\u00a0'],
@@ -3476,7 +3477,7 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
     ).map(([character, text]) => ({
       name: `a name inside a /*!100000 comment before ${character}, which MySQL 8.1 and later may read as version 10.0.0 and older versions read as 1.0.0`,
       sql: `SELECT /*!100000${text}:b */ /*!50700 , $t$ ? $t$ */`,
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(17, 38, 'MySQL'),
     })),
     ...(
@@ -3506,31 +3507,31 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
     ).map(([opener, label, reading, position, questionMark]) => ({
       name: `a name inside a ${label} comment, which ${reading}, past a /*/ that ends an optimizer hint, before a ? past a */* with no dollar-quoted text`,
       sql: `SELECT 1 /*+ x /*/ */ ${opener}:b /*! , 2 */* , ?`,
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(position, questionMark, 'MySQL'),
     })),
     {
       name: 'a name inside a /*!50700 comment, which every MariaDB skips, before dollar-quoted text in a /*!99997 comment, which a MariaDB with Galera runs',
       sql: 'SELECT /*!50700 :a */ /*!99997 , $t$ ? $t$ */',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(16, 37, 'MariaDB'),
     },
     {
       name: 'a name inside a /*!99999 comment, which every MariaDB skips, before dollar-quoted text in a /*M! comment',
       sql: 'SELECT /*!99999+:b */ /*M! , $t$ ? $t$ */',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(16, 33, 'MariaDB'),
     },
     {
       name: 'a name inside a /*!99999 comment, before an optimizer hint that digits open, which holds no version',
       sql: 'SELECT /*!99999 :a */ /*+12345 */ , 1 $t$ , ? AS c',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(16, 44, 'MySQL'),
     },
     {
       name: 'a name inside a /*!50700 comment, which every MariaDB skips, before an optimizer hint that digits open, which holds no version',
       sql: 'SELECT /*!50700 :a */ /*+12345 */ , 1 $t$ , ? AS c',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(16, 44, 'MariaDB'),
     },
     {
@@ -3542,19 +3543,13 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
     {
       name: 'a name inside an optimizer hint, before dollar-quoted text in a /*!80099 comment that a later MySQL 8.0 may run',
       sql: 'SELECT /*+ :b */ 1 /*!80099 , $t$ ? $t$ */',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(11, 34, 'MySQL'),
-    },
-    {
-      name: 'a name inside a /*!100000 comment before a space, which MySQL 8.1 and later read as version 10.0.0 and older versions as 1.0.0',
-      sql: 'SELECT /*!100000 :b */ /*!50700 , $t$ ? $t$ */',
-      values: named,
-      error: skippedPlaceholderAt(17, 38, 'MySQL'),
     },
     {
       name: 'a name inside an optimizer hint, after dollar-quoted text in a /*!100000 comment that MySQL 5.7 and 8.0 run as version 1.0.0',
       sql: 'SELECT /*!100000 $t$ ? $t$ */ , /*+ :b */ 1',
-      values: named,
+      values: namedValues,
       error: skippedPlaceholderAt(36, 21, 'MySQL'),
     },
   ];
@@ -3654,7 +3649,7 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
     {
       name: 'the names inside and after a /*!40101 comment, which every MySQL and every MariaDB since 10.6 run, before a ? in dollar-quoted text',
       sql: 'SELECT /*!40101 :a AS a, */ :b AS b , 1 $t$ , ? AS c , 2 $t$',
-      values: named,
+      values: namedValues,
       expected: {
         sql: 'SELECT /*!40101 ? AS a, */ ? AS b , 1 $t$ , ? AS c , 2 $t$',
         values: ['A', 'B'],
@@ -3677,7 +3672,7 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
     ).map(([opener, reading]) => ({
       name: `a name inside a ${opener.trim()} comment, which ${reading}, before dollar-quoted text in a /*M! comment`,
       sql: `SELECT ${opener}:b */ /*M! , $t$ ? $t$ */`,
-      values: named,
+      values: namedValues,
       expected: {
         sql: `SELECT ${opener}? */ /*M! , $t$ ? $t$ */`,
         values: ['B'],
@@ -3694,7 +3689,7 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
     ).map(([opener, reading]) => ({
       name: `a name inside a ${opener.trim()} comment, which ${reading}, before dollar-quoted text in a /*!50700 comment`,
       sql: `SELECT ${opener}:b */ 1 /*!50700 , $t$ ? $t$ */`,
-      values: named,
+      values: namedValues,
       expected: {
         sql: `SELECT ${opener}? */ 1 /*!50700 , $t$ ? $t$ */`,
         values: ['B'],
