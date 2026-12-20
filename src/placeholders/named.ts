@@ -43,7 +43,7 @@ const findNextQuestionMarkOrColon = (
   return -1;
 };
 
-const startsName = (code: number): boolean =>
+export const startsName = (code: number): boolean =>
   isDigit(code) || isAsciiLetter(code);
 
 export const mayHoldPlaceholder = (sql: string): boolean => {

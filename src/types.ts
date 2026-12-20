@@ -343,7 +343,7 @@ export type DollarTagOccurrences = {
   next: number;
 };
 
-/** What format and the servers read past the hidden comment ends of one comment reader: the first placeholder that a server reads there, or -1, and the readings of both families, kept from one end to the next. `readingsAt` holds MySQL's at each position and MariaDB's from `sql.length + 2` on: in the low 16 bits the readings that reached the position from every end read so far, none of which reached a placeholder, and in the high 16 bits those not yet followed. `occurrencesByTag` serves MySQL's dollar-quoted text that starts at `tagsReadFrom` or later. From `2 * (sql.length + 2)` on, `readingsAt` holds format's searches past the ends, in four parts of `sql.length`: of the query and of `plainMariaDbReading`, the query with each `/*M!` read as the plain comment that MySQL reads, under `noBackslashEscapes` and then without it. At each position a part holds the search that first read it, by its index in `formatFound` plus one, and `formatFound` holds what each search found. */
+/** What format and the servers read past the hidden comment ends of one comment reader: the first placeholder that a server reads there, or -1, and the readings of both families, kept from one end to the next. `readingsAt` holds MySQL's at each position and MariaDB's from `sql.length + 2` on: in the low 16 bits the readings that reached the position from every end read so far, none of which reached a placeholder, and in the high 16 bits those not yet followed. `occurrencesByTag` serves MySQL's dollar-quoted text that starts at `tagsReadFrom` or later. From `2 * (sql.length + 2)` on, `readingsAt` holds format's searches past the ends, in four parts of `sql.length`: of the query and of `plainMariaDbReading`, the query with each `/*M!` read as the plain comment that MySQL reads, under `noBackslashEscapes` and then without it. At each position a part holds the search that first read it, by its index in `formatFound` plus one, and `formatFound` holds what each search found. `marks`, when set, holds what the servers read of the query that toPositional returns, as `serverReading.search` marks it. */
 export type ServerReadings = {
   placeholder: number;
   readonly readingsAt: Uint32Array;
@@ -351,6 +351,7 @@ export type ServerReadings = {
   tagsReadFrom: number;
   plainMariaDbReading: string | undefined;
   readonly formatFound: number[];
+  marks: Uint8Array | undefined;
 };
 
 /** What the checks for the ambiguous quotes of one query read as SQL, one array per reading they follow: from each position marked 1, that reading reaches the end of the query without a placeholder. `maskedWithBackslashEscapes` holds the query as a server that reads backslash escapes reads it past the end of a comment right before `*` or `/`, with that slash blanked. */

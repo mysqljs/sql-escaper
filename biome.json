@@ -12,6 +12,7 @@
       "!**/mcr.config.ts",
       "!**/.lagune",
       "!**/.agents",
+      "!**/.plan",
       "!**/skills-lock.json"
     ]
   },

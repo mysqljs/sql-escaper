@@ -226,6 +226,10 @@ const ambiguousSql: CodedCall[] = [
     call: () => toPositional('SELECT /*+ $$ */ 1 , :id', { id: 1 }),
   },
   {
+    name: 'a placeholder inside an optimizer hint where a ? left as written may take its value, in toPositional',
+    call: () => toPositional('SELECT 1 /*+ , :a */ $a$ , ? , 2 $a$', { a: 1 }),
+  },
+  {
     name: 'a */* that ends an optimizer hint',
     call: () => format('SELECT /*+ BKA(t) */* FROM t WHERE id = ?', [7]),
   },
