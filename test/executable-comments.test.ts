@@ -2039,6 +2039,20 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
       position: 44,
     },
   ];
+  const rejectedBeforeValueLeftOver = [
+    {
+      name: 'a /*/ right before * before a value left over for a placeholder that a server reads past it',
+      sql: "SELECT 0 /*+ /*/* ? , 'a\\'' , ?",
+      values: [1],
+      position: 25,
+    },
+    {
+      name: 'a */* before a value left over for a placeholder inside a /*M! comment that MySQL reads as a plain comment',
+      sql: "SELECT ? /*M! ? */* /*M!!100100 \"? */\" */*/ 'a\\'' ?",
+      values: [1, 2],
+      position: 47,
+    },
+  ];
   const rejectedInToPositional = [
     {
       name: 'a name that */* exposes after the string',
@@ -2088,15 +2102,13 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
       );
     });
 
-  it('should reject the quote past a /*/ right before * before a value left over for a placeholder that a server reads past it', () => {
-    assert.throws(
-      () =>
-        format("SELECT 0 /*+ /*/* ? , 'a\\'' , ?", [1], {
-          sqlMode: noBackslashEscapes,
-        }),
-      ambiguousQuoteAt(25)
-    );
-  });
+  for (const { name, sql, values, position } of rejectedBeforeValueLeftOver)
+    it(`should reject the quote past ${name}`, () => {
+      assert.throws(
+        () => format(sql, values, { sqlMode: noBackslashEscapes }),
+        ambiguousQuoteAt(position)
+      );
+    });
 
   it('should reject a value after dollar-quoted text that servers read differently before the quote past a /*/', () => {
     assert.throws(
