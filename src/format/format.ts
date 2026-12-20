@@ -144,10 +144,10 @@ export const leavesPlaceholderPastSlashStar = (
   );
 };
 
-// Throws for a value left over, once format or a plan has checked everything else: the first conflict that format reads among the executable comments, for a placeholder that a server reads past a /*/ right before * or that only the servers' own reading past a hidden */ reads, and otherwise the placeholder inside a /*M! comment that MySQL reads as a plain comment and MariaDB may run, then one that a reading which passed a hidden */ reads past a later */* or /*/
+// Throws for a value left over, once format or a plan has checked everything else: under noBackslashEscapes a quote after an odd number of backslashes past a */* or /*/, then the first conflict that format reads among the executable comments, for a placeholder that a server reads past a /*/ right before * or that only the servers' own reading past a hidden */ reads, and otherwise the placeholder inside a /*M! comment that MySQL reads as a plain comment and MariaDB may run, then one that a reading which passed a hidden */ reads past a later */* or /*/
 export const rejectValueLeftOver = (sql: string, modeFlags: number): never => {
-  commentReading.pendingValueLeftOver = undefined;
-
+  if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
+    commentReading.rejectAmbiguousQuotePastOverlaps(sql, modeFlags);
   if (!leavesPlaceholderPastSlashStar(sql, modeFlags)) {
     const end = endOfPlaceholders(sql, modeFlags);
 
@@ -502,11 +502,8 @@ const writeQuery = (
         firstExecutableCommentOpener,
         chunkIndex
       )
-    ) {
-      commentReading.pendingValueLeftOver = sql;
-
+    )
       return undefined;
-    }
   }
 
   if (
@@ -515,11 +512,8 @@ const writeQuery = (
       plainMariaDbCommentsBefore &&
     commentReading.findPlainMariaDbReading(sql, maskedSql, modeFlags) !==
       undefined
-  ) {
-    commentReading.pendingValueLeftOver = sql;
-
+  )
     return undefined;
-  }
 
   if ((modeFlags & sqlModeFlag.noBackslashEscapes) !== 0)
     rejectAmbiguousStringsAfter(sql, placeholderPosition, modeFlags);
@@ -558,12 +552,13 @@ export const format: (
 
   if (dollarSignsScanned.count !== dollarSignsBefore)
     rejectValuesAtDollarQuotedText(sql, modeFlags, valueCount);
+  if (query === undefined) return rejectValueLeftOver(sql, modeFlags);
   if (
     (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0 &&
     executableOpenersScanned.count !== openersBefore
   )
-    commentReading.rejectAmbiguousQuotePastOverlaps(sql, modeFlags);
+    commentReading.rejectAmbiguousQuotePastHiddenEnds(sql, modeFlags);
 
-  return query === undefined ? rejectValueLeftOver(sql, modeFlags) : query;
+  return query;
 };
 // biome-ignore-end lint/complexity/useMaxParams: the last two parameters catch an argument given after the options

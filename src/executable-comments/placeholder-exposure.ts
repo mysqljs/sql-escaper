@@ -408,30 +408,29 @@ export const commentReading = {
     return -1;
   },
 
-  // The format call whose rejection of a value left over waits until this check has run, which then rejects no quote past a hidden */ for it
-  pendingValueLeftOver: undefined as string | undefined,
-
-  rejectAmbiguousQuotePastOverlaps: (sql: string, modeFlags: number): void => {
-    if (commentReading.indexOfQuoteAfterOddBackslashes(sql) === -1) return;
-
-    const rejectsValueLeftOver = commentReading.pendingValueLeftOver === sql;
-
-    commentReading.pendingValueLeftOver = undefined;
+  // Returns whether the query holds a quote after an odd number of backslashes
+  rejectAmbiguousQuotePastOverlaps: (
+    sql: string,
+    modeFlags: number
+  ): boolean => {
+    if (commentReading.indexOfQuoteAfterOddBackslashes(sql) === -1)
+      return false;
 
     const quote = commentReading.findAmbiguousQuotePastOverlaps(sql, modeFlags);
 
     if (quote !== -1) rejectAmbiguousQuote(quote);
-    if (rejectsValueLeftOver || (modeFlags & scanFlag.positionalReading) !== 0)
-      return;
 
-    commentReading.rejectAmbiguousQuotePastHiddenEnds(sql, modeFlags);
+    return true;
   },
 
-  // Last of the checks of format and plans: past a later */* or /*/ at which a server that passed a */ hidden in a string, identifier, or line comment ends a comment
+  // Last of format's checks when no value is left over: past each */* or /*/, then past a later one at which a server that passed a */ hidden in a string, identifier, or line comment ends a comment
   rejectAmbiguousQuotePastHiddenEnds: (
     sql: string,
     modeFlags: number
   ): void => {
+    if (!commentReading.rejectAmbiguousQuotePastOverlaps(sql, modeFlags))
+      return;
+
     const quote = commentReading.findAmbiguousQuotePastOverlaps(
       sql,
       modeFlags | scanFlag.rejectPastLaterOverlap
