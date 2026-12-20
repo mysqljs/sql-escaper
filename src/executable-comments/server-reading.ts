@@ -4,10 +4,9 @@ import type {
   ServerReadings,
 } from '../types.js';
 import { scanFlag, sqlModeFlag } from '../mode-flags.js';
+import { startsName } from '../placeholders/named.js';
 import {
   charCode,
-  isAsciiLetter,
-  isDigit,
   isWhitespace,
   MAY_OPEN_QUOTE_OR_COMMENT,
   MAY_OPEN_TEXT_OR_COMMENT,
@@ -247,7 +246,7 @@ export const serverReading = {
       } else if (code === charCode.colon) {
         const nextCode = text.charCodeAt(position + 1);
 
-        if (readsNames && (isDigit(nextCode) || isAsciiLetter(nextCode))) {
+        if (readsNames && startsName(nextCode)) {
           placeholder = position;
           break;
         }
@@ -404,11 +403,7 @@ export const serverReading = {
         continue;
       }
 
-      if (
-        readsNames &&
-        code === charCode.colon &&
-        (isDigit(nextCode) || isAsciiLetter(nextCode))
-      ) {
+      if (readsNames && code === charCode.colon && startsName(nextCode)) {
         readings.placeholder = position;
 
         return;

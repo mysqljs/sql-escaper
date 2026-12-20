@@ -7,14 +7,10 @@ import {
   findNextNamedOrPositional,
   readNameEnd,
   rejectPlaceholderPastDollarSign,
+  startsName,
 } from '../placeholders/named.js';
 import { findSwallowedPlaceholder } from '../placeholders/swallowed.js';
-import {
-  charCode,
-  isAsciiLetter,
-  isDigit,
-  MAY_OPEN_TEXT_OR_COMMENT,
-} from '../scanning/characters.js';
+import { charCode, MAY_OPEN_TEXT_OR_COMMENT } from '../scanning/characters.js';
 import {
   hasExecutableCommentMarker,
   indexOfExecutableCommentOpener,
@@ -1175,11 +1171,8 @@ export const commentReading = {
       let colon = sql.indexOf(':', start + 2);
       colon !== -1 && colon < end;
       colon = sql.indexOf(':', colon + 1)
-    ) {
-      const nextCode = sql.charCodeAt(colon + 1);
-
-      if (isDigit(nextCode) || isAsciiLetter(nextCode)) return true;
-    }
+    )
+      if (startsName(sql.charCodeAt(colon + 1))) return true;
 
     return false;
   },
