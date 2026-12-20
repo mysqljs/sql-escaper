@@ -95,6 +95,17 @@ const placeAmongComments = (
   return true;
 };
 
+export const mayHoldAmbiguousQuotePastOverlaps = (
+  sql: string,
+  modeFlags: number,
+  firstExecutableCommentOpener: number,
+  ambiguousQuote: number
+): boolean =>
+  ambiguousQuote === -1 &&
+  firstExecutableCommentOpener !== -1 &&
+  (modeFlags & sqlModeFlag.noBackslashEscapes) !== 0 &&
+  commentReading.indexOfQuoteAfterOddBackslashes(sql) !== -1;
+
 /** The index of the first placeholder whose value servers would read differently around dollar-quoted text, or the number of placeholders when there is none. */
 const indexOfValueAtDollarQuotedText = (
   sql: string,
@@ -188,13 +199,14 @@ export const readQuery = (sql: string, modeFlags: number): SegmentMap => {
     surroundings,
     chunks,
     ambiguousQuote,
-    ambiguousQuotePastOverlaps:
-      ambiguousQuote !== -1 ||
-      firstExecutableCommentOpener === -1 ||
-      (modeFlags & sqlModeFlag.noBackslashEscapes) === 0 ||
-      commentReading.indexOfQuoteAfterOddBackslashes(sql) === -1
-        ? -1
-        : commentReading.findAmbiguousQuotePastOverlaps(sql, modeFlags),
+    ambiguousQuotePastOverlaps: mayHoldAmbiguousQuotePastOverlaps(
+      sql,
+      modeFlags,
+      firstExecutableCommentOpener,
+      ambiguousQuote
+    )
+      ? commentReading.findAmbiguousQuotePastOverlaps(sql, modeFlags)
+      : -1,
     firstValueAtDollarQuotedText: readsDollarQuotedText
       ? indexOfValueAtDollarQuotedText(sql, modeFlags, starts)
       : placeholderCount,

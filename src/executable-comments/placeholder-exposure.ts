@@ -408,19 +408,12 @@ export const commentReading = {
     return -1;
   },
 
-  // Returns whether the query holds a quote after an odd number of backslashes
-  rejectAmbiguousQuotePastOverlaps: (
-    sql: string,
-    modeFlags: number
-  ): boolean => {
-    if (commentReading.indexOfQuoteAfterOddBackslashes(sql) === -1)
-      return false;
+  rejectAmbiguousQuotePastOverlaps: (sql: string, modeFlags: number): void => {
+    if (commentReading.indexOfQuoteAfterOddBackslashes(sql) === -1) return;
 
     const quote = commentReading.findAmbiguousQuotePastOverlaps(sql, modeFlags);
 
     if (quote !== -1) rejectAmbiguousQuote(quote);
-
-    return true;
   },
 
   // Last of format's checks when it rejects no value left over: past each */* or /*/, then past a later one at which a server that passed a */ hidden in a string, identifier, or line comment ends a comment
@@ -428,13 +421,19 @@ export const commentReading = {
     sql: string,
     modeFlags: number
   ): void => {
-    if (!commentReading.rejectAmbiguousQuotePastOverlaps(sql, modeFlags))
-      return;
+    if (commentReading.indexOfQuoteAfterOddBackslashes(sql) === -1) return;
 
-    const quote = commentReading.findAmbiguousQuotePastOverlaps(
+    const quotePastOverlaps = commentReading.findAmbiguousQuotePastOverlaps(
       sql,
-      modeFlags | scanFlag.rejectPastLaterOverlap
+      modeFlags
     );
+    const quote =
+      quotePastOverlaps === -1
+        ? commentReading.findAmbiguousQuotePastOverlaps(
+            sql,
+            modeFlags | scanFlag.rejectPastLaterOverlap
+          )
+        : quotePastOverlaps;
 
     if (quote !== -1) rejectAmbiguousQuote(quote);
   },
@@ -568,7 +567,7 @@ export const commentReading = {
 
   // Last of toPositional's checks once its search stopped at a quote after an odd number of backslashes, past which it reads no further: the search of the whole query with that quote read in the declared mode, then in the default mode, as the search of a masked query reads it, rejects a placeholder past the $ at which it stops
   rejectPastQuoteStopLast: (checks: AmbiguousQuoteChecks): void => {
-    if (checks.quoteStop === -1) return;
+    if (!checks.stoppedAtQuote) return;
 
     const sql = checks.sql;
     const modeFlags = checks.modeFlags;

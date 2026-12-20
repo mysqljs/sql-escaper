@@ -238,7 +238,7 @@ const rejectPlaceholderPastStop = (
   searchStart: number
 ): void => {
   if (checks.sql.charCodeAt(stop) !== charCode.dollar) {
-    if (checks.quoteStop === -1) checks.quoteStop = stop;
+    checks.stoppedAtQuote = true;
 
     rejectPlaceholderAfterAmbiguousQuote(checks, stop, searchStart);
 
@@ -306,7 +306,7 @@ export const createAmbiguousQuoteChecks = (
   ),
   readWithPlainMariaDbComments: undefined,
   dollarStop: -1,
-  quoteStop: -1,
+  stoppedAtQuote: false,
 });
 
 export const findNextConvertiblePastAmbiguousQuotes = (

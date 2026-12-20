@@ -34,7 +34,7 @@ import {
   rejectSwallowedPlaceholder,
 } from '../executable-comments/placeholder-exposure.js';
 import { executableCommentLocation } from '../executable-comments/reader.js';
-import { optionFlag, scanFlag, sqlModeFlag } from '../mode-flags.js';
+import { optionFlag, scanFlag } from '../mode-flags.js';
 import {
   escapeOptions,
   readOptions,
@@ -66,6 +66,7 @@ import {
 } from './joined-comment.js';
 import {
   FROM_PREVIOUS_TEXT,
+  mayHoldAmbiguousQuotePastOverlaps,
   placeholderKind,
   readQuery,
   SURROUNDINGS_PER_PLACEHOLDER,
@@ -481,16 +482,18 @@ const withQuotePastHiddenEndsRejected =
   };
 
 const findAmbiguousQuotePastHiddenEnds = (map: SegmentMap): number =>
-  map.ambiguousQuote !== -1 ||
-  map.ambiguousQuotePastOverlaps !== -1 ||
-  map.firstExecutableCommentOpener === -1 ||
-  (map.modeFlags & sqlModeFlag.noBackslashEscapes) === 0 ||
-  commentReading.indexOfQuoteAfterOddBackslashes(map.sql) === -1
-    ? -1
-    : commentReading.findAmbiguousQuotePastOverlaps(
+  map.ambiguousQuotePastOverlaps === -1 &&
+  mayHoldAmbiguousQuotePastOverlaps(
+    map.sql,
+    map.modeFlags,
+    map.firstExecutableCommentOpener,
+    map.ambiguousQuote
+  )
+    ? commentReading.findAmbiguousQuotePastOverlaps(
         map.sql,
         map.modeFlags | scanFlag.rejectPastLaterOverlap
-      );
+      )
+    : -1;
 
 const writerOf = (map: SegmentMap): typeof writeQuery => {
   const write =
