@@ -3466,7 +3466,14 @@ describe('Executable comments: toPositional rejects a placeholder that a server 
       values: named,
       error: skippedPlaceholderAt(18, 35, 'MariaDB'),
     },
-    ...([['a tab', '\t']] as const).map(([character, text]) => ({
+    ...(
+      [
+        ['a tab', '\t'],
+        ['the first character outside ASCII', '\u0080'],
+        ['a no-break space, which latin1 reads as whitespace', '\u00a0'],
+        ['an ideographic space', '\u3000'],
+      ] as const
+    ).map(([character, text]) => ({
       name: `a name inside a /*!100000 comment before ${character}, which MySQL 8.1 and later may read as version 10.0.0 and older versions read as 1.0.0`,
       sql: `SELECT /*!100000${text}:b */ /*!50700 , $t$ ? $t$ */`,
       values: named,
