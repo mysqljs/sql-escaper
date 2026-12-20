@@ -137,6 +137,8 @@ export const toPositional = (
 
     if (commentReader !== undefined)
       commentReading.rejectExposedPlaceholdersLast(commentReader, 0);
+    if (ambiguousQuoteChecks !== undefined)
+      commentReading.rejectPastQuoteStopLast(ambiguousQuoteChecks);
 
     return { sql, values: [] };
   }
@@ -282,6 +284,8 @@ export const toPositional = (
       result,
       modeFlags
     );
+  if (ambiguousQuoteChecks !== undefined)
+    commentReading.rejectPastQuoteStopLast(ambiguousQuoteChecks);
 
   return { sql: result, values: positionalValues };
 };

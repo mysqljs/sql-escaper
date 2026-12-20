@@ -365,4 +365,6 @@ export type AmbiguousQuoteChecks = {
   readWithPlainMariaDbComments: Uint8Array | undefined;
   /** The first `$` at which the search stopped, from which servers read the rest of the query differently, or -1. */
   dollarStop: number;
+  /** The first quote after an odd number of backslashes at which the search stopped, or -1. */
+  quoteStop: number;
 };

@@ -539,6 +539,37 @@ export const commentReading = {
       );
   },
 
+  // Last of toPositional's checks once its search stopped at a quote after an odd number of backslashes, past which it reads no further: the search of the whole query with that quote read in the declared mode, then in the default mode, as the search of a masked query reads it, rejects a placeholder past the $ at which it stops
+  rejectPastQuoteStopLast: (checks: AmbiguousQuoteChecks): void => {
+    if (checks.quoteStop === -1) return;
+
+    const sql = checks.sql;
+    const modeFlags = checks.modeFlags;
+
+    commentReading.rejectPastDollarStopOf(
+      sql,
+      modeFlags | scanFlag.readAmbiguousQuoteInMode
+    );
+    commentReading.rejectPastDollarStopOf(
+      sql,
+      modeFlags & ~sqlModeFlag.noBackslashEscapes
+    );
+  },
+
+  rejectPastDollarStopOf: (sql: string, readingFlags: number): void => {
+    let position = findNextNamedOrPositional(sql, 0, readingFlags);
+
+    while (position >= 0)
+      position = findNextNamedOrPositional(
+        sql,
+        commentReading.placeholderEnd(sql, position),
+        readingFlags
+      );
+
+    if (position < -1 && sql.charCodeAt(~position) === charCode.dollar)
+      rejectPlaceholderPastDollarSign(sql, readingFlags, ~position);
+  },
+
   // Under noBackslashEscapes, a server that reads backslash escapes may reach a comment past a quote that ends no string in the declared mode
   rejectEscapedReadPastSlashStar: (sql: string, inModeFlags: number): void => {
     if (!sql.includes('/*/*')) return;
