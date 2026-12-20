@@ -1390,6 +1390,146 @@ describe('Executable comments: past a hidden */, format rejects a value left ove
     });
 });
 
+describe('Executable comments: under noBackslashEscapes, past a hidden */, format rejects a quote after an odd number of backslashes past a later */* when a placeholder follows it in either mode', () => {
+  const rejected: {
+    name: string;
+    sql: string;
+    values: SqlValue[];
+    position: number;
+  }[] = [
+    {
+      name: 'after an optimizer hint that a string ends, inside a versioned comment that every server skips',
+      sql: "SELECT 0 , ? /*!99999 /*+ ? \"! */\" */* 2 , 'a\\'' , ? -- ' '",
+      values: ['a', 'b'],
+      position: 46,
+    },
+    {
+      name: 'after an optimizer hint that a quoted name ends, with a value left over',
+      sql: "SELECT 0 /*!80000 /*+ `? */` 1 */* 2 , 'a\\'' , ? -- '",
+      values: ['a'],
+      position: 42,
+    },
+  ];
+
+  for (const { name, sql, values, position } of rejected)
+    it(`should reject the quote ${name}`, () => {
+      assert.throws(
+        () => format(sql, values, { sqlMode: noBackslashEscapes }),
+        ambiguousQuoteAt(position)
+      );
+    });
+
+  it('should keep rejecting first a value left over for a placeholder that a server reads past the hidden */', () => {
+    assert.throws(
+      () =>
+        format(
+          'SELECT 0 , /*!50000 /*+ ? "? */" */* , \'\\\' , ?',
+          ['a', 'b', 'c'],
+          {
+            sqlMode: noBackslashEscapes,
+          }
+        ),
+      hiddenCommentDelimiterAt('*/', 29)
+    );
+  });
+
+  it('should write the values when no placeholder follows the quote in either mode', () => {
+    const actual = format(
+      "SELECT 0 , ? /*!99999 /*+ ? \"! */\" */* 2 , 'a\\'' , 1 -- ' '",
+      ['a', 'b'],
+      { sqlMode: noBackslashEscapes }
+    );
+
+    assert.strictEqual(
+      actual,
+      "SELECT 0 , 'a' /*!99999 /*+ 'b' \"! */\" */* 2 , 'a\\'' , 1 -- ' '"
+    );
+  });
+});
+
+describe('Executable comments: under noBackslashEscapes, format checks the quote past a hidden */ whatever an earlier call or the code of a value formatted', () => {
+  const sql = 'SELECT ? , $a$ ? $a$ , /*!50000 /*+ ? "? */" */* , \'\\\' , ?';
+  const options = { sqlMode: noBackslashEscapes };
+  const formatWithValuesLeftOver = (): void => {
+    assert.throws(
+      () => format(sql, [1, 2, 3, 4], options),
+      placeholderInDollarQuotedTextAt(15, 11)
+    );
+  };
+  const valueCode: { name: string; values: () => SqlValue[] }[] = [
+    {
+      name: 'the toString of a value',
+      values: () => [
+        {
+          toString: () => {
+            formatWithValuesLeftOver();
+
+            return '1';
+          },
+        },
+      ],
+    },
+    {
+      name: 'a getter of the values array',
+      values: () =>
+        Object.defineProperty([], 0, {
+          get: () => {
+            formatWithValuesLeftOver();
+
+            return 1;
+          },
+        }),
+    },
+    {
+      name: 'a proxy of the values array that reads a value',
+      values: () =>
+        new Proxy([1], {
+          get: (target, key) => {
+            if (key === '0') formatWithValuesLeftOver();
+
+            return Reflect.get(target, key);
+          },
+        }),
+    },
+    {
+      name: 'a proxy of the values array that reads its length',
+      values: () =>
+        new Proxy([1], {
+          get: (target, key) => {
+            if (key === 'length') formatWithValuesLeftOver();
+
+            return Reflect.get(target, key);
+          },
+        }),
+    },
+    {
+      name: 'the getTime of a date of its own',
+      values: () => [
+        Object.defineProperty(new Date(0), 'getTime', {
+          value: () => {
+            formatWithValuesLeftOver();
+
+            return 0;
+          },
+        }),
+      ],
+    },
+  ];
+
+  it('should reject the quote after a call with values left over was rejected for the dollar-quoted text', () => {
+    assert.throws(
+      () => format(sql, [1, 2, 3, 4], options),
+      placeholderInDollarQuotedTextAt(15, 11)
+    );
+    assert.throws(() => format(sql, [1], options), ambiguousQuoteAt(53));
+  });
+
+  for (const { name, values } of valueCode)
+    it(`should reject the quote when ${name} makes such a call`, () => {
+      assert.throws(() => format(sql, values(), options), ambiguousQuoteAt(53));
+    });
+});
+
 describe('Executable comments: past a hidden */, the servers read quotes, line comments, and parameters as they do', () => {
   const rejected = [
     {
@@ -1899,6 +2039,20 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
       position: 44,
     },
   ];
+  const rejectedBeforeValueLeftOver = [
+    {
+      name: 'a /*/ right before * before a value left over for a placeholder that a server reads past it',
+      sql: "SELECT 0 /*+ /*/* ? , 'a\\'' , ?",
+      values: [1],
+      position: 25,
+    },
+    {
+      name: 'a */* before a value left over for a placeholder inside a /*M! comment that MySQL reads as a plain comment',
+      sql: "SELECT ? /*M! ? */* /*M!!100100 \"? */\" */*/ 'a\\'' ?",
+      values: [1, 2],
+      position: 47,
+    },
+  ];
   const rejectedInToPositional = [
     {
       name: 'a name that */* exposes after the string',
@@ -1942,6 +2096,14 @@ describe('Executable comments: a string that ends in a backslash under noBacksla
 
   for (const { name, sql, values, position } of rejectedAsAmbiguous)
     it(`should reject the quote before ${name}`, () => {
+      assert.throws(
+        () => format(sql, values, { sqlMode: noBackslashEscapes }),
+        ambiguousQuoteAt(position)
+      );
+    });
+
+  for (const { name, sql, values, position } of rejectedBeforeValueLeftOver)
+    it(`should reject the quote past ${name}`, () => {
       assert.throws(
         () => format(sql, values, { sqlMode: noBackslashEscapes }),
         ambiguousQuoteAt(position)

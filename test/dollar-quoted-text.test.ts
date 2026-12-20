@@ -724,6 +724,88 @@ describe('Dollar-quoted text: under noBackslashEscapes, toPositional also reject
   });
 });
 
+describe('Dollar-quoted text: under noBackslashEscapes, toPositional rejects a placeholder past text or a $ that servers read differently past a quote after an odd number of backslashes', () => {
+  const values = { 0: 'first', 1: 'second', a: 'a' };
+  const options = { sqlMode: { noBackslashEscapes: true } };
+  const afterText: Omit<Rejection, 'values' | 'options'>[] = [
+    {
+      name: 'a question mark after text that holds --, past a quote that ends a string only under noBackslashEscapes',
+      sql: 'SELECT 0 , "\\\\\\" , $a$ -- $a$ , ?',
+      position: 32,
+      start: 19,
+    },
+    {
+      name: 'a name after text that holds --, past a quote that ends a string only under noBackslashEscapes',
+      sql: 'SELECT 0 , "\\\\\\" , $a$ -- $a$ , :a',
+      position: 32,
+      start: 19,
+    },
+    {
+      name: 'a question mark after text inside a /*M! comment, past such a quote and a comment nested in an optimizer hint',
+      sql: 'SELECT 0 , "\\\\\\" /*+ /* ! ` */ /*M! , $a$ */ -- $a$ */* 2  */ , ?',
+      position: 64,
+      start: 38,
+    },
+    {
+      name: 'a question mark after text that holds --, past a quote that ends a string only in the default mode',
+      sql: "SELECT 0 , 'a\\'' , $a$ -- $a$ , ?",
+      position: 32,
+      start: 19,
+    },
+    {
+      name: 'a question mark after text that holds /*, past such a quote and a placeholder it converted before it',
+      sql: "SELECT ? , '\\' $$ /* $$ , ?",
+      position: 26,
+      start: 15,
+    },
+    {
+      name: 'a name after text that holds --, past such a quote and two placeholders it converted before it',
+      sql: 'SELECT ? , ? , "\\" $a$ -- $a$ , :a',
+      position: 32,
+      start: 19,
+    },
+  ];
+  const hiddenEnds = [
+    {
+      name: 'a string in the text hides inside an optimizer hint, past such a quote',
+      sql: 'SELECT 0 , "x\\" , /*+ $$ \' $$ */ , ?',
+    },
+    {
+      name: 'a line comment in the text hides inside an optimizer hint, past a quote that ends a string only in the default mode',
+      sql: "SELECT 1 , 'b\\'' /*+ $$ -- $$ */ , ?",
+    },
+  ];
+
+  for (const { name, sql, position, start } of afterText)
+    it(`should reject ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values, options),
+        placeholderAfterDollarQuotedTextAt(position, start)
+      );
+    });
+
+  for (const { name, sql } of hiddenEnds)
+    it(`should keep rejecting first a */ that ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values, options),
+        hiddenCommentDelimiterAt('*/', 30)
+      );
+    });
+
+  it('should convert the placeholders before such a quote when no mode reads one past the text', () => {
+    const actual = toPositional(
+      'SELECT ? , "\\\\\\" , $a$ -- $a$ , 1',
+      values,
+      options
+    );
+
+    assert.deepStrictEqual(actual, {
+      sql: 'SELECT ? , "\\\\\\" , $a$ -- $a$ , 1',
+      values: ['first'],
+    });
+  });
+});
+
 describe('Dollar-quoted text: toPositional leaves the placeholders inside it as written', () => {
   const cases: {
     name: string;
