@@ -752,6 +752,28 @@ describe('Dollar-quoted text: under noBackslashEscapes, toPositional rejects a p
       position: 32,
       start: 19,
     },
+    {
+      name: 'a question mark after text that holds /*, past such a quote and a placeholder it converted before it',
+      sql: "SELECT ? , '\\' $$ /* $$ , ?",
+      position: 26,
+      start: 15,
+    },
+    {
+      name: 'a name after text that holds --, past such a quote and two placeholders it converted before it',
+      sql: 'SELECT ? , ? , "\\" $a$ -- $a$ , :a',
+      position: 32,
+      start: 19,
+    },
+  ];
+  const hiddenEnds = [
+    {
+      name: 'a string in the text hides inside an optimizer hint, past such a quote',
+      sql: 'SELECT 0 , "x\\" , /*+ $$ \' $$ */ , ?',
+    },
+    {
+      name: 'a line comment in the text hides inside an optimizer hint, past a quote that ends a string only in the default mode',
+      sql: "SELECT 1 , 'b\\'' /*+ $$ -- $$ */ , ?",
+    },
   ];
 
   for (const { name, sql, position, start } of afterText)
@@ -762,13 +784,13 @@ describe('Dollar-quoted text: under noBackslashEscapes, toPositional rejects a p
       );
     });
 
-  it('should keep rejecting first a */ that a string in the text hides inside an optimizer hint, past such a quote', () => {
-    assert.throws(
-      () =>
-        toPositional('SELECT 0 , "x\\" , /*+ $$ \' $$ */ , ?', values, options),
-      hiddenCommentDelimiterAt('*/', 30)
-    );
-  });
+  for (const { name, sql } of hiddenEnds)
+    it(`should keep rejecting first a */ that ${name}`, () => {
+      assert.throws(
+        () => toPositional(sql, values, options),
+        hiddenCommentDelimiterAt('*/', 30)
+      );
+    });
 
   it('should convert the placeholders before such a quote when no mode reads one past the text', () => {
     const actual = toPositional(
