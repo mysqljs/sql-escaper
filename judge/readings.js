@@ -613,7 +613,7 @@ export const serverReading = (
 };
 
 /**
- * Reads a template as the server does. Returns the positions of the `?` it reads as parameters, the spans of the executable comments and hints it skips, with the marker of each and the version of each that is not reversed, and whether each of them ends, since a comment that does not is a syntax error, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1991-L1993, 8.0.46 https://github.com/mysql/mysql-server/blob/mysql-8.0.46/sql/sql_lex.cc#L1962-L1963, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2028-L2029, and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2047-L2048, MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2519-L2521 to 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2587-L2589, the spans of every comment it skips, where it reads the opener of an executable comment or hint, where it ends a comment, which of those comments do not nest and open in SQL, which ends it reads SQL after, where it opens a comment nested in a skipped one, and the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text, and the first quote that a string it reads holds after an odd number of backslashes.
+ * Reads a template as the server does. Returns the positions of the `?` it reads as parameters, the spans of the executable comments and hints it skips, with the marker of each, the version of each that is not reversed, and whether each opens inside a comment that it runs, and whether each of them ends, since a comment that does not is a syntax error, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1991-L1993, 8.0.46 https://github.com/mysql/mysql-server/blob/mysql-8.0.46/sql/sql_lex.cc#L1962-L1963, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2028-L2029, and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2047-L2048, MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2519-L2521 to 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2587-L2589, the spans of every comment it skips, where it reads the opener of an executable comment or hint, where it ends a comment, which of those comments do not nest and open in SQL, which ends it reads SQL after, where it opens a comment nested in a skipped one, and the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text, and the first quote that a string it reads holds after an odd number of backslashes.
  *
  * A `?` outside strings, names, and comments is a parameter, PARAM_MARKER, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1475-L1476 to 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1547-L1548, MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2093-L2102 to 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2104-L2113, unless a name character follows it, where the server rejects the query. A comment that runs is read as SQL and ends at the first `*\/` read as SQL, MY_LEX_END_LONG_COMMENT, which keeps one flag for it, so a comment that runs inside another adds no level, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1997-L2027 to 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2052-L2080, MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2525-L2540 to 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2593-L2608. A hint ends at its first `*\/` too: Hint_scanner::scan, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex_hints.h#L127-L134 to 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex_hints.cc#L95-L101, and consume_comment(0) before MariaDB tells a hint apart, 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2553-L2570.
  */
@@ -682,6 +682,7 @@ export const readAsServer = (sql, sqlMode, reading) => {
           isClosed,
           marker: comment.opener.marker,
           version: comment.version ?? null,
+          isInRunningComment: isRunning,
         });
       if (isClosed) {
         commentEnds.push(end - 2);
@@ -794,6 +795,29 @@ const plainMariaDbComment = (sql, opener, reader) => {
   }
 
   return null;
+};
+
+/** Whether the package, which reads a hint as SQL, reads the `*\/` that ends the hint inside a `#` or `--` comment that opens in that hint. */
+export const endsInLineComment = (sql, { start, end }, sqlMode) => {
+  const reader = { sqlMode, opensDashComment: packageOpensDashComment };
+  const hintEnd = end - 2;
+
+  for (let position = start + 3; position < hintEnd; position++) {
+    const closedAt = opensComment(sql, position)
+      ? plainCommentEnd(sql, position + 2)
+      : contextEnd(sql, position, reader);
+
+    if (closedAt === -1) continue;
+    if (closedAt > hintEnd) {
+      const character = sql.charCodeAt(position);
+
+      return character === code.hash || character === code.dash;
+    }
+
+    position = closedAt - 1;
+  }
+
+  return false;
 };
 
 /** Whether the `/*` at the position is the slash of a `*\/*` at which one of the readings ends a comment. */
@@ -935,7 +959,8 @@ export const readAsPackage = (
   };
 };
 
-const blankCharactersAt = (sql, positions) => {
+/** The template with a space in place of the character at each position. */
+export const blankCharactersAt = (sql, positions) => {
   let blanked = sql;
 
   for (const position of positions)
@@ -944,9 +969,9 @@ const blankCharactersAt = (sql, positions) => {
   return blanked;
 };
 
-/** The positions of the `?` that the package reads as format does from `start` on, where it reads SQL. */
-export const readAsPackageFrom = (sql, sqlMode, start) =>
-  readAsPackage(sql.slice(start), sqlMode).positions.map(
+/** The positions of the `?` that the package reads as format does from `start` on, where it reads SQL, with the options of readAsPackage. */
+export const readAsPackageFrom = (sql, sqlMode, start, options = {}) =>
+  readAsPackage(sql.slice(start), sqlMode, options).positions.map(
     (position) => position + start
   );
 
