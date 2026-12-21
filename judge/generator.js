@@ -275,6 +275,23 @@ export const createDollarTextGenerator = (seed) => {
     pick(dollarHeads) + comment() + (chance(25) ? ` ${comment()}` : '');
 };
 
+/** Texts that the noBackslashEscapes batch with servers in that mode opens with, which servers prepare and its generator seldom writes: a placeholder in a `/*M!` comment inside a `/*!50700` comment that opens right after `*` past a quote after an odd number of backslashes, which README, Executable comments, has both readers refuse, since a server in the default mode may read a string over that `*`. */
+export const noBackslashEscapesOpeningTexts = [
+  "SELECT 1 , 'a\\' , 2 */*!50700 5 /*M! + ? */* 3 */ + 4",
+];
+
+/** Texts that the batch of dollar signs opens with, which servers prepare and its generator seldom writes: a placeholder in a `/*!50702` comment, which MySQL 5.7.1 skips, before a `?` in dollar-quoted text that toPositional leaves as written and MySQL 8.0 reads, which README, Executable comments, has toPositional refuse. */
+export const dollarOpeningTexts = [
+  'SELECT /*!50702 ? , */ 1 /*!80000 AS $$ , ? $$ */',
+];
+
+/** Returns each of the texts, then the texts of `next`. */
+export const openingWith = (texts, next) => {
+  let index = 0;
+
+  return () => (index < texts.length ? texts[index++] : next());
+};
+
 /** Creates a generator of `SELECT` texts for servers with ANSI_QUOTES, with double-quoted names that hold quotes, backslashes, placeholders, and comment markers. */
 export const createAnsiQuotesTextGenerator = (seed, noBackslashEscapes) =>
   createSelectGenerator(

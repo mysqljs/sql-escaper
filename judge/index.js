@@ -15,6 +15,9 @@ import {
   createAnsiQuotesTextGenerator,
   createDollarTextGenerator,
   createTextGenerator,
+  dollarOpeningTexts,
+  noBackslashEscapesOpeningTexts,
+  openingWith,
 } from './generator.js';
 import { nameBatch } from './names.js';
 import {
@@ -53,7 +56,7 @@ const texts = readOverride('JUDGE_TEXTS', 1, Number.MAX_SAFE_INTEGER);
 const isOverridden = seed !== null || texts !== null;
 // Under this many texts, chance alone can take a server under its floor, or leave a batch nothing to check
 const minimumTexts = 1000;
-// Each floor is set about three quarters of a share reached with the default seed and texts, and for the batch of dollar signs, whose shares are small enough that 1,000 texts of another seed reach half of them, of the lowest share that 1,000 texts reached over 13 seeds for answered and intact and 34 seeds for the others: for answered and intact, the lowest share a server reaches of every query the batch formats, one for each text and kind of canary, for prepared, the share of texts every server prepares, and for compared, for format and for toPositional, the lowest share of texts a server prepares and that reader does not refuse
+// Each floor is set about three quarters of a share reached with the default seed and texts, and for the batch of dollar signs, whose shares at 1,000 texts of another seed can fall to half of those of the default run, of the lowest share that 1,000 texts reached over 13 seeds for answered and intact and 34 seeds for the others: for answered and intact, the lowest share a server reaches of every query the batch formats, one for each text and kind of canary, for prepared, the share of texts every server prepares, and for compared, for format and for toPositional, the lowest share of texts a server prepares and that reader does not refuse
 const batches = [
   {
     ...valueBatch,
@@ -75,7 +78,7 @@ const batches = [
     ...valueBatch,
     title: 'noBackslashEscapes on servers with NO_BACKSLASH_ESCAPES',
     seed: 13,
-    total: 20_000,
+    total: 20_000 + noBackslashEscapesOpeningTexts.length,
     floors: {
       answered: 0.26,
       intact: 0.48,
@@ -85,7 +88,11 @@ const batches = [
     sqlMode: { noBackslashEscapes: true },
     serverModes: ['NO_BACKSLASH_ESCAPES'],
     canaryKinds: ['quote', 'backslash'],
-    createTexts: (batchSeed) => createTextGenerator(batchSeed, true),
+    createTexts: (batchSeed) =>
+      openingWith(
+        noBackslashEscapesOpeningTexts,
+        createTextGenerator(batchSeed, true)
+      ),
   },
   {
     ...valueBatch,
@@ -169,7 +176,7 @@ const batches = [
     ...valueBatch,
     title: 'dollar signs among comments in the default mode',
     seed: 25,
-    total: 20_000,
+    total: 20_000 + dollarOpeningTexts.length,
     floors: {
       answered: 0.016,
       intact: 0.01,
@@ -179,7 +186,8 @@ const batches = [
     sqlMode: undefined,
     serverModes: [],
     canaryKinds: ['quote', 'comment'],
-    createTexts: (batchSeed) => createDollarTextGenerator(batchSeed),
+    createTexts: (batchSeed) =>
+      openingWith(dollarOpeningTexts, createDollarTextGenerator(batchSeed)),
   },
   {
     ...nameBatch,
