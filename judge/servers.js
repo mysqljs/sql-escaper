@@ -139,14 +139,11 @@ const expectRejection = ({ name, family }, error) => {
 };
 
 /** Runs a formatted query, and returns its result, or null when the server rejects it: an error that ends the session or interrupts the query is no rejection, but a failure of the server. */
-export const runFormattedQuery = async (
-  { name, family, connection },
-  query
-) => {
+export const runFormattedQuery = async (session, query) => {
   try {
-    return await connection.query(query);
+    return await session.connection.query(query);
   } catch (error) {
-    expectRejection({ name, family }, error);
+    expectRejection(session, error);
 
     return null;
   }
@@ -175,13 +172,13 @@ const prepareWithin = async (connection, sql) => {
 };
 
 /** Prepares a query on the server, which runs nothing, and returns how many parameters the server reads in it, or null when the server rejects it: a prepare that gets no answer in time is no rejection, but a failure of the server. */
-export const countParameters = async ({ name, family, connection }, sql) => {
+export const countParameters = async (session, sql) => {
   let prepared;
 
   try {
-    prepared = await prepareWithin(connection, sql);
+    prepared = await prepareWithin(session.connection, sql);
   } catch (error) {
-    expectRejection({ name, family }, error);
+    expectRejection(session, error);
 
     return null;
   }

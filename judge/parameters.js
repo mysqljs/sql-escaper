@@ -1,5 +1,5 @@
 import { format, toPositional } from '../lib/index.mjs';
-import { explain, explanations, readTemplate } from './explanations.js';
+import { explain, explainedKinds, readTemplate } from './explanations.js';
 import { serverReading } from './readings.js';
 import {
   expectPositionalQuery,
@@ -23,12 +23,8 @@ const reasons = {
   refusal: 'the README says it refuses the text',
   rule: 'no documented rule explains the difference',
 };
-const kinds = [
-  'agreed',
-  ...explanations.map(({ kind }) => kind),
-  ...uncompared,
-  'unexplained',
-];
+const kinds = ['agreed', ...explainedKinds, ...uncompared, 'unexplained'];
+const comparedKinds = kinds.filter((kind) => !uncompared.includes(kind));
 
 const versionNumberOf = (name, version) => {
   const release = releaseVersion.exec(version);
@@ -88,7 +84,7 @@ const writtenPositions = (template, written, values) => {
   return cursor === written.length ? positions : null;
 };
 
-/** Formats the template with one more value than it has `?`, so a value is always left over and format reads the whole query, and returns the positions of the `?` it wrote a value at, or the code of its refusal. */
+/** Formats the template with one more value than it has `?`, so a value is always left over and format reads the whole query, and returns the positions of the `?` it wrote a value at, the code of its refusal, or the query it wrote when that query differs from the template elsewhere. */
 const readWithFormat = (batch, template) => {
   const values = Array.from(
     { length: template.split('?').length },
@@ -98,13 +94,13 @@ const readWithFormat = (batch, template) => {
 
   try {
     sql = format(template, values, { sqlMode: batch.sqlMode });
+
+    expectString({ threw: false, result: sql }, 'format');
   } catch (error) {
     return {
       code: expectRefusal(error, { title: batch.title, template, values }),
     };
   }
-
-  expectString({ threw: false, result: sql }, 'format');
 
   const positions = writtenPositions(template, sql, values);
 
@@ -159,7 +155,7 @@ const convertedPositions = (template, named, count) => {
   return positions.length === count ? positions : null;
 };
 
-/** Converts the template with an empty array of values, which holds no `:name`, so toPositional must return it as it is, and returns the positions of the `?` it converts, or the code of its refusal. */
+/** Converts the template with an empty array of values, which holds no `:name`, so toPositional must return it as it is, and returns the positions of the `?` it converts, the code of its refusal, or how its result differs from such a conversion. */
 const readWithToPositional = (batch, template) => {
   const positional = convert(batch, template, []);
 
@@ -265,9 +261,7 @@ export const comparedOf = (report) =>
 
         return [
           reader,
-          kinds
-            .filter((kind) => !uncompared.includes(kind))
-            .reduce((sum, kind) => sum + tally[kind], 0),
+          comparedKinds.reduce((sum, kind) => sum + tally[kind], 0),
         ];
       })
     ),

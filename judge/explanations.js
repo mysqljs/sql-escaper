@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   blankCharactersAt,
   commentEndAt,
@@ -10,33 +11,22 @@ import {
   readAsPackage,
   readAsPackageFrom,
   readAsServer,
-  readAsToPositional,
   readPastOverlap,
   serverReading,
 } from './readings.js';
 
-/** The kinds of difference between the parameters the package and a server read that a rule of the README explains, each with the section and the rule, from the most specific to the least: a difference that needs several rules counts under the first. */
-export const explanations = [
-  {
-    kind: 'past a second overlap or a hidden end',
-    rule: 'Where a comment ends: past a second `*/*` or `/*/`, or past a `*/` that a string, identifier, line comment, or dollar-quoted text hides after the first, both may read the placeholders otherwise than the servers',
-  },
-  {
-    kind: 'past a quote the SQL modes read differently',
-    rule: 'SQL mode: a string written in the query itself reads differently in each mode when it holds a backslash',
-  },
-  {
-    kind: 'past a delimiter in dollar-quoted text',
-    rule: 'Dollar-quoted text: inside an optimizer hint, or an executable comment that a server may skip, a `*/` in such text ends the comment for a server that does not read the text, and a `/*` nests one in a versioned comment that it skips, so toPositional throws for a placeholder past it that format reads when it reads on from there as SQL, as that server does',
-  },
-  {
-    kind: 'in dollar-quoted text',
-    rule: 'Dollar-quoted text: toPositional leaves the placeholders inside dollar-quoted text as written, and text that never closes runs to the end of the query',
-  },
-  {
-    kind: 'in skipped comments',
-    rule: 'Executable comments: the placeholders of executable comments and optimizer hints are replaced, and a server may still skip an executable comment as a plain comment',
-  },
+/** The kinds of difference between the parameters the package and a server read that a rule of the README explains, each under the section and the words of its rule, from the most specific to the least: a difference that needs several rules counts under the first. */
+export const explainedKinds = [
+  // README, Where a comment ends: "Past a second `*/*` or `/*/`, or past a `*/` that a string, identifier, line comment, or dollar-quoted text hides after the first, both may read the placeholders otherwise than the servers"
+  'past a second overlap or a hidden end',
+  // README, SQL mode: "A string written in the query itself reads differently in each mode when it holds a backslash"
+  'past a quote the SQL modes read differently',
+  // README, Dollar-quoted text: "Inside an optimizer hint, or an executable comment that a server may skip, a `*/` in such text ends the comment for a server that does not read the text, and a `/*` nests one in a versioned comment that it skips, so `toPositional` throws for a placeholder past it that `format` reads when it reads on from there as SQL, as that server does"
+  'past a delimiter in dollar-quoted text',
+  // README, Dollar-quoted text: "`toPositional` leaves the placeholders inside dollar-quoted text as written" and "Text that never closes runs to the end of the query"
+  'in dollar-quoted text',
+  // README, Executable comments: "Executable comments (`/*! */` and `/*M! */`) and optimizer hints (`/*+ */`) are read as SQL, so their placeholders are replaced" and "A server may still skip an executable comment as a plain comment"
+  'in skipped comments',
 ];
 
 // Not servers: the package's own reader of executable comments, which the README's toPositional follows past an overlap as any server that ends a comment there does, and which runs or skips each versioned comment by its version alone, the range that every MariaDB skips included, so each family reads here every versioned comment, and none
@@ -47,7 +37,7 @@ const everyVersion = [
   serverReading('MariaDB', 999_999, { skipsMySqlOnlyVersions: false }),
 ];
 
-// README, Executable comments: the versions that count where toPositional refuses a placeholder that a server skips are MySQL 5.7, MariaDB 10.6, and every later version, and since MySQL 8.1 and later read a sixth version digit only before whitespace, which a character outside ASCII may be in the character set of the connection, such a character counts both ways. Besides the servers of the batch, the judge reads as the first 5.7, 5.7.1, https://github.com/mysql/mysql-server/blob/mysql-5.7.1/VERSION#L1-L3, as 8.1.0, the first that reads a sixth version digit and dollar-quoted text, cited on serverReading, as 10.6.0, as 13.0.0, the first that reads reversed comments, and as the latest of each family, MariaDB also with Galera, and MySQL from 8.1.0 also with a character outside ASCII read as whitespace
+// README, Executable comments: the versions that count where toPositional refuses a placeholder that a server skips are MySQL 5.7, MariaDB 10.6, and every later version, and since MySQL 8.1 and later read a sixth version digit only before whitespace, which a character outside ASCII may be in the character set of the connection, such a character counts both ways. Besides the servers of the batch, the judge reads as the first 5.7, 5.7.1, https://github.com/mysql/mysql-server/blob/mysql-5.7.1/VERSION#L1-L3, as 8.1.0, the first that reads a sixth version digit and dollar-quoted text, cited on serverReading, as 10.6.0, as 13.0.0, the first that reads reversed comments, and as the latest of each family, MariaDB 10.6.0 and the latest also with Galera, and MySQL from 8.1.0 also with a character outside ASCII read as whitespace
 const countedVersions = [
   serverReading('MySQL', 50_701),
   serverReading('MySQL', 80_100),
@@ -65,9 +55,11 @@ const families = ['MySQL', 'MariaDB'];
 // Every quote that an odd number of backslashes precedes comes right after a backslash
 const backslashQuote = /\\['"]/;
 
-const sameList = (left, right) =>
-  left.length === right.length &&
-  left.every((value, index) => value === right[index]);
+const defaultModeOf = (sqlMode) => ({ ...sqlMode, noBackslashEscapes: false });
+
+/** The first quote that a string of the reading holds after an odd number of backslashes, outside the plain `/*M!` comments or inside them, or Infinity. */
+const firstAmbiguousQuoteOf = ({ ambiguousQuote, mariaDbAmbiguousQuote }) =>
+  Math.min(ambiguousQuote, mariaDbAmbiguousQuote);
 
 /** The first `?` of a plain `/*M!` comment of the package's reading, other than inside a hint or a comment that no MariaDB runs, or inside a span of `leftAsWritten`, or Infinity. */
 const firstPlaceholderOf = (
@@ -169,6 +161,12 @@ const withoutEndsPastLineCommentInHint = (
   };
 };
 
+/** The plain `/*M!` comment of the package's reading that holds the position, with the `?` that a MariaDB that runs it reads in it, or null when none holds it. */
+const plainMariaDbCommentAt = (template, sqlMode, position) =>
+  readAsPackage(template, sqlMode).plainMariaDbComments.find((comment) =>
+    isInside(position, comment)
+  ) ?? null;
+
 /** The `?` that toPositional reads in the default mode past a quote that the declared mode reads inside a `/*M!` comment, when the default mode ends that comment at a `*\/` right before `*` and a placeholder comes before the quote in it, or null otherwise: from right after the last such placeholder as format reads from there, and again with the slashes at which a server ends a comment blanked, other than the `/` of that `*\/*`, which it reads as the start of a comment where the servers read SQL. */
 const readFromLastPlaceholderBeforeQuote = (
   template,
@@ -176,12 +174,9 @@ const readFromLastPlaceholderBeforeQuote = (
   quote,
   { positions, overlappingSlashes }
 ) => {
-  const comment = readAsPackage(
-    template,
-    defaultMode
-  ).plainMariaDbComments.find((span) => isInside(quote, span));
+  const comment = plainMariaDbCommentAt(template, defaultMode, quote);
 
-  if (comment === undefined) return null;
+  if (comment === null) return null;
 
   const before = positions.filter((position) =>
     isInside(position, { start: comment.start, end: quote })
@@ -221,7 +216,7 @@ const refusesPastHiddenEnd = (
   if (firstEnd === -1 || !template.includes('?', firstEnd + 2)) return false;
 
   const modes = packageMode.noBackslashEscapes
-    ? [packageMode, { ...packageMode, noBackslashEscapes: false }]
+    ? [packageMode, defaultModeOf(packageMode)]
     : [packageMode];
 
   return modes.some((sqlMode) => {
@@ -278,7 +273,7 @@ const quoteCheckReaches = (
     readAsPackageFrom(template, packageMode, quote + 1).length > 0 ||
     readAsPackageFrom(
       template,
-      { ...packageMode, noBackslashEscapes: false },
+      defaultModeOf(packageMode),
       lastPlaceholder === null ? resume : lastPlaceholder + 1
     ).length > 0
   );
@@ -342,22 +337,13 @@ const missesDeferredRefusal = (
   );
 };
 
-/** The plain `/*M!` comment of the package's reading that holds the position, with the `?` that a MariaDB that runs it reads in it, or null when none holds it. */
-const plainMariaDbCommentAt = (template, sqlMode, position) =>
-  readAsPackage(template, sqlMode).plainMariaDbComments.find((comment) =>
-    isInside(position, comment)
-  ) ?? null;
-
 /** The first quote that a string the package reads, with dollar-quoted text, holds after an odd number of backslashes from the position on, or Infinity. */
-const firstQuoteFrom = (template, sqlMode, start) => {
-  const { ambiguousQuote, mariaDbAmbiguousQuote } = readAsPackage(
-    template.slice(start),
-    sqlMode,
-    { readsDollarQuotedText: true }
-  );
-
-  return Math.min(ambiguousQuote, mariaDbAmbiguousQuote) + start;
-};
+const firstQuoteFrom = (template, sqlMode, start) =>
+  firstAmbiguousQuoteOf(
+    readAsPackage(template.slice(start), sqlMode, {
+      readsDollarQuotedText: true,
+    })
+  ) + start;
 
 /**
  * The first `?` that follows, in either SQL mode, the first quote that a string the reader reads holds after an odd number of backslashes, inside a `/*M!` comment that it reads as plain too, or Infinity. Where toPositional misses that refusal in a plain `/*M!` comment, the next such quote that it reads past that comment counts instead, and where its check of that next quote reaches a `?`, the refusal past the first quote counts as well. README, SQL mode and toPositional: under noBackslashEscapes, format and toPositional throw for such a quote when a placeholder follows it in either mode, including past a `*\/*` or `/*\/` at which a server ends a comment, and Executable comments: a current or later MariaDB may run a `/*M!` comment that every server ends right before `*`, so the `?` after the quote that such a MariaDB reads in it follow it too. Each mode is read past every one at which a server of the batch ends a comment in that same mode, not only those that the package's reader of executable comments finds, since a server reads its own strings up to the comment ends it reads. For format, also past those at which the package's own reader ends a comment, in each version it reads.
@@ -403,14 +389,11 @@ const firstPlaceholderPastQuote = (
     );
   };
   const inPackageMode = readInMode(packageMode);
-  const firstQuote = Math.min(
-    inPackageMode.ambiguousQuote,
-    inPackageMode.mariaDbAmbiguousQuote
-  );
+  const firstQuote = firstAmbiguousQuoteOf(inPackageMode);
 
   if (firstQuote === Number.POSITIVE_INFINITY) return firstQuote;
 
-  const defaultMode = { ...packageMode, noBackslashEscapes: false };
+  const defaultMode = defaultModeOf(packageMode);
   const inDefaultMode = readInMode(defaultMode);
   const refusalAt = (quote) => {
     if (quote === Number.POSITIVE_INFINITY) return quote;
@@ -464,12 +447,9 @@ const firstPlaceholderPastQuote = (
 };
 
 /** The first quote that a string format reads holds after an odd number of backslashes, where format reads on without the slashes of the overlaps blanked, or Infinity. README, SQL mode: with noBackslashEscapes, format throws where a quote follows an odd number of backslashes, and past a `*\/*` or `/*\/` at which a server ends a comment that format reads on, only when a placeholder follows it in either mode. */
-const quoteReadByFormat = (
-  packageMode,
-  { ambiguousQuote, mariaDbAmbiguousQuote }
-) =>
+const quoteReadByFormat = (packageMode, format) =>
   packageMode.noBackslashEscapes
-    ? Math.min(ambiguousQuote, mariaDbAmbiguousQuote)
+    ? firstAmbiguousQuoteOf(format)
     : Number.POSITIVE_INFINITY;
 
 /** The first `?` that the reader reads past a `*\/` that the package reads inside a string, quoted name, or line comment and at which a server, in the package's mode, ends a hint or a comment that it skips, cited on readAsServer, or Infinity. README, Executable comments: format throws when a `*\/` in a string, identifier, or line comment inside an executable comment or hint could end that comment somewhere else and a placeholder follows it, and toPositional throws for a placeholder that servers read differently. */
@@ -513,11 +493,8 @@ const firstPlaceholderPastStop = (stops) => {
     if (sqlMode.noBackslashEscapes)
       first = Math.min(
         first,
-        readAsPackageFrom(
-          sql,
-          { ...sqlMode, noBackslashEscapes: false },
-          stopEnd
-        )[0] ?? Number.POSITIVE_INFINITY
+        readAsPackageFrom(sql, defaultModeOf(sqlMode), stopEnd)[0] ??
+          Number.POSITIVE_INFINITY
       );
   }
 
@@ -536,12 +513,11 @@ const stopsOf = (template, packageMode, { stops }) => {
 
   if (
     !packageMode.noBackslashEscapes ||
-    Math.min(query.ambiguousQuote, query.mariaDbAmbiguousQuote) ===
-      Number.POSITIVE_INFINITY
+    firstAmbiguousQuoteOf(query) === Number.POSITIVE_INFINITY
   )
     return declared;
 
-  const defaultMode = { ...packageMode, noBackslashEscapes: false };
+  const defaultMode = defaultModeOf(packageMode);
 
   return [
     ...declared,
@@ -643,10 +619,11 @@ export const readTemplate = (
   const { overlappingSlashes } = readAsPackage(template, packageMode, {
     overlaps: [...servers, ...versions],
   });
-  const toPositional = readAsToPositional(
+  const toPositional = readAcrossOverlaps(
     template,
     packageMode,
-    overlappingSlashes
+    overlappingSlashes,
+    { readsDollarQuotedText: true }
   );
   const refusalPastQuote = (reader) =>
     packageMode.noBackslashEscapes
@@ -706,13 +683,15 @@ export const readTemplate = (
     },
     limit: overlapLimit(template, servers, [format, toPositional]),
     readByFormatFrom: (start) => {
-      if (!readFrom.has(start))
-        readFrom.set(
-          start,
-          new Set(readAsPackageFrom(template, packageMode, start))
-        );
+      const kept = readFrom.get(start);
 
-      return readFrom.get(start);
+      if (kept !== undefined) return kept;
+
+      const read = new Set(readAsPackageFrom(template, packageMode, start));
+
+      readFrom.set(start, read);
+
+      return read;
     },
     readsBackslashesOtherwise:
       packageMode.noBackslashEscapes && !serverMode.noBackslashEscapes,
@@ -758,7 +737,7 @@ export const explain = (read, { reader, server }, observed, serverCount) => {
   const vouched = (positions) =>
     positions.filter((position) => position < read.limit);
 
-  if (!sameList(vouched(observed), vouched(packageRead.positions)))
+  if (!isDeepStrictEqual(vouched(observed), vouched(packageRead.positions)))
     return { kind: 'unexplained', reason: 'package' };
 
   const readByPackage = new Set(observed);
@@ -767,7 +746,7 @@ export const explain = (read, { reader, server }, observed, serverCount) => {
     packageRead.dollarQuotedTexts.some((span) => isInside(position, span));
   const delimitersInText = delimitersOf(serverRead, packageRead);
   const packageQuote = read.readsBackslashesOtherwise
-    ? Math.min(packageRead.ambiguousQuote, packageRead.mariaDbAmbiguousQuote)
+    ? firstAmbiguousQuoteOf(packageRead)
     : Number.POSITIVE_INFINITY;
   const serverQuote = read.readsBackslashesOtherwise
     ? serverRead.ambiguousQuote
@@ -814,5 +793,5 @@ export const explain = (read, { reader, server }, observed, serverCount) => {
   if (kinds.size === 0) return { kind: 'agreed' };
   if (kinds.has(null)) return { kind: 'unexplained', reason: 'rule' };
 
-  return { kind: explanations.find(({ kind }) => kinds.has(kind)).kind };
+  return { kind: explainedKinds.find((kind) => kinds.has(kind)) };
 };

@@ -622,7 +622,7 @@ export const serverReading = (
 };
 
 /**
- * Reads a template as the server does. Returns the positions of the `?` it reads as parameters, the spans of the executable comments and hints it skips, with the marker of each, the version of each that is not reversed, and whether each opens inside a comment that it runs, and whether each of them ends, since a comment that does not is a syntax error, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1991-L1993, 8.0.46 https://github.com/mysql/mysql-server/blob/mysql-8.0.46/sql/sql_lex.cc#L1962-L1963, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2028-L2029, and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2047-L2048, MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2519-L2521 to 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2587-L2589, the spans of every comment it skips, where it reads the opener of an executable comment or hint, where it ends a comment, which of those comments do not nest and open in SQL, which ends it reads SQL after, where it opens a comment nested in a skipped one, and the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text, and the first quote that a string it reads holds after an odd number of backslashes.
+ * Reads a template as the server does. Returns the positions of the `?` it reads as parameters, the spans of the executable comments and hints it skips, with the marker of each, whether each opens inside a comment that it runs, and whether each of them ends, since a comment that does not is a syntax error, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1991-L1993, 8.0.46 https://github.com/mysql/mysql-server/blob/mysql-8.0.46/sql/sql_lex.cc#L1962-L1963, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L2028-L2029, and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2047-L2048, MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2519-L2521 to 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2587-L2589, where it ends a comment, which of those comments do not nest and open in SQL, which ends it reads SQL after, where it opens a comment nested in a skipped one, and the `*\/` it reads inside a string, quoted name, line comment, or dollar-quoted text, and the first quote that a string it reads holds after an odd number of backslashes.
  *
  * A `?` outside strings, names, and comments is a parameter, PARAM_MARKER, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1475-L1476 to 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1547-L1548, MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2093-L2102 to 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2104-L2113, unless a name character follows it, where the server rejects the query. A comment that runs is read as SQL and ends at the first `*\/` read as SQL, MY_LEX_END_LONG_COMMENT, which keeps one flag for it, so a comment that runs inside another adds no level, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1997-L2027 to 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L2052-L2080, MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2525-L2540 to 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2593-L2608. A hint ends at its first `*\/` too: Hint_scanner::scan, MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex_hints.h#L127-L134 to 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex_hints.cc#L95-L101, and consume_comment(0) before MariaDB tells a hint apart, 13.0.2 https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2553-L2570.
  */
@@ -630,8 +630,6 @@ export const readAsServer = (sql, sqlMode, reading) => {
   const reader = { sqlMode, opensDashComment: serverOpensDashComment };
   const positions = [];
   const skipped = [];
-  const comments = [];
-  const openers = [];
   const commentEnds = [];
   const sqlCommentEnds = [];
   const endsBeforeSql = [];
@@ -659,7 +657,6 @@ export const readAsServer = (sql, sqlMode, reading) => {
     if (opensComment(sql, position)) {
       const comment = reading.commentAt(sql, position);
 
-      if (comment.opener !== null) openers.push(position);
       if (comment.kind === 'running') {
         isRunning = true;
         position = comment.bodyStart - 1;
@@ -682,15 +679,12 @@ export const readAsServer = (sql, sqlMode, reading) => {
         closesComment(sql, end - 2) &&
         commentEnds.lastIndexOf(end - 2) < nestedEnds;
 
-      comments.push({ start: position, end });
-
       if (comment.opener !== null)
         skipped.push({
           start: position,
           end,
           isClosed,
           marker: comment.opener.marker,
-          version: comment.version ?? null,
           isInRunningComment: isRunning,
         });
       if (isClosed) {
@@ -724,8 +718,6 @@ export const readAsServer = (sql, sqlMode, reading) => {
   return {
     positions,
     skipped,
-    comments,
-    openers,
     commentEnds,
     sqlCommentEnds,
     endsBeforeSql,
@@ -991,7 +983,7 @@ export const readAcrossOverlaps = (
   sql,
   sqlMode,
   overlappingSlashes,
-  options = {}
+  options
 ) => {
   const asPackage = readAsPackage(sql, sqlMode, options);
 
@@ -1025,12 +1017,6 @@ export const readAcrossOverlaps = (
   };
 };
 
-/** Reads a template as the README says toPositional does: with dollar-quoted text, across the overlaps, and converts the placeholders of both readings. */
-export const readAsToPositional = (sql, sqlMode, overlappingSlashes) =>
-  readAcrossOverlaps(sql, sqlMode, overlappingSlashes, {
-    readsDollarQuotedText: true,
-  });
-
 /** Where a server that ends a comment at the overlapping slash ends it: the `*` of a `*\/*`, or the `*` after the slash of a `/*\/`. */
 export const commentEndAt = (sql, slash) =>
   sql.charCodeAt(slash - 1) === code.asterisk ? slash - 1 : slash + 1;
@@ -1038,7 +1024,7 @@ export const commentEndAt = (sql, slash) =>
 /**
  * Reads a template as the package does, with the options of readAsPackage, as a server that ends a comment at the overlapping slash reads it up to a second overlap: with that slash blanked, and with the `*` right after a `/*\/`, which that server reads as SQL, MY_LEX_END_LONG_COMMENT and consume_comment, cited on readAsServer and nestingCommentEnd.
  */
-export const readPastOverlap = (sql, sqlMode, slash, options = {}) => {
+export const readPastOverlap = (sql, sqlMode, slash, options) => {
   const commentEnd = commentEndAt(sql, slash);
   const blanked =
     commentEnd > slash && sql.charCodeAt(commentEnd + 2) === code.asterisk

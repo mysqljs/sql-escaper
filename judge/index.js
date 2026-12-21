@@ -239,6 +239,17 @@ const comparedFloorFailuresOf = (batch, parameters) =>
     )
   );
 
+const parameterCheckFailuresOf = (batch, parameters, isSampled) => {
+  if (parameters === undefined) return [];
+  if (!isSampled) return parameterFailuresOf(parameters);
+
+  return [
+    ...parameterFailuresOf(parameters),
+    preparedFloorFailureOf(batch, parameters),
+    ...comparedFloorFailuresOf(batch, parameters),
+  ];
+};
+
 const failuresOf = (batch, report) => {
   const { sessions, tallies, planTally } = report;
   const isSampled = batch.total >= minimumTexts;
@@ -249,17 +260,7 @@ const failuresOf = (batch, report) => {
       ({ key, value, expected }) => `${key} is ${value}, not ${expected}`
     ),
     ...batch.formatFailuresOf(report),
-    ...(report.parameters === undefined
-      ? []
-      : [
-          ...parameterFailuresOf(report.parameters),
-          ...(isSampled
-            ? [
-                preparedFloorFailureOf(batch, report.parameters),
-                ...comparedFloorFailuresOf(batch, report.parameters),
-              ]
-            : []),
-        ]),
+    ...parameterCheckFailuresOf(batch, report.parameters, isSampled),
     ...sessions.flatMap(({ name }, index) => [
       ...(isSampled ? floorFailuresOf(batch, name, tallies[index]) : []),
       batch.failureOf(name, tallies[index], isSampled),
