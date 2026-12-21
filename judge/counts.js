@@ -1,3 +1,4 @@
+import { parameterCountsOf } from './parameters.js';
 import { findChanged, isRecordOf, readPins, writePins } from './pins.js';
 
 const countsFile = new URL('./counts.json', import.meta.url);
@@ -12,7 +13,7 @@ const countRule = {
   expected: 'a whole number',
 };
 
-/** Counts and versions of servers, nested by batch, then by server or by what format and the plans did. */
+/** Counts and versions of servers, nested by batch, then by server or by what format and the plans did, and for the parameters, by server, reader, and kind. */
 const isPinned = (value) =>
   isRecordOf(
     value,
@@ -29,7 +30,7 @@ export const serverCountsOf = (batch, { sessions, tallies }) =>
     ])
   );
 
-/** The texts a batch generated, what format and the plans did with them, and the version and counts of each server. */
+/** The texts a batch generated, what format and the plans did with them, the version and counts of each server, and, in a batch of values, how the parameters the package reads compare with those each server reads. */
 export const countsOf = (batch, report) => ({
   texts: batch.total,
   format: {
@@ -43,9 +44,12 @@ export const countsOf = (batch, report) => ({
     disagreed: report.planTally.disagreed,
   },
   ...serverCountsOf(batch, report),
+  ...(report.parameters === undefined
+    ? {}
+    : { parameters: parameterCountsOf(report.parameters) }),
 });
 
-/** Each count by the names that lead to it, joined by commas: the batch, the server or what format and the plans did, and the count. */
+/** Each count by the names that lead to it, joined by commas: the batch, then the server or what format and the plans did, or the parameters and their server, reader, and kind, and the count. */
 const flatten = (counts, path) =>
   Object.entries(counts).flatMap(([name, value]) => {
     const key = path === undefined ? name : `${path}, ${name}`;

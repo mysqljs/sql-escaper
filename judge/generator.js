@@ -202,6 +202,115 @@ const ansiQuotesSegments =
     };
   };
 
+// Comments, hints, and overlaps around dollar signs that start text, a name, or neither: tags that hold placeholders, quotes, and comment markers, and a `$` after a name, a separator `.`, a decimal point, and a number
+const dollarHeads = [
+  'SELECT 1 ',
+  'SELECT 0 ',
+  'SELECT ?, 1 ',
+  'SELECT 1 AS a ',
+  'SELECT /*+ BKA(t) */ 1 ',
+];
+const dollarOpeners = [
+  '/*+ ',
+  '/*M! ',
+  '/*M!100100 ',
+  '/*!!100000 ',
+  '/*!100000 ',
+  '/*!50000 ',
+  '/*!80000 ',
+  '/*!99997 ',
+  '/*!99999 ',
+  '/*!50700 ',
+  '/* ',
+];
+const dollarWords = [
+  '?',
+  ', ?',
+  '2',
+  "'s'",
+  "'\\''",
+  '$$',
+  'a$b',
+  't.$a$',
+  '`t`.$a$',
+  '1.$a$',
+  '1.5$a$',
+  '.5$a$',
+  '1e5$a$',
+  '1$a$',
+  '$a$ x $a$',
+  '$a$ ? $a$',
+  '$$ # $$',
+  '$$ /* $$',
+  '$$ */ $$',
+  '/*M! , ? */*',
+];
+const dollarClosers = [' /*/ ', ' */* ', ' */ * ', ' */ ', '/*/*', ' */*/ '];
+const dollarTails = [
+  '+ ?',
+  ', ?',
+  '2 + ?',
+  ', ? , ?',
+  '',
+  '+ ? -- ?',
+  ', ? /* ? */',
+  ', 1 AS $$ # $$\n, ?',
+  ', 1.5$a$ , ?',
+  ', 1 AS a$b , ?',
+];
+
+/** Creates a generator of `SELECT` texts with one or two comments or hints that hold dollar signs and placeholders, each closed by a `*\/`, a `*\/*`, or a `/*\/`, and placeholders after them. */
+export const createDollarTextGenerator = (seed) => {
+  const { pick, chance } = createRandom(seed);
+  const comment = () => {
+    let text = pick(dollarOpeners);
+    const count = 1 + (chance(60) ? 1 : 0) + (chance(40) ? 1 : 0);
+
+    for (let index = 0; index < count; index++) text += `${pick(dollarWords)} `;
+
+    return text + pick(dollarClosers) + pick(dollarTails);
+  };
+
+  return () =>
+    pick(dollarHeads) + comment() + (chance(25) ? ` ${comment()}` : '');
+};
+
+/** Texts that the noBackslashEscapes batch with servers in that mode opens with, which servers prepare and its generator seldom writes, each with a placeholder that README, in SQL mode or Executable comments, has a reader refuse. */
+export const noBackslashEscapesOpeningTexts = [
+  // In a `/*M!` comment inside a `/*!50700` comment that opens right after `*` past a quote after an odd number of backslashes, since a server in the default mode may read a string over that `*`
+  "SELECT 1 , 'a\\' , 2 */*!50700 5 /*M! + ? */* 3 */ + 4",
+  // Past a `*\/` that a `#` comment hides inside a hint, and past a `/*M!` comment that ends right before `*` and holds such a quote
+  "SELECT ? /*+ BKA(t) # */\n /*M! , 'a\\' */* ?",
+  // Past such a `*\/`, in a query whose only backslash before a quote follows another backslash
+  "SELECT ? /*+ BKA(t) # */\n , ? , 'a\\\\'",
+  // Past such a `/*M!` comment, in a query with a later `*\/*`
+  "SELECT 1 /*M! , '\\' */* 2 , ? /*!80000 3 */* 4",
+  // Past a hint whose `*\/` a `#` comment hides, inside a `/*M!` comment that MariaDB runs and that holds such a quote before the hint
+  "SELECT ? /*M! -- y\n , 3 , '\\' /*+ BKA(t) # */\n , 4*/* ?",
+];
+
+/** Texts that the noBackslashEscapes batch with servers in the default mode opens with, which servers prepare and its generator seldom writes: a placeholder past a `/*M!` comment that both SQL modes end right before `*` and that holds a quote after an odd number of backslashes, then a `#` comment, a string, dollar-quoted text, and a quoted name that hold a quote or a `?`, which README, SQL mode, has toPositional refuse. */
+export const noBackslashEscapesDefaultOpeningTexts = [
+  "SELECT 1 , ? /*M!!100100 , 'a\\' # '\n , '?' , $a$ x $a$ , `?` */* ?",
+];
+
+/** Texts that the batch of dollar signs opens with, which servers prepare and its generator seldom writes, each with a placeholder in a `/*!` comment that a version of MySQL skips, before a `?` in dollar-quoted text that toPositional leaves as written and MySQL 8.0 reads, which README, Executable comments, has toPositional refuse. */
+export const dollarOpeningTexts = [
+  // A version that MySQL 5.7.1 skips
+  'SELECT /*!50702 ? , */ 1 /*!80000 AS $$ , ? $$ */',
+  // Six digits before a character outside ASCII, which MySQL 8.1 and later read as whitespace in some character sets of the connection
+  'SELECT /*!080101\u3000 ? , */ 1 /*!80000 AS $$ , ? $$ */',
+  // Five digits before that character
+  'SELECT /*!80101\u3000 ? , */ 1 /*!80000 AS $$ , ? $$ */',
+];
+
+/** Returns each of the texts, then the texts of `next`. */
+export const openingWith = (texts, next) => {
+  let index = 0;
+
+  return () => (index < texts.length ? texts[index++] : next());
+};
+
 /** Creates a generator of `SELECT` texts for servers with ANSI_QUOTES, with double-quoted names that hold quotes, backslashes, placeholders, and comment markers. */
 export const createAnsiQuotesTextGenerator = (seed, noBackslashEscapes) =>
   createSelectGenerator(

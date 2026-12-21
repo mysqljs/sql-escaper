@@ -60,14 +60,7 @@ export const runJudgeQuery = async ({ name, connection }, query) => {
   }
 };
 
-const openSession = async (server, deadline, sqlModes) => {
-  const session = {
-    name: server.name,
-    family: server.family,
-    version: undefined,
-    connection: await connect(server, deadline),
-  };
-
+const prepareSession = async (session, sqlModes) => {
   if (sqlModes.length > 0)
     await runJudgeQuery(
       session,
@@ -80,21 +73,48 @@ const openSession = async (server, deadline, sqlModes) => {
   });
 
   session.version = version;
+};
+
+const openSession = async (server, deadline, sqlModes) => {
+  const session = {
+    name: server.name,
+    family: server.family,
+    version: undefined,
+    connection: await connect(server, deadline),
+  };
+
+  try {
+    await prepareSession(session, sqlModes);
+  } catch (error) {
+    session.connection.destroy();
+
+    throw error;
+  }
 
   return session;
 };
 
-/** Opens a session on each server, with the SQL modes given added to the session's own. */
-export const openSessions = (sqlModes, chosen = servers) => {
-  const deadline = Date.now() + readinessTimeout;
-
-  return Promise.all(
-    chosen.map((server) => openSession(server, deadline, sqlModes))
-  );
-};
-
 export const closeSessions = (sessions) => {
   for (const { connection } of sessions) connection.destroy();
+};
+
+/** Opens a session on each server, with the SQL modes given added to the session's own, or closes every session it opened when one fails to open. */
+export const openSessions = async (sqlModes, chosen = servers) => {
+  const deadline = Date.now() + readinessTimeout;
+  const opened = await Promise.allSettled(
+    chosen.map((server) => openSession(server, deadline, sqlModes))
+  );
+  const failed = opened.find(({ status }) => status === 'rejected');
+
+  if (failed === undefined) return opened.map(({ value }) => value);
+
+  closeSessions(
+    opened
+      .filter(({ status }) => status === 'fulfilled')
+      .map(({ value }) => value)
+  );
+
+  throw failed.reason;
 };
 
 // On both families, SQLSTATE class 08 is a lost connection and 70100 an interrupted query, as KILL gives with 1317 on MySQL and 1927 on MariaDB. These MySQL errors come with HY000 instead, and MariaDB gives their numbers to other errors or none: 3024 a query past max_execution_time, 3169 a killed session, and 4031 a session closed for inactivity.
@@ -105,26 +125,70 @@ const endsSession = (family, { sqlState, errno }) =>
   sqlState === '70100' ||
   (family === 'MySQL' && mySqlEndingErrnos.includes(errno));
 
+/** Returns when the server rejected the query, and throws a `ServerFailure` for an error that ends the session or interrupts the query, which is no rejection. */
+const expectRejection = ({ name, family }, error) => {
+  if (typeof error.sqlState !== 'string' || error.fatal === true)
+    throw new ServerFailure(`${name} stopped answering: ${error.message}`, {
+      cause: error,
+    });
+  if (endsSession(family, error))
+    throw new ServerFailure(
+      `${name} ended the session or interrupted the query: ${error.message}`,
+      { cause: error }
+    );
+};
+
 /** Runs a formatted query, and returns its result, or null when the server rejects it: an error that ends the session or interrupts the query is no rejection, but a failure of the server. */
-export const runFormattedQuery = async (
-  { name, family, connection },
-  query
-) => {
+export const runFormattedQuery = async (session, query) => {
   try {
-    return await connection.query(query);
+    return await session.connection.query(query);
   } catch (error) {
-    if (typeof error.sqlState !== 'string' || error.fatal === true)
-      throw new ServerFailure(`${name} stopped answering: ${error.message}`, {
-        cause: error,
-      });
-    if (endsSession(family, error))
-      throw new ServerFailure(
-        `${name} ended the session or interrupted the query: ${error.message}`,
-        { cause: error }
-      );
+    expectRejection(session, error);
 
     return null;
   }
+};
+
+// mysql2 takes a timeout for a query, but none for a prepare
+const prepareWithin = async (connection, sql) => {
+  let timer;
+  const expiry = new Promise((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new Error(
+            `the prepare got no answer within ${queryTimeout / 1000} seconds`
+          )
+        ),
+      queryTimeout
+    );
+  });
+
+  try {
+    return await Promise.race([connection.prepare(sql), expiry]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/** Prepares a query on the server, which runs nothing, and returns how many parameters the server reads in it, or null when the server rejects it: a prepare that gets no answer in time is no rejection, but a failure of the server. */
+export const countParameters = async (session, sql) => {
+  let prepared;
+
+  try {
+    prepared = await prepareWithin(session.connection, sql);
+  } catch (error) {
+    expectRejection(session, error);
+
+    return null;
+  }
+
+  // The count comes from the server's reply, and a statement prepared by hand stays open on the server, which limits how many are open, until it is closed
+  const count = prepared.statement.parameterCount;
+
+  await prepared.close();
+
+  return count;
 };
 
 /** The first row and the fields of what a formatted query returns, or null when the server rejects it. */

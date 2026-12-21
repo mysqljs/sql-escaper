@@ -78,28 +78,224 @@
       "intact": 102995,
       "joined": 23,
       "read as SQL": 0
+    },
+    "parameters": {
+      "prepared by every server": 28314,
+      "prepared by no server": 16159,
+      "MySQL 5.7": {
+        "format": {
+          "agreed": 22324,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 5739,
+          "refused": 1251,
+          "not prepared": 30686,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 22333,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 5778,
+          "refused": 1203,
+          "not prepared": 30686,
+          "unexplained": 0
+        }
+      },
+      "MySQL 8.0": {
+        "format": {
+          "agreed": 22324,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 5739,
+          "refused": 1251,
+          "not prepared": 30686,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 22333,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 5778,
+          "refused": 1203,
+          "not prepared": 30686,
+          "unexplained": 0
+        }
+      },
+      "MySQL 8.4": {
+        "format": {
+          "agreed": 22824,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 6746,
+          "refused": 1520,
+          "not prepared": 28910,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 22835,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 6790,
+          "refused": 1465,
+          "not prepared": 28910,
+          "unexplained": 0
+        }
+      },
+      "MySQL 9.7": {
+        "format": {
+          "agreed": 22824,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 6746,
+          "refused": 1520,
+          "not prepared": 28910,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 22835,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 6790,
+          "refused": 1465,
+          "not prepared": 28910,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 10.6": {
+        "format": {
+          "agreed": 24554,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 5925,
+          "refused": 2271,
+          "not prepared": 27250,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 24672,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 5993,
+          "refused": 2085,
+          "not prepared": 27250,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 11.8": {
+        "format": {
+          "agreed": 24554,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 5925,
+          "refused": 2271,
+          "not prepared": 27250,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 24672,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 5993,
+          "refused": 2085,
+          "not prepared": 27250,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 12.3": {
+        "format": {
+          "agreed": 24554,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 5925,
+          "refused": 2271,
+          "not prepared": 27250,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 24672,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 5993,
+          "refused": 2085,
+          "not prepared": 27250,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 13.0": {
+        "format": {
+          "agreed": 31001,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 8084,
+          "refused": 3359,
+          "not prepared": 17556,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 31177,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 8203,
+          "refused": 3064,
+          "not prepared": 17556,
+          "unexplained": 0
+        }
+      }
     }
   },
   "noBackslashEscapes on servers with NO_BACKSLASH_ESCAPES": {
-    "texts": 20000,
+    "texts": 20005,
     "format": {
       "refused": {
-        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 6836,
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 6844,
         "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
         "ERR_SQL_ESCAPER_INVALID_VALUE": 0
       },
       "unchanged": 5404,
-      "written": 27760
+      "written": 27762
     },
     "plans": {
-      "checked": 132666,
-      "reused": 92666,
+      "checked": 132776,
+      "reused": 92766,
       "disagreed": 0
     },
     "MySQL 5.7": {
       "version": "5.7.44",
       "answered": 14181,
-      "rejected": 13579,
+      "rejected": 13581,
       "intact": 25999,
       "joined": 2,
       "read as SQL": 0
@@ -107,7 +303,7 @@
     "MySQL 8.0": {
       "version": "8.0.46",
       "answered": 14181,
-      "rejected": 13579,
+      "rejected": 13581,
       "intact": 25999,
       "joined": 2,
       "read as SQL": 0
@@ -115,7 +311,7 @@
     "MySQL 8.4": {
       "version": "8.4.13",
       "answered": 15079,
-      "rejected": 12681,
+      "rejected": 12683,
       "intact": 27067,
       "joined": 2,
       "read as SQL": 0
@@ -123,7 +319,7 @@
     "MySQL 9.7": {
       "version": "9.7.4",
       "answered": 15079,
-      "rejected": 12681,
+      "rejected": 12683,
       "intact": 27067,
       "joined": 2,
       "read as SQL": 0
@@ -131,7 +327,7 @@
     "MariaDB 10.6": {
       "version": "10.6.28-MariaDB-ubu2204",
       "answered": 15451,
-      "rejected": 12309,
+      "rejected": 12311,
       "intact": 28402,
       "joined": 1,
       "read as SQL": 0
@@ -139,7 +335,7 @@
     "MariaDB 11.8": {
       "version": "11.8.10-MariaDB-ubu2404",
       "answered": 15451,
-      "rejected": 12309,
+      "rejected": 12311,
       "intact": 28402,
       "joined": 1,
       "read as SQL": 0
@@ -147,7 +343,7 @@
     "MariaDB 12.3": {
       "version": "12.3.4-MariaDB-ubu2404",
       "answered": 15451,
-      "rejected": 12309,
+      "rejected": 12311,
       "intact": 28402,
       "joined": 1,
       "read as SQL": 0
@@ -155,17 +351,213 @@
     "MariaDB 13.0": {
       "version": "13.0.2-MariaDB-ubu2604",
       "answered": 19855,
-      "rejected": 7905,
+      "rejected": 7907,
       "intact": 36032,
       "joined": 1,
       "read as SQL": 0
+    },
+    "parameters": {
+      "prepared by every server": 9504,
+      "prepared by no server": 5323,
+      "MySQL 5.7": {
+        "format": {
+          "agreed": 6526,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1708,
+          "refused": 1624,
+          "not prepared": 10147,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 6996,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1806,
+          "refused": 1056,
+          "not prepared": 10147,
+          "unexplained": 0
+        }
+      },
+      "MySQL 8.0": {
+        "format": {
+          "agreed": 6526,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1708,
+          "refused": 1623,
+          "not prepared": 10148,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 6996,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1806,
+          "refused": 1055,
+          "not prepared": 10148,
+          "unexplained": 0
+        }
+      },
+      "MySQL 8.4": {
+        "format": {
+          "agreed": 6673,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2031,
+          "refused": 1781,
+          "not prepared": 9520,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7162,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2146,
+          "refused": 1177,
+          "not prepared": 9520,
+          "unexplained": 0
+        }
+      },
+      "MySQL 9.7": {
+        "format": {
+          "agreed": 6673,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2031,
+          "refused": 1781,
+          "not prepared": 9520,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7162,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2146,
+          "refused": 1177,
+          "not prepared": 9520,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 10.6": {
+        "format": {
+          "agreed": 7169,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1794,
+          "refused": 2040,
+          "not prepared": 9002,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7723,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1904,
+          "refused": 1376,
+          "not prepared": 9002,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 11.8": {
+        "format": {
+          "agreed": 7169,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1794,
+          "refused": 2040,
+          "not prepared": 9002,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7723,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1904,
+          "refused": 1376,
+          "not prepared": 9002,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 12.3": {
+        "format": {
+          "agreed": 7169,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1794,
+          "refused": 2040,
+          "not prepared": 9002,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7723,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1904,
+          "refused": 1376,
+          "not prepared": 9002,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 13.0": {
+        "format": {
+          "agreed": 9046,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2446,
+          "refused": 2707,
+          "not prepared": 5806,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 9771,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2596,
+          "refused": 1832,
+          "not prepared": 5806,
+          "unexplained": 0
+        }
+      }
     }
   },
   "noBackslashEscapes on servers in the default mode": {
-    "texts": 20000,
+    "texts": 20001,
     "format": {
       "refused": {
-        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 7042,
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 7044,
         "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
         "ERR_SQL_ESCAPER_INVALID_VALUE": 0
       },
@@ -173,8 +565,8 @@
       "written": 27608
     },
     "plans": {
-      "checked": 134934,
-      "reused": 94934,
+      "checked": 134956,
+      "reused": 94954,
       "disagreed": 0
     },
     "MySQL 5.7": {
@@ -240,6 +632,202 @@
       "intact": 36086,
       "joined": 6,
       "read as SQL": 0
+    },
+    "parameters": {
+      "prepared by every server": 8400,
+      "prepared by no server": 6993,
+      "MySQL 5.7": {
+        "format": {
+          "agreed": 6442,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1744,
+          "refused": 555,
+          "not prepared": 11260,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 6507,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1771,
+          "refused": 463,
+          "not prepared": 11260,
+          "unexplained": 0
+        }
+      },
+      "MySQL 8.0": {
+        "format": {
+          "agreed": 6442,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1744,
+          "refused": 555,
+          "not prepared": 11260,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 6507,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1771,
+          "refused": 463,
+          "not prepared": 11260,
+          "unexplained": 0
+        }
+      },
+      "MySQL 8.4": {
+        "format": {
+          "agreed": 6581,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2045,
+          "refused": 669,
+          "not prepared": 10706,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 6657,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2080,
+          "refused": 558,
+          "not prepared": 10706,
+          "unexplained": 0
+        }
+      },
+      "MySQL 9.7": {
+        "format": {
+          "agreed": 6581,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2045,
+          "refused": 669,
+          "not prepared": 10706,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 6657,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2080,
+          "refused": 558,
+          "not prepared": 10706,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 10.6": {
+        "format": {
+          "agreed": 7168,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1715,
+          "refused": 808,
+          "not prepared": 10310,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7263,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1753,
+          "refused": 675,
+          "not prepared": 10310,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 11.8": {
+        "format": {
+          "agreed": 7168,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1715,
+          "refused": 808,
+          "not prepared": 10310,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7263,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1753,
+          "refused": 675,
+          "not prepared": 10310,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 12.3": {
+        "format": {
+          "agreed": 7168,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1715,
+          "refused": 808,
+          "not prepared": 10310,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7263,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1753,
+          "refused": 675,
+          "not prepared": 10310,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 13.0": {
+        "format": {
+          "agreed": 8979,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2368,
+          "refused": 1166,
+          "not prepared": 7488,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 9104,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2429,
+          "refused": 980,
+          "not prepared": 7488,
+          "unexplained": 0
+        }
+      }
     }
   },
   "more reversed comments in the default mode": {
@@ -321,6 +909,202 @@
       "intact": 32869,
       "joined": 7,
       "read as SQL": 0
+    },
+    "parameters": {
+      "prepared by every server": 8586,
+      "prepared by no server": 6430,
+      "MySQL 5.7": {
+        "format": {
+          "agreed": 7155,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1906,
+          "refused": 408,
+          "not prepared": 10531,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7158,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1911,
+          "refused": 400,
+          "not prepared": 10531,
+          "unexplained": 0
+        }
+      },
+      "MySQL 8.0": {
+        "format": {
+          "agreed": 7155,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1906,
+          "refused": 408,
+          "not prepared": 10531,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7158,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1911,
+          "refused": 400,
+          "not prepared": 10531,
+          "unexplained": 0
+        }
+      },
+      "MySQL 8.4": {
+        "format": {
+          "agreed": 7296,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2142,
+          "refused": 468,
+          "not prepared": 10094,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7300,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2147,
+          "refused": 459,
+          "not prepared": 10094,
+          "unexplained": 0
+        }
+      },
+      "MySQL 9.7": {
+        "format": {
+          "agreed": 7296,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2142,
+          "refused": 468,
+          "not prepared": 10094,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7300,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2147,
+          "refused": 459,
+          "not prepared": 10094,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 10.6": {
+        "format": {
+          "agreed": 7557,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1579,
+          "refused": 539,
+          "not prepared": 10325,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7593,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1586,
+          "refused": 496,
+          "not prepared": 10325,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 11.8": {
+        "format": {
+          "agreed": 7557,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1579,
+          "refused": 539,
+          "not prepared": 10325,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7593,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1586,
+          "refused": 496,
+          "not prepared": 10325,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 12.3": {
+        "format": {
+          "agreed": 7557,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1579,
+          "refused": 539,
+          "not prepared": 10325,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7593,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1586,
+          "refused": 496,
+          "not prepared": 10325,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 13.0": {
+        "format": {
+          "agreed": 9699,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2376,
+          "refused": 1028,
+          "not prepared": 6897,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 9748,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2392,
+          "refused": 963,
+          "not prepared": 6897,
+          "unexplained": 0
+        }
+      }
     }
   },
   "routine bodies of dollar-quoted text on the servers that read it": {
@@ -435,6 +1219,202 @@
       "intact": 33862,
       "joined": 11,
       "read as SQL": 0
+    },
+    "parameters": {
+      "prepared by every server": 9291,
+      "prepared by no server": 5670,
+      "MySQL 5.7": {
+        "format": {
+          "agreed": 7476,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1729,
+          "refused": 456,
+          "not prepared": 10339,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7484,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1736,
+          "refused": 441,
+          "not prepared": 10339,
+          "unexplained": 0
+        }
+      },
+      "MySQL 8.0": {
+        "format": {
+          "agreed": 7476,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1729,
+          "refused": 456,
+          "not prepared": 10339,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7484,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1736,
+          "refused": 441,
+          "not prepared": 10339,
+          "unexplained": 0
+        }
+      },
+      "MySQL 8.4": {
+        "format": {
+          "agreed": 7684,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2006,
+          "refused": 547,
+          "not prepared": 9763,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7694,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2015,
+          "refused": 528,
+          "not prepared": 9763,
+          "unexplained": 0
+        }
+      },
+      "MySQL 9.7": {
+        "format": {
+          "agreed": 7684,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2006,
+          "refused": 547,
+          "not prepared": 9763,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7694,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2015,
+          "refused": 528,
+          "not prepared": 9763,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 10.6": {
+        "format": {
+          "agreed": 8184,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1759,
+          "refused": 791,
+          "not prepared": 9266,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 8226,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1775,
+          "refused": 733,
+          "not prepared": 9266,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 11.8": {
+        "format": {
+          "agreed": 8184,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1759,
+          "refused": 791,
+          "not prepared": 9266,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 8226,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1775,
+          "refused": 733,
+          "not prepared": 9266,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 12.3": {
+        "format": {
+          "agreed": 8184,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1759,
+          "refused": 791,
+          "not prepared": 9266,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 8226,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1775,
+          "refused": 733,
+          "not prepared": 9266,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 13.0": {
+        "format": {
+          "agreed": 10307,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2348,
+          "refused": 1169,
+          "not prepared": 6176,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 10361,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2378,
+          "refused": 1085,
+          "not prepared": 6176,
+          "unexplained": 0
+        }
+      }
     }
   },
   "ansiQuotes and noBackslashEscapes on servers with ANSI_QUOTES and NO_BACKSLASH_ESCAPES": {
@@ -516,6 +1496,479 @@
       "intact": 40861,
       "joined": 1,
       "read as SQL": 0
+    },
+    "parameters": {
+      "prepared by every server": 9412,
+      "prepared by no server": 5544,
+      "MySQL 5.7": {
+        "format": {
+          "agreed": 7524,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1814,
+          "refused": 478,
+          "not prepared": 10184,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7528,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1823,
+          "refused": 465,
+          "not prepared": 10184,
+          "unexplained": 0
+        }
+      },
+      "MySQL 8.0": {
+        "format": {
+          "agreed": 7524,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1814,
+          "refused": 478,
+          "not prepared": 10184,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7528,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1823,
+          "refused": 465,
+          "not prepared": 10184,
+          "unexplained": 0
+        }
+      },
+      "MySQL 8.4": {
+        "format": {
+          "agreed": 7672,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2126,
+          "refused": 556,
+          "not prepared": 9646,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7678,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2138,
+          "refused": 538,
+          "not prepared": 9646,
+          "unexplained": 0
+        }
+      },
+      "MySQL 9.7": {
+        "format": {
+          "agreed": 7672,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2126,
+          "refused": 556,
+          "not prepared": 9646,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 7678,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2138,
+          "refused": 538,
+          "not prepared": 9646,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 10.6": {
+        "format": {
+          "agreed": 8211,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1855,
+          "refused": 777,
+          "not prepared": 9157,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 8254,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1877,
+          "refused": 712,
+          "not prepared": 9157,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 11.8": {
+        "format": {
+          "agreed": 8211,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1855,
+          "refused": 777,
+          "not prepared": 9157,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 8254,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1877,
+          "refused": 712,
+          "not prepared": 9157,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 12.3": {
+        "format": {
+          "agreed": 8211,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1855,
+          "refused": 777,
+          "not prepared": 9157,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 8254,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 1877,
+          "refused": 712,
+          "not prepared": 9157,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 13.0": {
+        "format": {
+          "agreed": 10307,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2467,
+          "refused": 1162,
+          "not prepared": 6064,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 10366,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 2503,
+          "refused": 1067,
+          "not prepared": 6064,
+          "unexplained": 0
+        }
+      }
+    }
+  },
+  "dollar signs among comments in the default mode": {
+    "texts": 20003,
+    "format": {
+      "refused": {
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 21042,
+        "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
+        "ERR_SQL_ESCAPER_INVALID_VALUE": 0
+      },
+      "unchanged": 5980,
+      "written": 12984
+    },
+    "plans": {
+      "checked": 322770,
+      "reused": 282764,
+      "disagreed": 0
+    },
+    "MySQL 5.7": {
+      "version": "5.7.44",
+      "answered": 1314,
+      "rejected": 11670,
+      "intact": 1032,
+      "joined": 2,
+      "read as SQL": 0
+    },
+    "MySQL 8.0": {
+      "version": "8.0.46",
+      "answered": 1260,
+      "rejected": 11724,
+      "intact": 985,
+      "joined": 3,
+      "read as SQL": 0
+    },
+    "MySQL 8.4": {
+      "version": "8.4.13",
+      "answered": 1324,
+      "rejected": 11660,
+      "intact": 1044,
+      "joined": 3,
+      "read as SQL": 0
+    },
+    "MySQL 9.7": {
+      "version": "9.7.4",
+      "answered": 1324,
+      "rejected": 11660,
+      "intact": 1044,
+      "joined": 3,
+      "read as SQL": 0
+    },
+    "MariaDB 10.6": {
+      "version": "10.6.28-MariaDB-ubu2204",
+      "answered": 1182,
+      "rejected": 11802,
+      "intact": 1003,
+      "joined": 2,
+      "read as SQL": 0
+    },
+    "MariaDB 11.8": {
+      "version": "11.8.10-MariaDB-ubu2404",
+      "answered": 1182,
+      "rejected": 11802,
+      "intact": 1003,
+      "joined": 2,
+      "read as SQL": 0
+    },
+    "MariaDB 12.3": {
+      "version": "12.3.4-MariaDB-ubu2404",
+      "answered": 1182,
+      "rejected": 11802,
+      "intact": 1003,
+      "joined": 2,
+      "read as SQL": 0
+    },
+    "MariaDB 13.0": {
+      "version": "13.0.2-MariaDB-ubu2604",
+      "answered": 1237,
+      "rejected": 11747,
+      "intact": 1056,
+      "joined": 2,
+      "read as SQL": 0
+    },
+    "parameters": {
+      "prepared by every server": 1442,
+      "prepared by no server": 16048,
+      "MySQL 5.7": {
+        "format": {
+          "agreed": 714,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 96,
+          "refused": 2230,
+          "not prepared": 16963,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 810,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 2,
+          "in skipped comments": 130,
+          "refused": 2098,
+          "not prepared": 16963,
+          "unexplained": 0
+        }
+      },
+      "MySQL 8.0": {
+        "format": {
+          "agreed": 689,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 79,
+          "refused": 1951,
+          "not prepared": 17284,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 777,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 1,
+          "in skipped comments": 110,
+          "refused": 1831,
+          "not prepared": 17284,
+          "unexplained": 0
+        }
+      },
+      "MySQL 8.4": {
+        "format": {
+          "agreed": 716,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 92,
+          "refused": 1695,
+          "not prepared": 17500,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 827,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 128,
+          "refused": 1548,
+          "not prepared": 17500,
+          "unexplained": 0
+        }
+      },
+      "MySQL 9.7": {
+        "format": {
+          "agreed": 716,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 92,
+          "refused": 1695,
+          "not prepared": 17500,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 827,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 128,
+          "refused": 1548,
+          "not prepared": 17500,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 10.6": {
+        "format": {
+          "agreed": 653,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 89,
+          "refused": 1696,
+          "not prepared": 17565,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 751,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 2,
+          "in skipped comments": 125,
+          "refused": 1560,
+          "not prepared": 17565,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 11.8": {
+        "format": {
+          "agreed": 653,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 89,
+          "refused": 1696,
+          "not prepared": 17565,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 751,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 2,
+          "in skipped comments": 125,
+          "refused": 1560,
+          "not prepared": 17565,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 12.3": {
+        "format": {
+          "agreed": 653,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 89,
+          "refused": 1696,
+          "not prepared": 17565,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 751,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 2,
+          "in skipped comments": 125,
+          "refused": 1560,
+          "not prepared": 17565,
+          "unexplained": 0
+        }
+      },
+      "MariaDB 13.0": {
+        "format": {
+          "agreed": 680,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 0,
+          "in skipped comments": 107,
+          "refused": 1956,
+          "not prepared": 17260,
+          "unexplained": 0
+        },
+        "toPositional": {
+          "agreed": 789,
+          "past a second overlap or a hidden end": 0,
+          "past a quote the SQL modes read differently": 0,
+          "past a delimiter in dollar-quoted text": 0,
+          "in dollar-quoted text": 2,
+          "in skipped comments": 152,
+          "refused": 1800,
+          "not prepared": 17260,
+          "unexplained": 0
+        }
+      }
     }
   },
   "names at ?? read back by name, a third with unsafe.qualifiedNames, in the default mode": {
