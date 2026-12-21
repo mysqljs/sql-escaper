@@ -16,6 +16,7 @@ import {
   createDollarTextGenerator,
   createTextGenerator,
   dollarOpeningTexts,
+  noBackslashEscapesDefaultOpeningTexts,
   noBackslashEscapesOpeningTexts,
   openingWith,
 } from './generator.js';
@@ -98,7 +99,7 @@ const batches = [
     ...valueBatch,
     title: 'noBackslashEscapes on servers in the default mode',
     seed: 14,
-    total: 20_000,
+    total: 20_000 + noBackslashEscapesDefaultOpeningTexts.length,
     floors: {
       answered: 0.26,
       intact: 0.49,
@@ -108,7 +109,11 @@ const batches = [
     sqlMode: { noBackslashEscapes: true },
     serverModes: [],
     canaryKinds: ['quote', 'backslash'],
-    createTexts: (batchSeed) => createTextGenerator(batchSeed, true),
+    createTexts: (batchSeed) =>
+      openingWith(
+        noBackslashEscapesDefaultOpeningTexts,
+        createTextGenerator(batchSeed, true)
+      ),
   },
   {
     ...valueBatch,

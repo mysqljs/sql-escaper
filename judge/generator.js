@@ -275,14 +275,33 @@ export const createDollarTextGenerator = (seed) => {
     pick(dollarHeads) + comment() + (chance(25) ? ` ${comment()}` : '');
 };
 
-/** Texts that the noBackslashEscapes batch with servers in that mode opens with, which servers prepare and its generator seldom writes: a placeholder in a `/*M!` comment inside a `/*!50700` comment that opens right after `*` past a quote after an odd number of backslashes, which README, Executable comments, has both readers refuse, since a server in the default mode may read a string over that `*`. */
+/** Texts that the noBackslashEscapes batch with servers in that mode opens with, which servers prepare and its generator seldom writes, each with a placeholder that README, in SQL mode or Executable comments, has a reader refuse. */
 export const noBackslashEscapesOpeningTexts = [
+  // In a `/*M!` comment inside a `/*!50700` comment that opens right after `*` past a quote after an odd number of backslashes, since a server in the default mode may read a string over that `*`
   "SELECT 1 , 'a\\' , 2 */*!50700 5 /*M! + ? */* 3 */ + 4",
+  // Past a `*\/` that a `#` comment hides inside a hint, and past a `/*M!` comment that ends right before `*` and holds such a quote
+  "SELECT ? /*+ BKA(t) # */\n /*M! , 'a\\' */* ?",
+  // Past such a `*\/`, in a query whose only backslash before a quote follows another backslash
+  "SELECT ? /*+ BKA(t) # */\n , ? , 'a\\\\'",
+  // Past such a `/*M!` comment, in a query with a later `*\/*`
+  "SELECT 1 /*M! , '\\' */* 2 , ? /*!80000 3 */* 4",
+  // Past a hint whose `*\/` a `#` comment hides, inside a `/*M!` comment that MariaDB runs and that holds such a quote before the hint
+  "SELECT ? /*M! -- y\n , 3 , '\\' /*+ BKA(t) # */\n , 4*/* ?",
 ];
 
-/** Texts that the batch of dollar signs opens with, which servers prepare and its generator seldom writes: a placeholder in a `/*!50702` comment, which MySQL 5.7.1 skips, before a `?` in dollar-quoted text that toPositional leaves as written and MySQL 8.0 reads, which README, Executable comments, has toPositional refuse. */
+/** Texts that the noBackslashEscapes batch with servers in the default mode opens with, which servers prepare and its generator seldom writes: a placeholder past a `/*M!` comment that both SQL modes end right before `*` and that holds a quote after an odd number of backslashes, then a `#` comment, a string, dollar-quoted text, and a quoted name that hold a quote or a `?`, which README, SQL mode, has toPositional refuse. */
+export const noBackslashEscapesDefaultOpeningTexts = [
+  "SELECT 1 , ? /*M!!100100 , 'a\\' # '\n , '?' , $a$ x $a$ , `?` */* ?",
+];
+
+/** Texts that the batch of dollar signs opens with, which servers prepare and its generator seldom writes, each with a placeholder in a `/*!` comment that a version of MySQL skips, before a `?` in dollar-quoted text that toPositional leaves as written and MySQL 8.0 reads, which README, Executable comments, has toPositional refuse. */
 export const dollarOpeningTexts = [
+  // A version that MySQL 5.7.1 skips
   'SELECT /*!50702 ? , */ 1 /*!80000 AS $$ , ? $$ */',
+  // Six digits before a character outside ASCII, which MySQL 8.1 and later read as whitespace in some character sets of the connection
+  'SELECT /*!080101\u3000 ? , */ 1 /*!80000 AS $$ , ? $$ */',
+  // Five digits before that character
+  'SELECT /*!80101\u3000 ? , */ 1 /*!80000 AS $$ , ? $$ */',
 ];
 
 /** Returns each of the texts, then the texts of `next`. */

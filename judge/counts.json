@@ -277,25 +277,25 @@
     }
   },
   "noBackslashEscapes on servers with NO_BACKSLASH_ESCAPES": {
-    "texts": 20001,
+    "texts": 20005,
     "format": {
       "refused": {
-        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 6838,
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 6844,
         "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
         "ERR_SQL_ESCAPER_INVALID_VALUE": 0
       },
       "unchanged": 5404,
-      "written": 27760
+      "written": 27762
     },
     "plans": {
-      "checked": 132688,
-      "reused": 92686,
+      "checked": 132776,
+      "reused": 92766,
       "disagreed": 0
     },
     "MySQL 5.7": {
       "version": "5.7.44",
       "answered": 14181,
-      "rejected": 13579,
+      "rejected": 13581,
       "intact": 25999,
       "joined": 2,
       "read as SQL": 0
@@ -303,7 +303,7 @@
     "MySQL 8.0": {
       "version": "8.0.46",
       "answered": 14181,
-      "rejected": 13579,
+      "rejected": 13581,
       "intact": 25999,
       "joined": 2,
       "read as SQL": 0
@@ -311,7 +311,7 @@
     "MySQL 8.4": {
       "version": "8.4.13",
       "answered": 15079,
-      "rejected": 12681,
+      "rejected": 12683,
       "intact": 27067,
       "joined": 2,
       "read as SQL": 0
@@ -319,7 +319,7 @@
     "MySQL 9.7": {
       "version": "9.7.4",
       "answered": 15079,
-      "rejected": 12681,
+      "rejected": 12683,
       "intact": 27067,
       "joined": 2,
       "read as SQL": 0
@@ -327,7 +327,7 @@
     "MariaDB 10.6": {
       "version": "10.6.28-MariaDB-ubu2204",
       "answered": 15451,
-      "rejected": 12309,
+      "rejected": 12311,
       "intact": 28402,
       "joined": 1,
       "read as SQL": 0
@@ -335,7 +335,7 @@
     "MariaDB 11.8": {
       "version": "11.8.10-MariaDB-ubu2404",
       "answered": 15451,
-      "rejected": 12309,
+      "rejected": 12311,
       "intact": 28402,
       "joined": 1,
       "read as SQL": 0
@@ -343,7 +343,7 @@
     "MariaDB 12.3": {
       "version": "12.3.4-MariaDB-ubu2404",
       "answered": 15451,
-      "rejected": 12309,
+      "rejected": 12311,
       "intact": 28402,
       "joined": 1,
       "read as SQL": 0
@@ -351,13 +351,13 @@
     "MariaDB 13.0": {
       "version": "13.0.2-MariaDB-ubu2604",
       "answered": 19855,
-      "rejected": 7905,
+      "rejected": 7907,
       "intact": 36032,
       "joined": 1,
       "read as SQL": 0
     },
     "parameters": {
-      "prepared by every server": 9502,
+      "prepared by every server": 9504,
       "prepared by no server": 5323,
       "MySQL 5.7": {
         "format": {
@@ -367,8 +367,8 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 1708,
-          "refused": 1621,
-          "not prepared": 10146,
+          "refused": 1624,
+          "not prepared": 10147,
           "unexplained": 0
         },
         "toPositional": {
@@ -378,8 +378,8 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 1806,
-          "refused": 1053,
-          "not prepared": 10146,
+          "refused": 1056,
+          "not prepared": 10147,
           "unexplained": 0
         }
       },
@@ -391,8 +391,8 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 1708,
-          "refused": 1621,
-          "not prepared": 10146,
+          "refused": 1623,
+          "not prepared": 10148,
           "unexplained": 0
         },
         "toPositional": {
@@ -402,8 +402,8 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 1806,
-          "refused": 1053,
-          "not prepared": 10146,
+          "refused": 1055,
+          "not prepared": 10148,
           "unexplained": 0
         }
       },
@@ -415,8 +415,8 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 2031,
-          "refused": 1779,
-          "not prepared": 9518,
+          "refused": 1781,
+          "not prepared": 9520,
           "unexplained": 0
         },
         "toPositional": {
@@ -426,8 +426,8 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 2146,
-          "refused": 1175,
-          "not prepared": 9518,
+          "refused": 1177,
+          "not prepared": 9520,
           "unexplained": 0
         }
       },
@@ -439,8 +439,8 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 2031,
-          "refused": 1779,
-          "not prepared": 9518,
+          "refused": 1781,
+          "not prepared": 9520,
           "unexplained": 0
         },
         "toPositional": {
@@ -450,8 +450,8 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 2146,
-          "refused": 1175,
-          "not prepared": 9518,
+          "refused": 1177,
+          "not prepared": 9520,
           "unexplained": 0
         }
       },
@@ -463,7 +463,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 1794,
-          "refused": 2036,
+          "refused": 2040,
           "not prepared": 9002,
           "unexplained": 0
         },
@@ -474,7 +474,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 1904,
-          "refused": 1372,
+          "refused": 1376,
           "not prepared": 9002,
           "unexplained": 0
         }
@@ -487,7 +487,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 1794,
-          "refused": 2036,
+          "refused": 2040,
           "not prepared": 9002,
           "unexplained": 0
         },
@@ -498,7 +498,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 1904,
-          "refused": 1372,
+          "refused": 1376,
           "not prepared": 9002,
           "unexplained": 0
         }
@@ -511,7 +511,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 1794,
-          "refused": 2036,
+          "refused": 2040,
           "not prepared": 9002,
           "unexplained": 0
         },
@@ -522,7 +522,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 1904,
-          "refused": 1372,
+          "refused": 1376,
           "not prepared": 9002,
           "unexplained": 0
         }
@@ -535,7 +535,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 2446,
-          "refused": 2703,
+          "refused": 2707,
           "not prepared": 5806,
           "unexplained": 0
         },
@@ -546,7 +546,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 2596,
-          "refused": 1828,
+          "refused": 1832,
           "not prepared": 5806,
           "unexplained": 0
         }
@@ -554,10 +554,10 @@
     }
   },
   "noBackslashEscapes on servers in the default mode": {
-    "texts": 20000,
+    "texts": 20001,
     "format": {
       "refused": {
-        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 7042,
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 7044,
         "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
         "ERR_SQL_ESCAPER_INVALID_VALUE": 0
       },
@@ -565,8 +565,8 @@
       "written": 27608
     },
     "plans": {
-      "checked": 134934,
-      "reused": 94934,
+      "checked": 134956,
+      "reused": 94954,
       "disagreed": 0
     },
     "MySQL 5.7": {
@@ -644,7 +644,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 1744,
-          "refused": 554,
+          "refused": 555,
           "not prepared": 11260,
           "unexplained": 0
         },
@@ -655,7 +655,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 1771,
-          "refused": 462,
+          "refused": 463,
           "not prepared": 11260,
           "unexplained": 0
         }
@@ -668,7 +668,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 1744,
-          "refused": 554,
+          "refused": 555,
           "not prepared": 11260,
           "unexplained": 0
         },
@@ -679,7 +679,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 1771,
-          "refused": 462,
+          "refused": 463,
           "not prepared": 11260,
           "unexplained": 0
         }
@@ -692,7 +692,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 2045,
-          "refused": 668,
+          "refused": 669,
           "not prepared": 10706,
           "unexplained": 0
         },
@@ -703,7 +703,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 2080,
-          "refused": 557,
+          "refused": 558,
           "not prepared": 10706,
           "unexplained": 0
         }
@@ -716,7 +716,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 2045,
-          "refused": 668,
+          "refused": 669,
           "not prepared": 10706,
           "unexplained": 0
         },
@@ -727,7 +727,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 2080,
-          "refused": 557,
+          "refused": 558,
           "not prepared": 10706,
           "unexplained": 0
         }
@@ -741,7 +741,7 @@
           "in dollar-quoted text": 0,
           "in skipped comments": 1715,
           "refused": 808,
-          "not prepared": 10309,
+          "not prepared": 10310,
           "unexplained": 0
         },
         "toPositional": {
@@ -752,7 +752,7 @@
           "in dollar-quoted text": 0,
           "in skipped comments": 1753,
           "refused": 675,
-          "not prepared": 10309,
+          "not prepared": 10310,
           "unexplained": 0
         }
       },
@@ -765,7 +765,7 @@
           "in dollar-quoted text": 0,
           "in skipped comments": 1715,
           "refused": 808,
-          "not prepared": 10309,
+          "not prepared": 10310,
           "unexplained": 0
         },
         "toPositional": {
@@ -776,7 +776,7 @@
           "in dollar-quoted text": 0,
           "in skipped comments": 1753,
           "refused": 675,
-          "not prepared": 10309,
+          "not prepared": 10310,
           "unexplained": 0
         }
       },
@@ -789,7 +789,7 @@
           "in dollar-quoted text": 0,
           "in skipped comments": 1715,
           "refused": 808,
-          "not prepared": 10309,
+          "not prepared": 10310,
           "unexplained": 0
         },
         "toPositional": {
@@ -800,7 +800,7 @@
           "in dollar-quoted text": 0,
           "in skipped comments": 1753,
           "refused": 675,
-          "not prepared": 10309,
+          "not prepared": 10310,
           "unexplained": 0
         }
       },
@@ -812,7 +812,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 2368,
-          "refused": 1165,
+          "refused": 1166,
           "not prepared": 7488,
           "unexplained": 0
         },
@@ -823,7 +823,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 2429,
-          "refused": 979,
+          "refused": 980,
           "not prepared": 7488,
           "unexplained": 0
         }
@@ -1695,25 +1695,25 @@
     }
   },
   "dollar signs among comments in the default mode": {
-    "texts": 20001,
+    "texts": 20003,
     "format": {
       "refused": {
-        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 21040,
+        "ERR_SQL_ESCAPER_AMBIGUOUS_SQL": 21042,
         "ERR_SQL_ESCAPER_INVALID_ARGUMENT": 0,
         "ERR_SQL_ESCAPER_INVALID_VALUE": 0
       },
       "unchanged": 5980,
-      "written": 12982
+      "written": 12984
     },
     "plans": {
-      "checked": 322726,
-      "reused": 282724,
+      "checked": 322770,
+      "reused": 282764,
       "disagreed": 0
     },
     "MySQL 5.7": {
       "version": "5.7.44",
-      "answered": 1313,
-      "rejected": 11669,
+      "answered": 1314,
+      "rejected": 11670,
       "intact": 1032,
       "joined": 2,
       "read as SQL": 0
@@ -1721,7 +1721,7 @@
     "MySQL 8.0": {
       "version": "8.0.46",
       "answered": 1260,
-      "rejected": 11722,
+      "rejected": 11724,
       "intact": 985,
       "joined": 3,
       "read as SQL": 0
@@ -1729,7 +1729,7 @@
     "MySQL 8.4": {
       "version": "8.4.13",
       "answered": 1324,
-      "rejected": 11658,
+      "rejected": 11660,
       "intact": 1044,
       "joined": 3,
       "read as SQL": 0
@@ -1737,14 +1737,14 @@
     "MySQL 9.7": {
       "version": "9.7.4",
       "answered": 1324,
-      "rejected": 11658,
+      "rejected": 11660,
       "intact": 1044,
       "joined": 3,
       "read as SQL": 0
     },
     "MariaDB 10.6": {
       "version": "10.6.28-MariaDB-ubu2204",
-      "answered": 1180,
+      "answered": 1182,
       "rejected": 11802,
       "intact": 1003,
       "joined": 2,
@@ -1752,7 +1752,7 @@
     },
     "MariaDB 11.8": {
       "version": "11.8.10-MariaDB-ubu2404",
-      "answered": 1180,
+      "answered": 1182,
       "rejected": 11802,
       "intact": 1003,
       "joined": 2,
@@ -1760,7 +1760,7 @@
     },
     "MariaDB 12.3": {
       "version": "12.3.4-MariaDB-ubu2404",
-      "answered": 1180,
+      "answered": 1182,
       "rejected": 11802,
       "intact": 1003,
       "joined": 2,
@@ -1768,7 +1768,7 @@
     },
     "MariaDB 13.0": {
       "version": "13.0.2-MariaDB-ubu2604",
-      "answered": 1235,
+      "answered": 1237,
       "rejected": 11747,
       "intact": 1056,
       "joined": 2,
@@ -1785,8 +1785,8 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 96,
-          "refused": 2229,
-          "not prepared": 16962,
+          "refused": 2230,
+          "not prepared": 16963,
           "unexplained": 0
         },
         "toPositional": {
@@ -1796,8 +1796,8 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 2,
           "in skipped comments": 130,
-          "refused": 2097,
-          "not prepared": 16962,
+          "refused": 2098,
+          "not prepared": 16963,
           "unexplained": 0
         }
       },
@@ -1809,8 +1809,8 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 79,
-          "refused": 1950,
-          "not prepared": 17283,
+          "refused": 1951,
+          "not prepared": 17284,
           "unexplained": 0
         },
         "toPositional": {
@@ -1820,8 +1820,8 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 1,
           "in skipped comments": 110,
-          "refused": 1830,
-          "not prepared": 17283,
+          "refused": 1831,
+          "not prepared": 17284,
           "unexplained": 0
         }
       },
@@ -1834,7 +1834,7 @@
           "in dollar-quoted text": 0,
           "in skipped comments": 92,
           "refused": 1695,
-          "not prepared": 17498,
+          "not prepared": 17500,
           "unexplained": 0
         },
         "toPositional": {
@@ -1845,7 +1845,7 @@
           "in dollar-quoted text": 0,
           "in skipped comments": 128,
           "refused": 1548,
-          "not prepared": 17498,
+          "not prepared": 17500,
           "unexplained": 0
         }
       },
@@ -1858,7 +1858,7 @@
           "in dollar-quoted text": 0,
           "in skipped comments": 92,
           "refused": 1695,
-          "not prepared": 17498,
+          "not prepared": 17500,
           "unexplained": 0
         },
         "toPositional": {
@@ -1869,7 +1869,7 @@
           "in dollar-quoted text": 0,
           "in skipped comments": 128,
           "refused": 1548,
-          "not prepared": 17498,
+          "not prepared": 17500,
           "unexplained": 0
         }
       },
@@ -1881,7 +1881,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 89,
-          "refused": 1694,
+          "refused": 1696,
           "not prepared": 17565,
           "unexplained": 0
         },
@@ -1892,7 +1892,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 2,
           "in skipped comments": 125,
-          "refused": 1558,
+          "refused": 1560,
           "not prepared": 17565,
           "unexplained": 0
         }
@@ -1905,7 +1905,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 89,
-          "refused": 1694,
+          "refused": 1696,
           "not prepared": 17565,
           "unexplained": 0
         },
@@ -1916,7 +1916,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 2,
           "in skipped comments": 125,
-          "refused": 1558,
+          "refused": 1560,
           "not prepared": 17565,
           "unexplained": 0
         }
@@ -1929,7 +1929,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 89,
-          "refused": 1694,
+          "refused": 1696,
           "not prepared": 17565,
           "unexplained": 0
         },
@@ -1940,7 +1940,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 2,
           "in skipped comments": 125,
-          "refused": 1558,
+          "refused": 1560,
           "not prepared": 17565,
           "unexplained": 0
         }
@@ -1953,7 +1953,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 0,
           "in skipped comments": 107,
-          "refused": 1954,
+          "refused": 1956,
           "not prepared": 17260,
           "unexplained": 0
         },
@@ -1964,7 +1964,7 @@
           "past a delimiter in dollar-quoted text": 0,
           "in dollar-quoted text": 2,
           "in skipped comments": 152,
-          "refused": 1798,
+          "refused": 1800,
           "not prepared": 17260,
           "unexplained": 0
         }
