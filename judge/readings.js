@@ -534,7 +534,7 @@ const nestingCommentEnd = (sql, bodyStart, commentEnds, nestedOpeners) => {
 /**
  * How a server of the family and version reads executable comments and hints, dollar-quoted text, and `--`.
  *
- * MY_LEX_LONG_COMMENT: a `/*!` comment, and on MariaDB a `/*M!` comment, runs when no version follows its marker, and otherwise when its version is at most the server's, which MariaDB never grants a `/*!` comment from 50700 to 99999, unless `skipsMySqlOnlyVersions` is false; a comment that does not run nests one level of comments, and every other `/*`, a hint and MySQL's `/*M!` included, opens a plain comment. MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1894-L1996 and 8.0.46 https://github.com/mysql/mysql-server/blob/mysql-8.0.46/sql/sql_lex.cc#L1865-L1966 read five digits; 8.1.0 https://github.com/mysql/mysql-server/blob/mysql-8.1.0/sql/sql_lex.cc#L1917-L1919, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1964-L1967, and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1983-L1986 read a sixth digit followed by whitespace. MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2437-L2454 to 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2453-L2470 read any sixth digit, and 13.0.2 also runs a comment whose marker a second `!` follows only while its own version is lower than the comment's, https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2434-L2481. Elsewhere that `!` is no digit, so the comment runs. With `runsGaleraCheck`, MariaDB runs `/*!99997`, as a build with Galera does, cited on isVersionSkippedByEveryMariaDb.
+ * MY_LEX_LONG_COMMENT: a `/*!` comment, and on MariaDB a `/*M!` comment, runs when no version follows its marker, and otherwise when its version is at most the server's, which MariaDB never grants a `/*!` comment from 50700 to 99999, unless `skipsMySqlOnlyVersions` is false; a comment that does not run nests one level of comments, and every other `/*`, a hint and MySQL's `/*M!` included, opens a plain comment. MySQL 5.7.44 https://github.com/mysql/mysql-server/blob/mysql-5.7.44/sql/sql_lex.cc#L1894-L1996 and 8.0.46 https://github.com/mysql/mysql-server/blob/mysql-8.0.46/sql/sql_lex.cc#L1865-L1966 read five digits; 8.1.0 https://github.com/mysql/mysql-server/blob/mysql-8.1.0/sql/sql_lex.cc#L1917-L1919, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1964-L1967, and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1983-L1986 read a sixth digit followed by whitespace in the character set of the connection, thd->charset(), 8.1.0 https://github.com/mysql/mysql-server/blob/mysql-8.1.0/sql/sql_lex.cc#L1431, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/sql/sql_lex.cc#L1478, and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/sql/sql_lex.cc#L1496. The judge connects in utf8mb4, the default of mysql2, whose table marks no byte outside ASCII as whitespace, 8.4.13 https://github.com/mysql/mysql-server/blob/mysql-8.4.13/strings/ctype-utf8.cc#L7098-L7115 and 9.7.4 https://github.com/mysql/mysql-server/blob/mysql-9.7.4/strings/ctype-utf8.cc#L7089-L7106, so these servers read five digits before a character outside ASCII, which counts as whitespace with `readsNonAsciiAsSpace`, as in a character set that reads it so. MariaDB 10.6.28 https://github.com/MariaDB/server/blob/mariadb-10.6.28/sql/sql_lex.cc#L2437-L2454 to 12.3.4 https://github.com/MariaDB/server/blob/mariadb-12.3.4/sql/sql_lex.cc#L2453-L2470 read any sixth digit, and 13.0.2 also runs a comment whose marker a second `!` follows only while its own version is lower than the comment's, https://github.com/MariaDB/server/blob/mariadb-13.0.2/sql/sql_lex.cc#L2434-L2481. Elsewhere that `!` is no digit, so the comment runs. With `runsGaleraCheck`, MariaDB runs `/*!99997`, as a build with Galera does, cited on isVersionSkippedByEveryMariaDb.
  */
 export const serverReading = (
   family,
@@ -542,11 +542,20 @@ export const serverReading = (
   {
     skipsMySqlOnlyVersions = family === 'MariaDB',
     runsGaleraCheck = false,
+    readsNonAsciiAsSpace = false,
   } = {}
 ) => {
   const isMariaDb = family === 'MariaDB';
   const readsLongVersions = isMariaDb || version >= 80_100;
   const readsReversed = isMariaDb && version >= 130_000;
+  const isSpaceAt = (sql, position) => {
+    const character = sql.charCodeAt(position);
+
+    return (
+      isSpace(character) ||
+      (readsNonAsciiAsSpace && character >= code.firstNonAscii)
+    );
+  };
 
   const versionOf = (sql, start) => {
     let end = start;
@@ -557,7 +566,7 @@ export const serverReading = (
     if (end - start < shortVersionDigits) return null;
     if (
       end - start === longVersionDigits &&
-      !(readsLongVersions && (isMariaDb || isSpace(sql.charCodeAt(end))))
+      !(readsLongVersions && (isMariaDb || isSpaceAt(sql, end)))
     )
       end--;
 

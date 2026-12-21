@@ -47,11 +47,13 @@ const everyVersion = [
   serverReading('MariaDB', 999_999, { skipsMySqlOnlyVersions: false }),
 ];
 
-// README, Executable comments: the versions that count where toPositional refuses a placeholder that a server skips are MySQL 5.7, MariaDB 10.6, and every later version. Besides the servers of the batch, the judge reads as the first 5.7, 5.7.1, https://github.com/mysql/mysql-server/blob/mysql-5.7.1/VERSION#L1-L3, as 8.1.0, the first that reads a sixth version digit and dollar-quoted text, cited on serverReading, as 10.6.0, as 13.0.0, the first that reads reversed comments, and as the latest of each family, MariaDB also with Galera
+// README, Executable comments: the versions that count where toPositional refuses a placeholder that a server skips are MySQL 5.7, MariaDB 10.6, and every later version, and since MySQL 8.1 and later read a sixth version digit only before whitespace, which a character outside ASCII may be in the character set of the connection, such a character counts both ways. Besides the servers of the batch, the judge reads as the first 5.7, 5.7.1, https://github.com/mysql/mysql-server/blob/mysql-5.7.1/VERSION#L1-L3, as 8.1.0, the first that reads a sixth version digit and dollar-quoted text, cited on serverReading, as 10.6.0, as 13.0.0, the first that reads reversed comments, and as the latest of each family, MariaDB also with Galera, and MySQL from 8.1.0 also with a character outside ASCII read as whitespace
 const countedVersions = [
   serverReading('MySQL', 50_701),
   serverReading('MySQL', 80_100),
+  serverReading('MySQL', 80_100, { readsNonAsciiAsSpace: true }),
   serverReading('MySQL', 999_999),
+  serverReading('MySQL', 999_999, { readsNonAsciiAsSpace: true }),
   serverReading('MariaDB', 100_600),
   serverReading('MariaDB', 100_600, { runsGaleraCheck: true }),
   serverReading('MariaDB', 130_000),
@@ -131,7 +133,7 @@ const refusalOf = (
 };
 
 /**
- * The server reading with only the comment ends it reads up to a hint that it ends, inside a comment that it runs, at a `*\/` that the package reads inside a `#` or `--` comment opened in that hint. Format's refusal past a quote reads no further for that server: past such a `*\/`, format does not yet refuse a quote after an odd number of backslashes that a later `*\/*` or `/*\/` exposes, a case the README covers that is left to a later change, so the judge expects no refusal there and compares the parameters that format reads as in any other template.
+ * The server reading with only the comment ends it reads up to a hint that it ends, inside a comment that it runs, at a `*\/` that the package reads inside a `#` or `--` comment opened in that hint, when neither the package nor that server reads a `?` past that `*\/`. Format's refusal past a quote reads no further for that server: past such a `*\/`, format does not yet refuse a quote after an odd number of backslashes that a later `*\/*` or `/*\/` exposes, a case the README covers that is left to a later change, so the judge expects no refusal there and compares the parameters that format reads as in any other template. README, Executable comments: format throws for a placeholder after a line comment inside a hint that holds `*\/`, and with a value left over for one that a server that ends the hint there reads as SQL, so where either reads one the judge expects the refusal past the quote too.
  */
 const withoutEndsPastLineCommentInHint = (serverRead, template, sqlMode) => {
   const hint = serverRead.skipped.find(
@@ -144,6 +146,14 @@ const withoutEndsPastLineCommentInHint = (serverRead, template, sqlMode) => {
 
   if (hint === undefined) return serverRead;
 
+  const isPastHint = (position) => position > hint.end;
+
+  if (
+    serverRead.positions.some(isPastHint) ||
+    readAsPackage(template, sqlMode).positions.some(isPastHint)
+  )
+    return serverRead;
+
   const before = (ends) => ends.filter((end) => end < hint.end);
 
   return {
@@ -153,9 +163,7 @@ const withoutEndsPastLineCommentInHint = (serverRead, template, sqlMode) => {
   };
 };
 
-/**
- * The `?` that toPositional reads in the default mode past a quote that the declared mode reads inside a `/*M!` comment, when the default mode ends that comment at a `*\/` right before `*` and a placeholder comes before the quote in it, or null otherwise. toPositional reads from right after the last such placeholder as format reads from there, and again with the slashes at which a server ends a comment blanked, other than the `/` of that `*\/*`, which it reads as the start of a comment where the servers read SQL. It does not yet refuse a placeholder that only the servers read there, a case the README covers that is left to a later change, so the judge expects a refusal only for the `?` that toPositional reads, and compares the parameters that it reads as in any other template.
- */
+/** The `?` that toPositional reads in the default mode past a quote that the declared mode reads inside a `/*M!` comment, when the default mode ends that comment at a `*\/` right before `*` and a placeholder comes before the quote in it, or null otherwise: from right after the last such placeholder as format reads from there, and again with the slashes at which a server ends a comment blanked, other than the `/` of that `*\/*`, which it reads as the start of a comment where the servers read SQL. */
 const readFromLastPlaceholderBeforeQuote = (
   template,
   defaultMode,
@@ -195,7 +203,67 @@ const readFromLastPlaceholderBeforeQuote = (
 };
 
 /**
- * The first `?` that follows, in either SQL mode, the first quote that a string the reader reads holds after an odd number of backslashes, or Infinity. README, SQL mode and toPositional: under noBackslashEscapes, format and toPositional throw for such a quote when a placeholder follows it in either mode, including past a `*\/*` or `/*\/` at which a server ends a comment. Each mode is read past every one at which a server of the batch ends a comment in that same mode, not only those that the package's reader of executable comments finds, since a server reads its own strings up to the comment ends it reads. For format, also past those at which the package's own reader ends a comment, in each version it reads.
+ * Whether toPositional reads no `?` past the quote in one of two shapes that the README covers and that are left to a later change, where it reads the `/` of the `*\/*` that ends a `/*M!` comment holding the quote as the start of a comment and a server reads SQL. When the default mode ends that comment there and the declared mode reads a placeholder before the quote in it: toPositional reads the declared mode, and the default mode as readFromLastPlaceholderBeforeQuote does, a server that reads the declared mode, which ends the comment at a `*\/` that a string hides from toPositional, reads none of the `?` that only the default mode reads from the start of the comment, and every `?` that toPositional reads past a `*\/` that it reads inside a string, quoted name, line comment, or dollar-quoted text is one that such a server reads too, since the README, in Executable comments and Where a comment ends, has toPositional throw for a placeholder that a server that ends a comment at such a `*\/` reads as SQL and for one that a server skips where it reads SQL. When the declared mode ends that comment there: toPositional reads the comment past the quote, the query as SQL from right after the quote, and the default mode, and only the declared mode reads a `?` past that `*\/*`, in a query that holds no other `*\/*` or `/*\/` at which a server ends a comment, past which toPositional reads the declared mode as such a server does. The judge then expects no refusal past the quote and compares the parameters that toPositional reads as in any other template.
+ */
+const missesDeferredRefusal = (
+  template,
+  {
+    packageMode,
+    quote,
+    inPackageMode,
+    inDefaultMode,
+    inMariaDbComment,
+    fromLastPlaceholder,
+  },
+  readings
+) => {
+  const isPastQuote = (position) => position > quote;
+
+  if (inMariaDbComment !== null)
+    return (
+      inPackageMode.overlappingSlashes.length === 0 &&
+      ![
+        ...inMariaDbComment,
+        ...readAsPackageFrom(template, packageMode, quote + 1, {
+          readsDollarQuotedText: true,
+        }),
+        ...inDefaultMode.positions,
+      ].some(isPastQuote)
+    );
+
+  if (
+    fromLastPlaceholder === null ||
+    [...inPackageMode.positions, ...fromLastPlaceholder].some(isPastQuote)
+  )
+    return false;
+
+  const onlyFromStart = inDefaultMode.positions.filter(
+    (position) =>
+      isPastQuote(position) && !fromLastPlaceholder.includes(position)
+  );
+  const serverReads = [...readings, ...everyVersion, ...countedVersions].map(
+    (reading) => readAsServer(template, packageMode, reading)
+  );
+  const isReadByServer = (position) =>
+    serverReads.some(({ positions }) => positions.includes(position));
+  const firstHiddenEnd = Math.min(...inPackageMode.hiddenEnds);
+
+  return (
+    !onlyFromStart.some(isReadByServer) &&
+    inPackageMode.positions.every(
+      (position) => position < firstHiddenEnd || isReadByServer(position)
+    )
+  );
+};
+
+/** The `?` that a MariaDB that runs it reads in the plain `/*M!` comment of the package's reading that holds the position, or null when none holds it. */
+const readInPlainMariaDbComment = (template, sqlMode, position) =>
+  readAsPackage(template, sqlMode).plainMariaDbComments.find((comment) =>
+    isInside(position, comment)
+  )?.placeholders ?? null;
+
+/**
+ * The first `?` that follows, in either SQL mode, the first quote that a string the reader reads holds after an odd number of backslashes, inside a `/*M!` comment that it reads as plain too, or Infinity. README, SQL mode and toPositional: under noBackslashEscapes, format and toPositional throw for such a quote when a placeholder follows it in either mode, including past a `*\/*` or `/*\/` at which a server ends a comment, and Executable comments: a current or later MariaDB may run a `/*M!` comment that every server ends right before `*`, so the `?` after the quote that such a MariaDB reads in it follow it too. Each mode is read past every one at which a server of the batch ends a comment in that same mode, not only those that the package's reader of executable comments finds, since a server reads its own strings up to the comment ends it reads. For format, also past those at which the package's own reader ends a comment, in each version it reads.
  */
 const firstPlaceholderPastQuote = (
   template,
@@ -230,23 +298,43 @@ const firstPlaceholderPastQuote = (
     );
   };
   const inPackageMode = readInMode(packageMode);
-  const quote = inPackageMode.ambiguousQuote;
+  const quote = Math.min(
+    inPackageMode.ambiguousQuote,
+    inPackageMode.mariaDbAmbiguousQuote
+  );
 
   if (quote === Number.POSITIVE_INFINITY) return quote;
 
   const defaultMode = { ...packageMode, noBackslashEscapes: false };
   const inDefaultMode = readInMode(defaultMode);
-  const following = [
-    ...inPackageMode.positions,
-    ...((readsDollarQuotedText &&
-      readFromLastPlaceholderBeforeQuote(template, defaultMode, quote, {
-        positions: inPackageMode.positions,
-        overlappingSlashes: inDefaultMode.overlappingSlashes,
-      })) ||
-      inDefaultMode.positions),
-  ].filter((position) => position > quote);
+  const quoteContext = {
+    packageMode,
+    quote,
+    inPackageMode,
+    inDefaultMode,
+    inMariaDbComment: readInPlainMariaDbComment(template, packageMode, quote),
+    fromLastPlaceholder: readsDollarQuotedText
+      ? readFromLastPlaceholderBeforeQuote(template, defaultMode, quote, {
+          positions: inPackageMode.positions,
+          overlappingSlashes: inDefaultMode.overlappingSlashes,
+        })
+      : null,
+  };
 
-  return Math.min(...following);
+  if (
+    readsDollarQuotedText &&
+    missesDeferredRefusal(template, quoteContext, readings)
+  )
+    return Number.POSITIVE_INFINITY;
+
+  return Math.min(
+    ...[
+      ...inPackageMode.positions,
+      ...(quoteContext.inMariaDbComment ?? []),
+      ...inDefaultMode.positions,
+      ...(quoteContext.fromLastPlaceholder ?? []),
+    ].filter((position) => position > quote)
+  );
 };
 
 /**
