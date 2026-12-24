@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.10.6](https://github.com/mysqljs/sql-escaper/compare/v1.10.5...v1.10.6) (2026-12-24)
+
+
+### Bug Fixes
+
+* read '--' before a delete character as a line comment ([8eeb1d7](https://github.com/mysqljs/sql-escaper/commit/8eeb1d7b384de94d650168d244518d9230547b24))
+* read `--` before a delete character as a line comment ([#183](https://github.com/mysqljs/sql-escaper/issues/183)) ([8eeb1d7](https://github.com/mysqljs/sql-escaper/commit/8eeb1d7b384de94d650168d244518d9230547b24))
+
 ## [1.10.5](https://github.com/mysqljs/sql-escaper/compare/v1.10.4...v1.10.5) (2026-12-12)
 
 
