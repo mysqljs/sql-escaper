@@ -339,6 +339,18 @@ describe('No backslash escapes: a query string that both modes end at the same q
     assert.strictEqual(actual, "SELECT 'C:\\\\' -- ?\n, 1");
   });
 
+  it('should skip a comment that opens at two dashes and a delete character after a string that ends in two backslashes', () => {
+    const actual = formatUnderNoBackslashEscapes(
+      "SELECT 'C:\\\\' --\u007f ?? = ?\nFROM t WHERE ?? = ?",
+      ['created', 7]
+    );
+
+    assert.strictEqual(
+      actual,
+      "SELECT 'C:\\\\' --\u007f ?? = ?\nFROM t WHERE `created` = 7"
+    );
+  });
+
   it('should expand an object after an assigned string that ends in two backslashes', () => {
     const actual = formatUnderNoBackslashEscapes(
       "UPDATE t SET a = 'C:\\\\', ?",
