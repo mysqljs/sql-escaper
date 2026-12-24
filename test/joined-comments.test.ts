@@ -90,6 +90,12 @@ describe('Joined comments: a value that forms /* or -- with the characters aroun
       position: 10,
     },
     {
+      name: 'raw text that starts with a dash and a delete character after a dash',
+      sql: 'SELECT 1 -? 1',
+      values: [raw('-\u007fid')],
+      position: 10,
+    },
+    {
       name: 'raw text that starts with a space after --',
       sql: 'SELECT 1 --?',
       values: [raw(' x')],
@@ -104,6 +110,12 @@ describe('Joined comments: a value that forms /* or -- with the characters aroun
     {
       name: 'raw text that ends with a dash before a dash and a space',
       sql: 'SELECT ?- 1',
+      values: [raw('1 -')],
+      position: 7,
+    },
+    {
+      name: 'raw text that ends with a dash before a dash and a delete character',
+      sql: 'SELECT ?-\u007f1',
       values: [raw('1 -')],
       position: 7,
     },

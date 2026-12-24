@@ -939,7 +939,7 @@ As an identifier (`??`, `escapeId`, or a `Map` key), `NaN` is a name like any ot
 
 ### Placeholders in strings and comments
 
-`format` and `toPositional` leave placeholders as they are inside strings (`'...'` and `"..."`), backtick identifiers, and comments (`#`, `/* */`, and `--` followed by whitespace).
+`format` and `toPositional` leave placeholders as they are inside strings (`'...'` and `"..."`), backtick identifiers, and comments (`#`, `/* */`, and `--` followed by an ASCII whitespace or control character).
 
 #### Executable comments
 

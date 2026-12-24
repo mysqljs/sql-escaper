@@ -30,6 +30,7 @@ export const charCode = {
   tab: 9,
   carriageReturn: 13,
   zero: 48,
+  delete: 127,
 } as const;
 
 MAY_OPEN_QUOTE_OR_COMMENT[charCode.singleQuote] = 1;

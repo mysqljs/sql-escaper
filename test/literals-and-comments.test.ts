@@ -215,10 +215,22 @@ describe('Literals and comments: comment markers decide which placeholders take 
       expected: "SELECT * FROM users -- get all users\nWHERE status = 'active'",
     },
     {
+      name: 'only the placeholders after a line comment that opens at two dashes and a delete character',
+      sql: 'SELECT id --\u007f ?? = ?\nFROM t WHERE ?? = ?',
+      values: ['created', 7],
+      expected: 'SELECT id --\u007f ?? = ?\nFROM t WHERE `created` = 7',
+    },
+    {
       name: 'the placeholder after two dashes that start no comment',
       sql: 'SELECT 1--2, ?',
       values: ['VAL'],
       expected: "SELECT 1--2, 'VAL'",
+    },
+    {
+      name: 'the placeholder after two dashes that start no comment before a column name',
+      sql: 'SELECT 1 --época, ?',
+      values: ['VAL'],
+      expected: "SELECT 1 --época, 'VAL'",
     },
     {
       name: 'the placeholders inside and after an executable comment',

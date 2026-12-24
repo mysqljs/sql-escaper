@@ -273,6 +273,14 @@ describe('Named placeholders: a placeholder inside a string, an identifier, or a
       },
     },
     {
+      name: 'a comment that opens at two dashes and a delete character',
+      sql: 'UPDATE t SET name = :name --\u007f :column\nWHERE id = :id',
+      expected: {
+        sql: 'UPDATE t SET name = ? --\u007f :column\nWHERE id = ?',
+        values: ['Ana', 7],
+      },
+    },
+    {
       name: 'a hash comment',
       sql: 'UPDATE t SET name = :name # :column\nWHERE id = :id',
       expected: {
