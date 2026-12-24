@@ -48,7 +48,9 @@ export const formsCommentDelimiter = (left: number, right: number): boolean =>
   closesBlockComment(left, right) || opensBlockComment(left, right);
 
 export const opensDashComment = (afterDashes: number): boolean =>
-  Number.isNaN(afterDashes) || afterDashes <= charCode.space;
+  Number.isNaN(afterDashes) ||
+  afterDashes <= charCode.space ||
+  afterDashes === charCode.delete;
 
 export const formsDashComment = (
   first: number,

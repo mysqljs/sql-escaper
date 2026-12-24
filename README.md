@@ -671,7 +671,7 @@ Validate the shape of structured user input before escaping it, since the escape
 
 ### Placeholders in strings and comments
 
-`format` and `toPositional` leave placeholders as they are inside strings (`'...'` and `"..."`), backtick identifiers, and comments (`#`, `/* */`, and `--` followed by whitespace).
+`format` and `toPositional` leave placeholders as they are inside strings (`'...'` and `"..."`), backtick identifiers, and comments (`#`, `/* */`, and `--` followed by an ASCII whitespace or control character).
 
 #### Executable comments
 
