@@ -433,6 +433,8 @@ A string written in the query itself reads differently in each mode when it hold
 
 Setting `noBackslashEscapes` to anything other than a boolean throws a `TypeError`. `format` throws neither error when no values are provided, and an empty array counts as none.
 
+For the 1.x API, `ansiQuotes` is enabled only when `sqlMode.ansiQuotes` is the boolean value `true`. Other values, including strings and numbers, are treated as disabled. This differs from `noBackslashEscapes`, which throws a `TypeError` for non-boolean values.
+
 A value with a `toSqlString` method receives the SQL mode as its argument, to pass on to the `escape` or `format` calls that build its SQL. Text escaped before the outer call, such as a value escaped into a `raw` string, must be given the same mode by hand:
 
 ```js
